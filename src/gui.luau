@@ -26,9 +26,40 @@ local PAL = {
 	White = Color3.fromRGB(255, 255, 255),
 }
 
-local FONT_HEAD = Enum.Font.Oswald
-local FONT_BODY = Enum.Font.Gotham
-local FONT_BOLD = Enum.Font.GothamBold
+local FONT_HEAD = "__ssf_head"
+local FONT_BODY = "__ssf_body"
+local FONT_BOLD = "__ssf_bold"
+
+local RAJDHANI = (function(): Enum.Font?
+	local ok, item = pcall(function()
+		local enumAny: any = Enum.Font
+		if enumAny.Rajdhani ~= nil then
+			return enumAny.Rajdhani
+		end
+		return Enum.Font.FromName("Rajdhani")
+	end)
+	if ok and typeof(item) == "EnumItem" then
+		return item
+	end
+	return nil
+end)()
+
+local function resolveFont(marker: string): (Enum.Font, Enum.FontWeight?)
+	if RAJDHANI ~= nil then
+		if marker == FONT_HEAD then
+			return RAJDHANI, Enum.FontWeight.SemiBold
+		elseif marker == FONT_BOLD then
+			return RAJDHANI, Enum.FontWeight.Bold
+		end
+		return RAJDHANI, Enum.FontWeight.Regular
+	end
+	if marker == FONT_HEAD then
+		return Enum.Font.Oswald, nil
+	elseif marker == FONT_BOLD then
+		return Enum.Font.GothamBold, nil
+	end
+	return Enum.Font.Gotham, nil
+end
 
 local TWEEN_PRESS = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local TWEEN_UP = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -167,12 +198,30 @@ local function truncate(text: string, limit: number): string
 end
 
 local function new(className: string, props: any?, parent: Instance?): any
-	local inst = Instance.new(className)
+	local inst: any = Instance.new(className)
 	local target = parent
 	if props then
+		local hasWeight = props.FontWeight ~= nil
 		for k, v in pairs(props) do
 			if k ~= "Parent" then
-				(inst :: any)[k] = v
+				if k == "Font" and type(v) == "string" then
+					local font, weight = resolveFont(v)
+					inst.Font = font
+					if weight ~= nil and not hasWeight then
+						pcall(function()
+							inst.FontWeight = weight
+						end)
+					end
+				else
+					local ok = pcall(function()
+						inst[k] = v
+					end)
+					if not ok then
+						pcall(function()
+							inst[k] = nil
+						end)
+					end
+				end
 			end
 		end
 		if target == nil and props.Parent ~= nil then
@@ -1474,7 +1523,7 @@ local function buildHome(ctx: any, page: any)
 		Position = UDim2.fromOffset(0, 0),
 		Size = UDim2.fromScale(1, 1),
 		Font = FONT_BOLD,
-		Text = "AUTO BLACK FLASH",
+		Text = "AUTO FIGHT",
 		TextColor3 = PAL.AccentSoft,
 		TextSize = 8,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -1571,7 +1620,7 @@ local function buildHome(ctx: any, page: any)
 		Position = UDim2.fromOffset(24, 40),
 		Size = UDim2.fromOffset(420, 54),
 		Font = FONT_HEAD,
-		Text = "BLACK FLASH",
+		Text = "FIGHTS",
 		TextColor3 = PAL.Accent,
 		TextSize = 46,
 		TextTransparency = 0.58,
@@ -1582,7 +1631,7 @@ local function buildHome(ctx: any, page: any)
 		Position = UDim2.fromOffset(20, 36),
 		Size = UDim2.fromOffset(420, 54),
 		Font = FONT_HEAD,
-		Text = "BLACK FLASH",
+		Text = "FIGHTS",
 		TextColor3 = PAL.Text,
 		TextSize = 46,
 		ZIndex = 4,
@@ -2992,7 +3041,7 @@ local function buildSettings(ctx: any, page: any)
 	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(40, 8), Size = UDim2.fromOffset(260, 22), Font = FONT_HEAD, Text = "SESSION AND DATA", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
 	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(400, 15), Size = UDim2.fromOffset(224, 11), Font = FONT_BOLD, Text = "SAVED BRAIN DATA STAYS ON DISK", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	addDivider(sessionCard, 16, 36, 608)
-	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(16, 45), Size = UDim2.fromOffset(430, 36), Font = FONT_BODY, Text = "Save writes the learning state to SigmaAndSkibidiFights/brain_v1.json when file access is available. Unload stops every module, releases inputs and removes the GUI.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(16, 45), Size = UDim2.fromOffset(430, 36), Font = FONT_BODY, Text = "Save writes the learning state to SigmaAndSkibidiFights/brain_v2.json when file access is available. Unload stops every module, releases inputs and removes the GUI.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
 	makeActionButton(ctx, sessionCard, 16, 88, 132, 34, "SAVE BRAIN", "accent", function()
 		saveBrainFromGui(ctx)
 	end, { fontSize = 9 })

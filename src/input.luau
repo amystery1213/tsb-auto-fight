@@ -1,10 +1,12 @@
--- Input layer
+-- Input layer: continuous holds with idempotent keyDown plus timed taps
 local Input = {}
 local Humanize = SSF.Humanize
 
 local heldKeys = {}
 local keyExpiry = {}
+local tapToken = {}
 local mouseDown = false
+local mouseToken = 0
 local lastWatchdog = 0
 local KEY_WATCHDOG = 3.0
 
@@ -45,6 +47,14 @@ function Input.isDown(keyCode)
 	return heldKeys[keyCode] == true
 end
 
+function Input.isHeld(keyCode)
+	local ok, down = pcall(function()
+		return UserInputService:IsKeyDown(keyCode)
+	end)
+	return ok and down == true
+end
+
+-- Holding a key only emits a press event on the first call; later calls just extend expiry.
 function Input.keyDown(keyCode, holdFor)
 	if not keyCode then
 		return
@@ -73,51 +83,57 @@ function Input.tapKey(keyCode, holdSeconds)
 	if not keyCode then
 		return
 	end
-	local hold = holdSeconds or Humanize.holdTime(0.045, 0.095)
-	Input.keyDown(keyCode, hold + 0.25)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.045, 0.095), 0.02, 1.5)
+	local token = (tapToken[keyCode] or 0) + 1
+	tapToken[keyCode] = token
+	Input.keyDown(keyCode, hold + 0.3)
 	task.delay(hold, function()
-		if heldKeys[keyCode] and (keyExpiry[keyCode] or 0) <= os.clock() + 0.2 then
+		if tapToken[keyCode] == token and heldKeys[keyCode] then
 			Input.keyUp(keyCode)
 		end
 	end)
 end
 
 function Input.click(holdSeconds)
-	local hold = holdSeconds or Humanize.holdTime(0.07, 0.13)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.07, 0.13), 0.02, 2)
+	mouseToken += 1
+	local token = mouseToken
 	if mouseDown then
-		task.delay(0.03, function()
-			if mouseDown then
-				mouseDown = false
-				releaseMouseButton()
-			end
-		end)
+		mouseDown = false
+		releaseMouseButton()
 	end
 	mouseDown = true
 	pressMouseButton()
 	task.delay(hold, function()
-		if mouseDown then
+		if mouseToken == token and mouseDown then
 			mouseDown = false
 			releaseMouseButton()
 		end
 	end)
 end
 
+function Input.releaseMouse()
+	mouseToken += 1
+	if mouseDown then
+		mouseDown = false
+		releaseMouseButton()
+	end
+end
+
 function Input.dash(dirKeyCode)
 	local dir = dirKeyCode
-	local dirWasDown = dir ~= nil and heldKeys[dir] == true
-	if dir and not dirWasDown then
-		Input.keyDown(dir, 0.45)
-		task.delay(Humanize.range(0.025, 0.06), function()
-			Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.065, 0.125))
-		end)
-		task.delay(Humanize.range(0.16, 0.24), function()
-			if not dirWasDown and heldKeys[dir] then
+	local temp = dir ~= nil and heldKeys[dir] ~= true
+	if temp then
+		Input.keyDown(dir, 0.4)
+	end
+	task.delay(Humanize.range(0.025, 0.055), function()
+		Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.06, 0.11))
+	end)
+	if temp then
+		task.delay(Humanize.range(0.18, 0.26), function()
+			if heldKeys[dir] and temp then
 				Input.keyUp(dir)
 			end
-		end)
-	else
-		task.delay(Humanize.range(0.025, 0.06), function()
-			Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.065, 0.125))
 		end)
 	end
 end
@@ -128,6 +144,8 @@ function Input.stop()
 	end
 	table.clear(heldKeys)
 	table.clear(keyExpiry)
+	table.clear(tapToken)
+	mouseToken += 1
 	if mouseDown then
 		mouseDown = false
 		releaseMouseButton()

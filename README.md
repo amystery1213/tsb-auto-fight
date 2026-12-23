@@ -1,6 +1,6 @@
 # SigmaAndSkibidi Fights
 
-TSB (The Strongest Battlegrounds) auto-fight script with a humanized auto block and a self-learning fight brain, wrapped in a blackflash-style control panel.
+TSB (The Strongest Battlegrounds) auto-fight script with a humanized auto block and a self-learning fight brain, wrapped in a dark Fights control panel.
 
 Raw script:
 https://raw.githubusercontent.com/amystery1213/tsb-auto-fight/main/sigmaandskibidifights.lua
@@ -54,14 +54,17 @@ Adapted from Ayer's open-source M1AutoBlock, rewritten to run inside this script
 
 Runs and trains indefinitely while enabled. There is no run, turn, or time limit.
 
-- 16 executable plans covering approach, spacing, strafing, retreat, forward/back/side dashes, M1 chains, skills `1-4`, ultimate `R`, combos, and techs (dash-cancel, side-dash, block-cancel, jump tech)
-- Contextual UCB1 bandit: contexts from distance bucket, enemy stunned, enemy blocking, and HP bucket
+- Hero Hunter (Garou) move library plus generic fallback plans: guard-up approach, spacing, strafing, retreat, bait, forward/back/side dashes, **ker dash** (forward dash curving behind the enemy to bypass block range), **hook dash** (side dash cutting inward), side evade, M1 x3, M1 x4, M1 x3 > skill 1, M1 x2 > skill 2, M1 x3 > skill 3, **uppercut > skill 1** and **uppercut > skill 2** with separate fall-timing windows, **uppercut > 1 > side dash > 2**, **downslam > 3 > M1 > side dash catch > continue**, and **Prey's Peril counter** gated to incoming pressure (enemy dashing, closing fast, or recently hitting you)
+- Continuous movement/guard intent layer: W/A/S/D and F are held down across steps and refreshed each heartbeat instead of being tapped by short move plans, so approaches stay smooth
+- Per-slot cooldowns: separate forward/back dash (5 s), side dash (2 s), and Hero Hunter skill cooldowns (Flowing Water 17 s, Lethal Whirlwind Stream 20 s, Hunter's Grasp 15 s, Prey's Peril 17 s)
+- Humanized aiming: reaction delay, dead zone, capped root/camera turn rate with easing, occasional glance and overshoot, and minimal root turning only at attack prep instead of per-frame aimlock; root turning yields to Auto Block rotation while blocking
+- Contextual UCB1 bandit: 256-context cap built from distance bucket, enemy stunned, enemy blocking, HP buckets, enemy low, behind, and pressure; credit-chain window (~0.95 s) so combo tail damage credits the plan that started it, whiff penalty when aggression lands nothing, and an untried-plan bonus
 - Reward: damage dealt - 0.7 x damage taken + kill bonus - death penalty, one reward per executed plan
-- Humanized pacing: APM governor, reaction delays, key hold jitter, occasional slips
+- Humanized pacing: APM governor (320 default), reaction delays, key hold jitter, occasional slips
 - Style bias: Normal, Adaptive, Defensive, Aggressive
-- Capability toggles: Skills, Combos, Techs, Dashes, Side Dashes, Auto Aim, plus Aggression, Dash Cooldown, Skill Cooldown
+- Capability toggles: Skills, Combos, Techs, Dashes, Side Dashes, Auto Aim, Human Aim, Guard Approach, Moveset, plus Aggression, Dash Cooldown, Skill Cooldown
 - Training Mode ON updates learned values after every fight; OFF keeps fighting with learned weights and freezes learning
-- Persistence to `SigmaAndSkibidiFights/brain_v1.json` when the executor exposes `writefile` / `readfile`; safe no-op when file access is unavailable
+- Persistence to `SigmaAndSkibidiFights/brain_v2.json` when the executor exposes `writefile` / `readfile`; loads legacy `brain_v1.json` when v2 is absent; safe no-op when file access is unavailable
 - Live stats: fights, wins, losses, kills, deaths, damage dealt, average reward, context count, last plan, and a sorted plan score table (plays, mean, UCB, eligible dot)
 
 ### Targeting
@@ -74,9 +77,9 @@ Runs and trains indefinitely while enabled. There is no run, turn, or time limit
 
 ### Interface
 
-Blackflash-style dark panel (920 x 600) with a 232 px sidebar and five tabs, built only with Roblox instances, `UDim2`, `Color3` and `TweenService`:
+Dark Fights panel (920 x 600) with a 232 px sidebar and five tabs, built only with Roblox instances, `UDim2`, `Color3` and `TweenService`. Text uses Rajdhani with Roblox FontWeight (SemiBold headings, Bold labels, Regular body), resolved at runtime with an Oswald/Gotham fallback when Rajdhani is unavailable:
 
-- **Home** - original blackflash Home layout: IN SERVER count, BLACK FLASH hero/profile banner with live auto block metrics (`REACTION`, `SLOW EXTRA`, `M1 DELAY`) and ping, SERVER CONTROL card with Rejoin Server and Server Hop, LIVE STATUS card, and CONTRIBUTORS credits card including the exact Ayer attribution row
+- **Home** - Fights Home layout: IN SERVER count, FIGHTS hero/profile banner with live auto block metrics (`REACTION`, `SLOW EXTRA`, `M1 DELAY`) and ping, SERVER CONTROL card with Rejoin Server and Server Hop, LIVE STATUS card, and CONTRIBUTORS credits card including the exact Ayer attribution row
 - **Main** - one Auto Fight master switch, Target Selector button and Auto button, a read-only target status card, and a short usage note
 - **Block** - master switch, block triggers, behavior toggles, rotation method, humanization switch and sliders, reset defaults
 - **Brain** - training switch, learning sliders, live stats, plan scores scroll list, save brain, reset learning (two-click confirm)
@@ -100,10 +103,10 @@ The SERVER CONTROL shortcuts use the executor HTTP API when present (`request`, 
 | `src/build_header.lua` | Shared header, services, config, defaults |
 | `src/humanize.luau` | Reaction timing, hold time, jitter, APM governor |
 | `src/world.luau` | TSB player/character/enemy perception |
-| `src/input.luau` | Bounded key/mouse input with auto-release |
+| `src/input.luau` | Continuous key holds, idempotent keyDown, bounded taps and auto-release |
 | `src/autoblock.luau` | Humanized auto block |
-| `src/brain.luau` | Contextual UCB1 fight brain and executor |
-| `src/gui.luau` | Blackflash-style control panel |
+| `src/brain.luau` | Contextual UCB1 fight brain, Hero Hunter plan library, intent layer and humanized aim |
+| `src/gui.luau` | Fights control panel with runtime Rajdhani font resolver |
 | `src/main.luau` | Wiring, hotkeys, public API, unload |
 | `tools/build_ssf.py` | Bundles `src/` into `sigmaandskibidifights.lua` |
 | `tools/check_ssf.py` | Luau compile and analyzer checks |

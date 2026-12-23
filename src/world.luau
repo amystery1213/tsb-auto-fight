@@ -320,6 +320,9 @@ local function describe(character, mineRoot, now)
 		blocking = World.isBlocking(character),
 		dashing = dashing,
 		velocity = velocity,
+		vertical = root.AssemblyLinearVelocity.Y,
+		moving = velocity.Magnitude >= 8,
+		look = flat(root.CFrame.LookVector),
 		position = position,
 		lastDamageAt = lastDamageAt,
 	}
@@ -348,6 +351,9 @@ local function deadEntry(key, kind, label, character, mineRoot)
 		blocking = false,
 		dashing = false,
 		velocity = Vector3.zero,
+		vertical = 0,
+		moving = false,
+		look = Vector3.zero,
 		position = Vector3.zero,
 		name = character and character.Name or label,
 	}
@@ -603,6 +609,28 @@ function World.rotateRootToward(character, targetPosition, maxTurn)
 	root.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, turn, 0) * cframe.Rotation
 end
 
+function World.turnCamera(camera, radians)
+	if camera == nil or radians == nil or math.abs(radians) < 0.00002 then
+		return
+	end
+	local cframe = camera.CFrame
+	camera.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, radians, 0) * cframe.Rotation
+end
+
+function World.turnRoot(character, radians)
+	local root = rootOf(character)
+	if root == nil or radians == nil or math.abs(radians) < 0.00002 then
+		return
+	end
+	local cframe = root.CFrame
+	root.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, radians, 0) * cframe.Rotation
+end
+
+local AIRBORNE_STATES = {
+	[Enum.HumanoidStateType.Jumping] = true,
+	[Enum.HumanoidStateType.Freefall] = true,
+}
+
 function World.me()
 	local character = LocalPlayer.Character
 	local root = rootOf(character)
@@ -614,6 +642,16 @@ function World.me()
 	if character and live then
 		fighting = character:IsDescendantOf(live)
 	end
+	local state = nil
+	if humanoid then
+		local ok, result = pcall(function()
+			return humanoid:GetState()
+		end)
+		if ok then
+			state = result
+		end
+	end
+	local rootVelocity = root and root.AssemblyLinearVelocity or Vector3.zero
 	return {
 		character = character,
 		root = root,
@@ -626,7 +664,11 @@ function World.me()
 		fighting = fighting,
 		blocking = World.isBlocking(character),
 		stunned = World.isStunned(character),
-		velocity = root and flat(root.AssemblyLinearVelocity) or Vector3.zero,
+		velocity = flat(rootVelocity),
+		vertical = rootVelocity.Y,
+		look = root and flat(root.CFrame.LookVector) or Vector3.zero,
+		state = state,
+		airborne = state ~= nil and AIRBORNE_STATES[state] == true,
 	}
 end
 

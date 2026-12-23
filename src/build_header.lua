@@ -1,5 +1,5 @@
 local SSF = {}
-SSF.Version = "1.1.0"
+SSF.Version = "1.2.0"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -39,6 +39,7 @@ SSF.Mouse = Mouse
 SSF.Config = {
 	Fights = {
 		Enabled = false,
+		Moveset = "HeroHunter",
 		Style = "Normal",
 		UseSkills = true,
 		UseCombos = true,
@@ -46,12 +47,22 @@ SSF.Config = {
 		UseDashes = true,
 		UseSideDashes = true,
 		AutoAim = true,
+		HumanAim = true,
+		GuardApproach = true,
 		TargetMode = "Auto",
 		TargetKey = "",
 		TargetLabel = "",
 		Aggression = 0.55,
 		DashCooldown = 3.0,
 		SkillCooldown = 4.0,
+		ForwardDashCooldown = 5.0,
+		SideDashCooldown = 2.0,
+		SkillCooldowns = {
+			FlowingWater = 17.0,
+			LethalWhirlwind = 20.0,
+			HuntersGrasp = 15.0,
+			PreysPeril = 17.0,
+		},
 	},
 	AutoBlock = {
 		Enabled = false,
@@ -78,10 +89,11 @@ SSF.Config = {
 	Brain = {
 		Training = false,
 		LearningRate = 0.35,
-		Exploration = 0.08,
+		Exploration = 0.06,
 		SaveEvery = 20,
 		Humanize = true,
-		APMLimit = 260,
+		APMLimit = 320,
+		AimStyle = "Human",
 	},
 	Keys = {
 		Toggle = "E",
