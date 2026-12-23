@@ -6183,10 +6183,10 @@ local RAJDHANI = (function(): Enum.Font?
 		if enumAny.Rajdhani ~= nil then
 			return enumAny.Rajdhani
 		end
-		return Enum.Font.FromName("Rajdhani")
+		return enumAny:FromName("Rajdhani")
 	end)
 	if ok and typeof(item) == "EnumItem" then
-		return item
+		return item :: Enum.Font
 	end
 	return nil
 end)()
