@@ -954,7 +954,9 @@ end
 
 local function findCameraControllers()
     local found = {} :: {input: any, module: any}
-    local scanned, objects = pcall(getgc, true :: any)
+    local scanned, objects = pcall(function()
+        return getgc(true)
+    end)
     for _, object in scanned and objects or {} do
         if type(object) == "table" then
             if not found.input and isCameraInput(object) then

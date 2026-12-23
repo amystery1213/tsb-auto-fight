@@ -383,7 +383,7 @@ local function makeIcon(parent: Instance, x: number, y: number, size: number, te
 	return frame
 end
 
-local function attachPress(ctx: any, button: Instance): any
+local function attachPress(ctx: any, button: any): any
 	local scale = new("UIScale", { Scale = 1 }, button)
 	track(ctx, button.MouseButton1Down, function()
 		TweenService:Create(scale, TWEEN_PRESS, { Scale = 0.955 }):Play()

@@ -2057,7 +2057,9 @@ end
 
 local function findCameraControllers()
     local found = {} :: {input: any, module: any}
-    local scanned, objects = pcall(getgc, true :: any)
+    local scanned, objects = pcall(function()
+        return getgc(true)
+    end)
     for _, object in scanned and objects or {} do
         if type(object) == "table" then
             if not found.input and isCameraInput(object) then
@@ -5225,7 +5227,7 @@ local function makeIcon(parent: Instance, x: number, y: number, size: number, te
 	return frame
 end
 
-local function attachPress(ctx: any, button: Instance): any
+local function attachPress(ctx: any, button: any): any
 	local scale = new("UIScale", { Scale = 1 }, button)
 	track(ctx, button.MouseButton1Down, function()
 		TweenService:Create(scale, TWEEN_PRESS, { Scale = 0.955 }):Play()
