@@ -1,7 +1,7 @@
 -- Gui: blackflash-style control panel for SigmaAndSkibidi Fights
-local Gui = {}
+local Gui: any = {}
 
-local PAL = {
+local PAL: any = {
 	Base = Color3.fromRGB(8, 9, 12),
 	BaseDeep = Color3.fromRGB(5, 6, 8),
 	Surface = Color3.fromRGB(15, 17, 22),
@@ -2364,6 +2364,222 @@ local function saveBrainFromGui(ctx: any)
 	end
 end
 
+local function formatSeconds(v: number): string
+	return string.format("%.2fs", v)
+end
+
+local function formatMillis(v: number): string
+	return string.format("%.3fs", v)
+end
+
+local function formatPct(v: number): string
+	return string.format("%d%%", math.floor(v * 100 + 0.5))
+end
+
+local function buildBlockHumanLeft(ctx: any, card: any, config: any)
+	makeSlider(ctx, card, 16, 38, 290, {
+		label = "REACTION MIN",
+		min = 0.04,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.ReactionMin,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatSeconds,
+		get = function()
+			return config.AutoBlock.ReactionMin
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.ReactionMin = v
+			if (tonumber(config.AutoBlock.ReactionMax) or 0) < v then
+				config.AutoBlock.ReactionMax = v
+			end
+		end,
+	})
+	makeSlider(ctx, card, 16, 63, 290, {
+		label = "REACTION MAX",
+		min = 0.06,
+		max = 0.40,
+		step = 0.01,
+		value = config.AutoBlock.ReactionMax,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatSeconds,
+		get = function()
+			return config.AutoBlock.ReactionMax
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.ReactionMax = v
+			if (tonumber(config.AutoBlock.ReactionMin) or 0) > v then
+				config.AutoBlock.ReactionMin = v
+			end
+		end,
+	})
+	makeSlider(ctx, card, 16, 88, 290, {
+		label = "SLOW CHANCE",
+		min = 0,
+		max = 0.5,
+		step = 0.01,
+		value = config.AutoBlock.SlowChance,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatPct,
+		get = function()
+			return config.AutoBlock.SlowChance
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.SlowChance = v
+		end,
+	})
+	makeSlider(ctx, card, 16, 113, 290, {
+		label = "SLOW EXTRA MAX",
+		min = 0,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.SlowExtraMax,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatSeconds,
+		get = function()
+			return config.AutoBlock.SlowExtraMax
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.SlowExtraMax = v
+		end,
+	})
+end
+
+local function buildBlockHumanRight(ctx: any, card: any, config: any)
+	makeSlider(ctx, card, 334, 38, 290, {
+		label = "MISS CHANCE",
+		min = 0,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.MissChance,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatPct,
+		get = function()
+			return config.AutoBlock.MissChance
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.MissChance = v
+		end,
+	})
+	makeSlider(ctx, card, 334, 63, 290, {
+		label = "HOLD JITTER",
+		min = 0,
+		max = 0.15,
+		step = 0.005,
+		value = config.AutoBlock.HoldJitter,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatMillis,
+		get = function()
+			return config.AutoBlock.HoldJitter
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.HoldJitter = v
+		end,
+	})
+	makeSlider(ctx, card, 334, 88, 290, {
+		label = "COUNTER MIN DELAY",
+		min = 0,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.CounterDelayMin,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatSeconds,
+		get = function()
+			return config.AutoBlock.CounterDelayMin
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.CounterDelayMin = v
+			if (tonumber(config.AutoBlock.CounterDelayMax) or 0) < v then
+				config.AutoBlock.CounterDelayMax = v
+			end
+		end,
+	})
+	makeSlider(ctx, card, 334, 113, 290, {
+		label = "COUNTER MAX DELAY",
+		min = 0,
+		max = 0.40,
+		step = 0.01,
+		value = config.AutoBlock.CounterDelayMax,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = formatSeconds,
+		get = function()
+			return config.AutoBlock.CounterDelayMax
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.CounterDelayMax = v
+			if (tonumber(config.AutoBlock.CounterDelayMin) or 0) > v then
+				config.AutoBlock.CounterDelayMin = v
+			end
+		end,
+	})
+end
+
+local function buildBlockHumanCard(ctx: any, page: any, config: any): any
+	local humanCard = makePanel(ctx, page, 24, 390, 640, 140, { radius = 8 })
+	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "HUMANIZATION", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	local defaultsButton = makeActionButton(ctx, humanCard, 438, 7, 74, 22, "DEFAULTS", "default", function()
+		local defaults = SSF.Defaults and SSF.Defaults.AutoBlock
+		if defaults then
+			for key, value in pairs(defaults) do
+				if key ~= "Enabled" then
+					config.AutoBlock[key] = value
+				end
+			end
+		end
+		if ctx.api.autoblock and type(ctx.api.autoblock.setHumanize) == "function" then
+			pcall(ctx.api.autoblock.setHumanize, config.AutoBlock.Humanize == true)
+		end
+		notify(ctx, "Auto block tuning reset to defaults.", PAL.AccentSoft)
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end, { fontSize = 8, radius = 5 })
+	defaultsButton.label.Text = "DEFAULTS"
+	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(514, 13), Size = UDim2.fromOffset(62, 10), Font = FONT_BOLD, Text = "HUMANIZE", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local humanSwitch = makeSwitch(ctx, humanCard, 580, 7, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = config.AutoBlock.Humanize == true,
+		onChanged = function(on: boolean)
+			config.AutoBlock.Humanize = on
+			if ctx.api.autoblock and type(ctx.api.autoblock.setHumanize) == "function" then
+				pcall(ctx.api.autoblock.setHumanize, on)
+			end
+		end,
+	})
+	addDivider(humanCard, 16, 34, 608)
+	buildBlockHumanLeft(ctx, humanCard, config)
+	buildBlockHumanRight(ctx, humanCard, config)
+	return humanSwitch
+end
+
 local function buildBlock(ctx: any, page: any)
 	local config = ctx.config
 	pageHeader(ctx, page, "03", "BLOCK", "HUMANIZED AUTO BLOCK")
@@ -2475,210 +2691,7 @@ local function buildBlock(ctx: any, page: any)
 	end)
 	makeLabel({ Parent = behaviorCard, Position = UDim2.fromOffset(390, 80), Size = UDim2.fromOffset(234, 12), Font = FONT_BODY, Text = "Selects how the body turns toward threats.", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 
-	local humanCard = makePanel(ctx, page, 24, 390, 640, 140, { radius = 8 })
-	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "HUMANIZATION", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	local defaultsButton = makeActionButton(ctx, humanCard, 438, 7, 74, 22, "DEFAULTS", "default", function()
-		local defaults = SSF.Defaults and SSF.Defaults.AutoBlock
-		if defaults then
-			for key, value in pairs(defaults) do
-				if key ~= "Enabled" then
-					config.AutoBlock[key] = value
-				end
-			end
-		end
-		if ctx.api.autoblock and type(ctx.api.autoblock.setHumanize) == "function" then
-			pcall(ctx.api.autoblock.setHumanize, config.AutoBlock.Humanize == true)
-		end
-		notify(ctx, "Auto block tuning reset to defaults.", PAL.AccentSoft)
-		if ctx.refreshAll then
-			ctx.refreshAll()
-		end
-	end, { fontSize = 8, radius = 5 })
-	defaultsButton.label.Text = "DEFAULTS"
-	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(514, 13), Size = UDim2.fromOffset(62, 10), Font = FONT_BOLD, Text = "HUMANIZE", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	local humanSwitch = makeSwitch(ctx, humanCard, 580, 7, {
-		w = 44,
-		h = 22,
-		knob = 16,
-		offX = 3,
-		onX = 25,
-		on = config.AutoBlock.Humanize == true,
-		onChanged = function(on: boolean)
-			config.AutoBlock.Humanize = on
-			if ctx.api.autoblock and type(ctx.api.autoblock.setHumanize) == "function" then
-				pcall(ctx.api.autoblock.setHumanize, on)
-			end
-		end,
-	})
-	addDivider(humanCard, 16, 34, 608)
-
-	local function secFormat(v: number): string
-		return string.format("%.2fs", v)
-	end
-	local function msFormat(v: number): string
-		return string.format("%.3fs", v)
-	end
-	local function pctFormat(v: number): string
-		return string.format("%d%%", math.floor(v * 100 + 0.5))
-	end
-
-	makeSlider(ctx, humanCard, 16, 38, 290, {
-		label = "REACTION MIN",
-		min = 0.04,
-		max = 0.30,
-		step = 0.01,
-		value = config.AutoBlock.ReactionMin,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = secFormat,
-		get = function()
-			return config.AutoBlock.ReactionMin
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.ReactionMin = v
-			if (tonumber(config.AutoBlock.ReactionMax) or 0) < v then
-				config.AutoBlock.ReactionMax = v
-			end
-		end,
-	})
-	makeSlider(ctx, humanCard, 16, 63, 290, {
-		label = "REACTION MAX",
-		min = 0.06,
-		max = 0.40,
-		step = 0.01,
-		value = config.AutoBlock.ReactionMax,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = secFormat,
-		get = function()
-			return config.AutoBlock.ReactionMax
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.ReactionMax = v
-			if (tonumber(config.AutoBlock.ReactionMin) or 0) > v then
-				config.AutoBlock.ReactionMin = v
-			end
-		end,
-	})
-	makeSlider(ctx, humanCard, 16, 88, 290, {
-		label = "SLOW CHANCE",
-		min = 0,
-		max = 0.5,
-		step = 0.01,
-		value = config.AutoBlock.SlowChance,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = pctFormat,
-		get = function()
-			return config.AutoBlock.SlowChance
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.SlowChance = v
-		end,
-	})
-	makeSlider(ctx, humanCard, 16, 113, 290, {
-		label = "SLOW EXTRA MAX",
-		min = 0,
-		max = 0.30,
-		step = 0.01,
-		value = config.AutoBlock.SlowExtraMax,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = secFormat,
-		get = function()
-			return config.AutoBlock.SlowExtraMax
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.SlowExtraMax = v
-		end,
-	})
-
-	makeSlider(ctx, humanCard, 334, 38, 290, {
-		label = "MISS CHANCE",
-		min = 0,
-		max = 0.30,
-		step = 0.01,
-		value = config.AutoBlock.MissChance,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = pctFormat,
-		get = function()
-			return config.AutoBlock.MissChance
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.MissChance = v
-		end,
-	})
-	makeSlider(ctx, humanCard, 334, 63, 290, {
-		label = "HOLD JITTER",
-		min = 0,
-		max = 0.15,
-		step = 0.005,
-		value = config.AutoBlock.HoldJitter,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = msFormat,
-		get = function()
-			return config.AutoBlock.HoldJitter
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.HoldJitter = v
-		end,
-	})
-	makeSlider(ctx, humanCard, 334, 88, 290, {
-		label = "COUNTER MIN DELAY",
-		min = 0,
-		max = 0.30,
-		step = 0.01,
-		value = config.AutoBlock.CounterDelayMin,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = secFormat,
-		get = function()
-			return config.AutoBlock.CounterDelayMin
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.CounterDelayMin = v
-			if (tonumber(config.AutoBlock.CounterDelayMax) or 0) < v then
-				config.AutoBlock.CounterDelayMax = v
-			end
-		end,
-	})
-	makeSlider(ctx, humanCard, 334, 113, 290, {
-		label = "COUNTER MAX DELAY",
-		min = 0,
-		max = 0.40,
-		step = 0.01,
-		value = config.AutoBlock.CounterDelayMax,
-		height = 24,
-		labelH = 10,
-		valueSize = 11,
-		knob = 10,
-		format = secFormat,
-		get = function()
-			return config.AutoBlock.CounterDelayMax
-		end,
-		onChanged = function(v: number)
-			config.AutoBlock.CounterDelayMax = v
-			if (tonumber(config.AutoBlock.CounterDelayMin) or 0) > v then
-				config.AutoBlock.CounterDelayMin = v
-			end
-		end,
-	})
+	local humanSwitch = buildBlockHumanCard(ctx, page, config)
 
 	addRefresher(ctx, function()
 		local autoOn = config.AutoBlock.Enabled == true
@@ -2721,14 +2734,40 @@ local function buildBrain(ctx: any, page: any)
 	local trainingCard = makePanel(ctx, page, 24, 82, 640, 78, { tinted = true, radius = 9 })
 	addRail(trainingCard, 78)
 	makeIcon(trainingCard, 16, 19, 40, "BR", true, 8)
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 9), Size = UDim2.fromOffset(300, 26), Font = FONT_HEAD, Text = "TRAINING MODE", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(430, 30), Font = FONT_BODY, Text = "ON updates plan values after every fight. OFF keeps fighting with learned weights and freezes learning.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
-	local trainingState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(514, 25), Size = UDim2.fromOffset(36, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	local trainingSwitch = makeSwitch(ctx, trainingCard, 556, 23, {
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 9), Size = UDim2.fromOffset(228, 26), Font = FONT_HEAD, Text = "TRAINING MODE", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(214, 34), Font = FONT_BODY, Text = "ON updates plan values after every fight. OFF freezes learning.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	local trainingState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(190, 25), Size = UDim2.fromOffset(46, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local trainingSwitch = makeSwitch(ctx, trainingCard, 242, 23, {
 		on = false,
 		onChanged = function(on: boolean)
 			if type(ctx.api.setTraining) == "function" then
 				pcall(ctx.api.setTraining, on)
+			end
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end,
+	})
+
+	new("Frame", {
+		Name = "CardSplit",
+		Active = false,
+		BackgroundColor3 = PAL.StrokeSoft,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(320, 14),
+		Size = UDim2.fromOffset(1, 50),
+		ZIndex = 4,
+	}, trainingCard)
+
+	makeIcon(trainingCard, 336, 19, 40, "IN", true, 8)
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 9), Size = UDim2.fromOffset(200, 26), Font = FONT_HEAD, Text = "LEARN FROM ME", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 34), Size = UDim2.fromOffset(214, 34), Font = FONT_BODY, Text = "ON records your manual inputs and mines combo rhythms to bias the brain.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	local recState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(510, 25), Size = UDim2.fromOffset(46, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local recSwitch = makeSwitch(ctx, trainingCard, 562, 23, {
+		on = false,
+		onChanged = function(on: boolean)
+			if type(ctx.api.setRecorder) == "function" then
+				pcall(ctx.api.setRecorder, on)
 			end
 			if ctx.refreshAll then
 				ctx.refreshAll()
@@ -2849,10 +2888,10 @@ local function buildBrain(ctx: any, page: any)
 	end
 	local planEmpty = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(18, 66), Size = UDim2.fromOffset(330, 28), Font = FONT_BODY, Text = "No plan scores yet. Enable the fight brain to start learning.", TextColor3 = PAL.Dim, TextSize = 9, TextWrapped = true, Visible = false, ZIndex = 7 })
 
-	makeActionButton(ctx, page, 24, 482, 200, 40, "SAVE BRAIN", "accent", function()
+	makeActionButton(ctx, page, 24, 482, 132, 40, "SAVE BRAIN", "accent", function()
 		saveBrainFromGui(ctx)
 	end, { fontSize = 10 })
-	local resetButton = makeActionButton(ctx, page, 232, 482, 200, 40, "RESET LEARNING", "danger", function()
+	local resetButton = makeActionButton(ctx, page, 164, 482, 148, 40, "RESET LEARNING", "danger", function()
 		local now = os.clock()
 		if now < (ctx.resetArmedUntil or 0) then
 			ctx.resetArmedUntil = 0
@@ -2871,7 +2910,28 @@ local function buildBrain(ctx: any, page: any)
 			end
 		end
 	end, { fontSize = 10 })
-	local actionHint = makeLabel({ Parent = page, Position = UDim2.fromOffset(448, 493), Size = UDim2.fromOffset(216, 20), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local clearButton = makeActionButton(ctx, page, 320, 482, 148, 40, "CLEAR MY INPUTS", "danger", function()
+		local now = os.clock()
+		if now < (ctx.recorderClearArmedUntil or 0) then
+			ctx.recorderClearArmedUntil = 0
+			local cleared = true
+			if type(ctx.api.clearRecording) == "function" then
+				local ok, result = pcall(ctx.api.clearRecording)
+				cleared = ok and result == true
+			end
+			notify(ctx, cleared and "Saved inputs cleared." or "Could not clear saved inputs.", cleared and PAL.Ember or PAL.Dim)
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		else
+			ctx.recorderClearArmedUntil = now + 2.5
+			notify(ctx, "Click CLEAR MY INPUTS again to confirm.", PAL.Ember)
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end
+	end, { fontSize = 9 })
+	local actionHint = makeLabel({ Parent = page, Position = UDim2.fromOffset(476, 484), Size = UDim2.fromOffset(188, 36), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 5 })
 
 	addRefresher(ctx, function()
 		local fightOn = config.Fights.Enabled == true
@@ -2879,6 +2939,27 @@ local function buildBrain(ctx: any, page: any)
 		trainingSwitch.set(trainingOn, false)
 		trainingState.Text = trainingOn and "ON" or "OFF"
 		trainingState.TextColor3 = trainingOn and PAL.Success or PAL.Muted
+
+		local recStats: any = {}
+		if ctx.api.recorder and type(ctx.api.recorder.getStats) == "function" then
+			local okRec, resultRec = pcall(ctx.api.recorder.getStats)
+			if okRec and type(resultRec) == "table" then
+				recStats = resultRec
+			end
+		end
+		local recorderOn = config.Recorder ~= nil and config.Recorder.Enabled == true
+		local recordingNow = recStats.recording == true
+		recSwitch.set(recorderOn, false)
+		if not recorderOn then
+			recState.Text = "OFF"
+			recState.TextColor3 = PAL.Muted
+		elseif recordingNow then
+			recState.Text = "REC"
+			recState.TextColor3 = PAL.Success
+		else
+			recState.Text = "PAUSED"
+			recState.TextColor3 = PAL.AccentSoft
+		end
 
 		headerState.Text = fightOn and (trainingOn and "TRAINING" or "FIGHTING") or "IDLE"
 		headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
@@ -2888,7 +2969,19 @@ local function buildBrain(ctx: any, page: any)
 		else
 			resetButton.setText("RESET LEARNING")
 		end
-		actionHint.Text = trainingOn and "Learning updates are ON" or "Learning updates are PAUSED"
+		if os.clock() < (ctx.recorderClearArmedUntil or 0) then
+			clearButton.setText("CONFIRM CLEAR")
+		else
+			clearButton.setText("CLEAR MY INPUTS")
+		end
+		local recLine = recorderOn and (recordingNow and "recording" or "paused in fight") or "recorder off"
+		actionHint.Text = string.format(
+			"%s | %d inputs, %d patterns | %s",
+			trainingOn and "Learning ON" or "Learning PAUSED",
+			math.floor(tonumber(recStats.events) or 0),
+			math.floor(tonumber(recStats.patterns) or 0),
+			recLine
+		)
 		actionHint.TextColor3 = trainingOn and PAL.Success or PAL.Dim
 
 		local stats = readBrainStats(ctx)

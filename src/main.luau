@@ -20,6 +20,7 @@ end
 local humanize = SSF.Humanize
 local world = SSF.World
 local input = SSF.Input
+local recorder = SSF.Recorder
 local autoBlock = SSF.AutoBlock
 local brain = SSF.Brain
 local guiModule = SSF.Gui
@@ -29,7 +30,7 @@ for _, item in ipairs(Enum.KeyCode:GetEnumItems()) do
 	keyByName[item.Name] = item
 end
 
-local function keyFor(bindingName)
+local function keyFor(bindingName: any)
 	local value = CONFIG.Keys[bindingName]
 	if type(value) == "string" then
 		return keyByName[value] or keyByName[value:upper()] or keyByName[value:lower()]
@@ -44,6 +45,7 @@ local api = {
 	humanize = humanize,
 	world = world,
 	input = input,
+	recorder = recorder,
 	autoblock = autoBlock,
 	brain = brain,
 	enabled = false,
@@ -56,7 +58,7 @@ local function refreshGui()
 	end
 end
 
-local function setEnabled(enabled)
+local function setEnabled(enabled: any)
 	enabled = enabled == true
 	api.enabled = enabled
 	CONFIG.Fights.Enabled = enabled
@@ -74,7 +76,7 @@ local function setEnabled(enabled)
 	return api.enabled
 end
 
-local function setAutoBlock(enabled)
+local function setAutoBlock(enabled: any)
 	enabled = enabled == true
 	CONFIG.AutoBlock.Enabled = enabled
 	if autoBlock and type(autoBlock.setEnabled) == "function" then
@@ -84,7 +86,7 @@ local function setAutoBlock(enabled)
 	return enabled
 end
 
-local function setTraining(enabled)
+local function setTraining(enabled: any)
 	enabled = enabled == true
 	if brain and type(brain.setTraining) == "function" then
 		pcall(brain.setTraining, enabled)
@@ -93,7 +95,28 @@ local function setTraining(enabled)
 	return enabled
 end
 
-local function setTargetMode(mode, key, label)
+local function setRecorder(enabled: any)
+	enabled = enabled == true
+	if recorder and type(recorder.setEnabled) == "function" then
+		pcall(recorder.setEnabled, enabled)
+	elseif CONFIG.Recorder ~= nil then
+		CONFIG.Recorder.Enabled = enabled
+	end
+	refreshGui()
+	return enabled
+end
+
+local function clearRecording()
+	if recorder and type(recorder.clear) == "function" then
+		local ok, cleared = pcall(recorder.clear)
+		refreshGui()
+		return ok and cleared == true
+	end
+	refreshGui()
+	return false
+end
+
+local function setTargetMode(mode: any, key: any, label: any)
 	local targetMode = mode == "Target" and "Target" or "Auto"
 	if brain and type(brain.setTargetMode) == "function" then
 		pcall(brain.setTargetMode, targetMode, key, label)
@@ -144,6 +167,17 @@ local function unload()
 			pcall(brain.stop)
 		end
 	end
+	if recorder then
+		if type(recorder.setEnabled) == "function" then
+			pcall(recorder.setEnabled, false)
+		end
+		if type(recorder.save) == "function" then
+			pcall(recorder.save)
+		end
+		if type(recorder.stop) == "function" then
+			pcall(recorder.stop)
+		end
+	end
 	if autoBlock then
 		if type(autoBlock.setEnabled) == "function" then
 			pcall(autoBlock.setEnabled, false)
@@ -171,6 +205,7 @@ local function unload()
 	end
 	CONFIG.Fights.Enabled = false
 	CONFIG.AutoBlock.Enabled = false
+	CONFIG.Recorder.Enabled = false
 	if getgenv().sigmaandskibidifights == api then
 		getgenv().sigmaandskibidifights = nil
 	end
@@ -183,6 +218,8 @@ end
 api.setEnabled = setEnabled
 api.setAutoBlock = setAutoBlock
 api.setTraining = setTraining
+api.setRecorder = setRecorder
+api.clearRecording = clearRecording
 api.setTargetMode = setTargetMode
 api.setAutoTarget = function()
 	return setTargetMode("Auto")
@@ -205,6 +242,9 @@ end
 if autoBlock and type(autoBlock.start) == "function" then
 	pcall(autoBlock.start)
 end
+if recorder and type(recorder.start) == "function" then
+	pcall(recorder.start)
+end
 CONFIG.Fights.Enabled = false
 CONFIG.AutoBlock.Enabled = false
 if brain and type(brain.setEnabled) == "function" then
@@ -224,7 +264,7 @@ if guiModule and type(guiModule.build) == "function" then
 	end
 end
 
-hotkeyConnection = UserInputService.InputBegan:Connect(function(inputObject, gameProcessed)
+hotkeyConnection = UserInputService.InputBegan:Connect(function(inputObject: any, gameProcessed: any)
 	if not active or gameProcessed then
 		return
 	end

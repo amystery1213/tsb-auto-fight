@@ -24,6 +24,7 @@ Every master toggle starts **OFF** when the script loads:
 - Auto Fight master - OFF
 - Auto Block master - OFF
 - Training Mode - OFF
+- Learn From Me input recorder - OFF
 - Status HUD overlay - OFF
 
 Sub-options (block triggers, capability toggles, humanization sliders, learning sliders) start at their tuned defaults and can be edited freely in the GUI. Nothing is pressed until you arm a master toggle with the GUI or the hotkeys.
@@ -58,14 +59,26 @@ Runs and trains indefinitely while enabled. There is no run, turn, or time limit
 - Continuous movement/guard intent layer: W/A/S/D and F are held down across steps and refreshed each heartbeat instead of being tapped by short move plans, so approaches stay smooth
 - Per-slot cooldowns: separate forward/back dash (5 s), side dash (2 s), and Hero Hunter skill cooldowns (Flowing Water 17 s, Lethal Whirlwind Stream 20 s, Hunter's Grasp 15 s, Prey's Peril 17 s)
 - Humanized aiming: reaction delay, dead zone, capped root/camera turn rate with easing, occasional glance and overshoot, and minimal root turning only at attack prep instead of per-frame aimlock; root turning yields to Auto Block rotation while blocking
-- Contextual UCB1 bandit: 256-context cap built from distance bucket, enemy stunned, enemy blocking, HP buckets, enemy low, behind, and pressure; credit-chain window (~0.95 s) so combo tail damage credits the plan that started it, whiff penalty when aggression lands nothing, and an untried-plan bonus
+- Hit-confirmed combo executor: every strike aligns root and camera, clicks once, polls the target's health for a real hit, and settles for the next gap before continuing. Uppercut holds Space through the 4th M1 press and hit; downslam jumps, holds S with `AutoRotate` locked off while aligned, and restores it after the hit or on cancel. Uppercut, downslam, side-dash catch, and follow-up steps abort cleanly when a hit whiffs instead of firing the rest blind.
+- Plan costs are bounded 1-5 and every plan carries a `maxTime`, so a stuck step can never hold the runner. `M1 x3 > 1 > 2 > jump + 3` is intentionally not a built-in plan; it can be taught later through the input recorder.
+- Contextual UCB1 bandit: 256-context cap built from distance bucket, enemy stunned, enemy blocking, enemy low, and self-stunned, with intentional plan bias, UCB exploration, an untrusted-plan bonus and a `TRAIL_WINDOW` of 1.35 s so combo tail damage credits the plan that started it
+- Learn From Me: when ON, the brain biases toward plans the recorder has mined from your manual inputs and uses your median M1 gap, uppercut-to-skill, downslam-to-skill and jump-to-M1 timings
 - Reward: damage dealt - 0.7 x damage taken + kill bonus - death penalty, one reward per executed plan
 - Humanized pacing: APM governor (320 default), reaction delays, key hold jitter, occasional slips
 - Style bias: Normal, Adaptive, Defensive, Aggressive
 - Capability toggles: Skills, Combos, Techs, Dashes, Side Dashes, Auto Aim, Human Aim, Guard Approach, Moveset, plus Aggression, Dash Cooldown, Skill Cooldown
 - Training Mode ON updates learned values after every fight; OFF keeps fighting with learned weights and freezes learning
 - Persistence to `SigmaAndSkibidiFights/brain_v2.json` when the executor exposes `writefile` / `readfile`; loads legacy `brain_v1.json` when v2 is absent; safe no-op when file access is unavailable
-- Live stats: fights, wins, losses, kills, deaths, damage dealt, average reward, context count, last plan, and a sorted plan score table (plays, mean, UCB, eligible dot)
+- Live stats: fights, wins, losses, kills, deaths, damage dealt, average reward, context count, last plan, busy state, and a sorted plan score table (plays, mean, UCB, eligible dot)
+
+### Learn From Me Recorder
+
+- Switch on the right half of the Brain tab card. When enabled and Auto Fight is not running, it listens to your manual inputs: `W A S D Q F Space 1 2 3 4 G R` and Left Mouse Button
+- Ignores GUI typing, captured keybind prompts, game-processed input, and keys/mouse events sent by the script itself, so it never learns from synthetic input
+- Stores timestamped press/release events (up to 4000, oldest 25% dropped when full) and autosaves to `SigmaAndSkibidiFights/input_v1.json` every 2.5 s and on stop/unload
+- Mines recorded sequences into plan counts and median timings (`m1Gap`, `upperS1`, `upperS2`, `downslamS3`, `jumpToM1`): uppercut combos, uppercut > 1 > 2, downslam > 3, M1 x3 > 1 / 2 / 3, M1 x4, ker dash, hook dash, side evade, Prey's Peril counter
+- Feeds the brain through `Recorder.planBonus` scaled by `Brain.PatternWeight` (0.45 default); requires `MinSamples` (2 default) occurrences before a pattern counts
+- Brain tab shows recorder state (`OFF`, `REC`, `PAUSED` during fights) and a live inputs/patterns hint; `CLEAR MY INPUTS` wipes saved recordings after a two-click confirm
 
 ### Targeting
 
@@ -82,7 +95,7 @@ Dark Fights panel (920 x 600) with a 232 px sidebar and five tabs, built only wi
 - **Home** - Fights Home layout: IN SERVER count, FIGHTS hero/profile banner with live auto block metrics (`REACTION`, `SLOW EXTRA`, `M1 DELAY`) and ping, SERVER CONTROL card with Rejoin Server and Server Hop, LIVE STATUS card, and CONTRIBUTORS credits card including the exact Ayer attribution row
 - **Main** - one Auto Fight master switch, Target Selector button and Auto button, a read-only target status card, and a short usage note
 - **Block** - master switch, block triggers, behavior toggles, rotation method, humanization switch and sliders, reset defaults
-- **Brain** - training switch, learning sliders, live stats, plan scores scroll list, save brain, reset learning (two-click confirm)
+- **Brain** - split card with Training Mode switch and Learn From Me recorder switch, learning sliders, live stats, plan scores scroll list, save brain, reset learning (two-click confirm), clear my inputs (two-click confirm) with live learning/recorder hint
 - **Settings** - keybind capture rows, status HUD overlay switch, license and credits card, save brain, unload script (two-click confirm)
 
 The window is draggable, scales down on small viewports, and the hidden `S&S` chip is draggable and remembers its saved position in `getgenv().sigmaandskibidifights_restore_pos`.
@@ -92,7 +105,7 @@ The SERVER CONTROL shortcuts use the executor HTTP API when present (`request`, 
 ## Re-running and Unloading
 
 - Re-running the script calls the previous `getgenv().sigmaandskibidifights_unload` first, stops any legacy `M1AutoBlock`, removes stale GUI instances, then builds fresh
-- Public API is exposed at `getgenv().sigmaandskibidifights` (`version`, `name`, `config`, `humanize`, `world`, `input`, `autoblock`, `brain`, `gui`, `setEnabled`, `setAutoBlock`, `setTraining`, `setTargetMode`, `setAutoTarget`, `saveBrain`, `resetBrain`, `toggle`, `toggleAutoBlock`, `unload`)
+- Public API is exposed at `getgenv().sigmaandskibidifights` (`version`, `name`, `config`, `humanize`, `world`, `input`, `recorder`, `autoblock`, `brain`, `gui`, `setEnabled`, `setAutoBlock`, `setTraining`, `setRecorder`, `clearRecording`, `setTargetMode`, `setAutoTarget`, `saveBrain`, `resetBrain`, `toggle`, `toggleAutoBlock`, `unload`)
 - Unload stops every module, disconnects all GUI connections, releases all inputs, removes GUI and HUD, and clears the public globals
 
 ## Repository Layout
@@ -104,6 +117,7 @@ The SERVER CONTROL shortcuts use the executor HTTP API when present (`request`, 
 | `src/humanize.luau` | Reaction timing, hold time, jitter, APM governor |
 | `src/world.luau` | TSB player/character/enemy perception |
 | `src/input.luau` | Continuous key holds, idempotent keyDown, bounded taps and auto-release |
+| `src/recorder.luau` | Manual input recorder, pattern miner, learned timing provider |
 | `src/autoblock.luau` | Humanized auto block |
 | `src/brain.luau` | Contextual UCB1 fight brain, Hero Hunter plan library, intent layer and humanized aim |
 | `src/gui.luau` | Fights control panel with runtime Rajdhani font resolver |
@@ -125,7 +139,7 @@ Rebuild and re-check locally:
 
 ```powershell
 python .\tools\build_ssf.py
-python .\tools\check_ssf.py build_header.lua humanize.luau world.luau input.luau autoblock.luau brain.luau gui.luau main.luau
+python .\tools\check_ssf.py build_header.lua humanize.luau world.luau input.luau recorder.luau autoblock.luau brain.luau gui.luau main.luau
 ```
 
 ## License

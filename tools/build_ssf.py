@@ -25,6 +25,7 @@ MODULES = [
     "humanize.luau",
     "world.luau",
     "input.luau",
+    "recorder.luau",
     "autoblock.luau",
     "brain.luau",
     "gui.luau",

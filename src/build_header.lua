@@ -1,5 +1,7 @@
-local SSF = {}
-SSF.Version = "1.2.0"
+local SSF: any = {}
+local ipairs: any = ipairs
+local pairs: any = pairs
+SSF.Version = "1.3.0"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -94,6 +96,13 @@ SSF.Config = {
 		Humanize = true,
 		APMLimit = 320,
 		AimStyle = "Human",
+		LearnFromMe = false,
+		PatternWeight = 0.45,
+	},
+	Recorder = {
+		Enabled = false,
+		MaxEvents = 4000,
+		MinSamples = 2,
 	},
 	Keys = {
 		Toggle = "E",
@@ -108,5 +117,6 @@ SSF.Defaults = {
 	Fights = table.clone(CONFIG.Fights),
 	AutoBlock = table.clone(CONFIG.AutoBlock),
 	Brain = table.clone(CONFIG.Brain),
+	Recorder = table.clone(CONFIG.Recorder),
 	Keys = table.clone(CONFIG.Keys),
 }

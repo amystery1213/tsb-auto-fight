@@ -1,4 +1,4 @@
-local Humanize = {}
+local Humanize: any = {}
 
 Humanize.profile = {
 	ReactionMin = 0.14,
@@ -15,14 +15,14 @@ function Humanize.rng()
 	return rng:NextNumber()
 end
 
-function Humanize.range(minValue, maxValue)
+function Humanize.range(minValue: any, maxValue: any)
 	if maxValue < minValue then
 		minValue, maxValue = maxValue, minValue
 	end
 	return minValue + (maxValue - minValue) * rng:NextNumber()
 end
 
-function Humanize.gaussian(mean, deviation, low, high)
+function Humanize.gaussian(mean: any, deviation: any, low: any, high: any)
 	local u1 = math.max(rng:NextNumber(), 1e-9)
 	local u2 = rng:NextNumber()
 	local z = math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
@@ -36,14 +36,14 @@ function Humanize.gaussian(mean, deviation, low, high)
 	return value
 end
 
-function Humanize.jitter(amount)
+function Humanize.jitter(amount: any)
 	if not amount or amount <= 0 then
 		return 0
 	end
 	return (rng:NextNumber() * 2 - 1) * amount
 end
 
-function Humanize.chance(probability)
+function Humanize.chance(probability: any)
 	if not probability or probability <= 0 then
 		return false
 	end
@@ -57,11 +57,11 @@ function Humanize.now()
 	return os.clock()
 end
 
-function Humanize.formatMs(seconds)
+function Humanize.formatMs(seconds: any)
 	return string.format("%d ms", math.floor(seconds * 1000 + 0.5))
 end
 
-function Humanize.setProfile(partial)
+function Humanize.setProfile(partial: any)
 	if type(partial) ~= "table" then
 		return Humanize.profile
 	end
@@ -81,7 +81,7 @@ function Humanize.getProfile()
 	return copy
 end
 
-function Humanize.reactionDelay(minSeconds, maxSeconds, opts)
+function Humanize.reactionDelay(minSeconds: any, maxSeconds: any, opts: any)
 	opts = opts or {}
 	local config = SSF and SSF.Config and SSF.Config.AutoBlock or nil
 	local low = opts.min or minSeconds or (config and config.ReactionMin) or Humanize.profile.ReactionMin
@@ -102,7 +102,7 @@ function Humanize.reactionDelay(minSeconds, maxSeconds, opts)
 	return math.clamp(delay, 0.02, 1.5)
 end
 
-function Humanize.holdTime(minSeconds, maxSeconds)
+function Humanize.holdTime(minSeconds: any, maxSeconds: any)
 	local low = minSeconds or 0.07
 	local high = maxSeconds or 0.13
 	if high < low then
@@ -116,7 +116,7 @@ Humanize.apm = {}
 local Governor = {}
 Governor.__index = Governor
 
-function Governor:tryConsume(cost, now)
+function Governor:tryConsume(cost: any, now: any)
 	local amount = cost or 1
 	local time = now or os.clock()
 	local limit = self.limit
@@ -133,7 +133,7 @@ function Governor:tryConsume(cost, now)
 	return false
 end
 
-function Governor:setLimit(limit)
+function Governor:setLimit(limit: any)
 	self.limit = math.max(1, limit or 1)
 	local capacity = math.max(1, self.limit / 6)
 	self.tokens = math.min(self.tokens, capacity)
@@ -143,7 +143,7 @@ function Governor:getLimit()
 	return self.limit
 end
 
-function Governor:available(now)
+function Governor:available(now: any)
 	local capacity = math.max(1, self.limit / 6)
 	local refill = ((now or os.clock()) - self.last) * (self.limit / 60)
 	if refill > 0 then
@@ -153,7 +153,7 @@ function Governor:available(now)
 	return self.tokens
 end
 
-function Humanize.apm.new(first, second)
+function Humanize.apm.new(first: any, second: any)
 	local limit = type(first) == "number" and first or (type(second) == "number" and second or 240)
 	limit = math.max(1, limit)
 	local capacity = math.max(1, limit / 6)
@@ -165,7 +165,7 @@ function Humanize.apm.new(first, second)
 end
 
 setmetatable(Humanize.apm, {
-	__call = function(_, first, second)
+	__call = function(_: any, first: any, second: any)
 		return Humanize.apm.new(first, second)
 	end,
 })

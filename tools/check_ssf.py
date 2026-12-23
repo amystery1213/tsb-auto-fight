@@ -11,7 +11,7 @@ BENCH = ROOT / "bench-auto" / "luau"
 
 def main() -> int:
     names = sys.argv[1:] or ["build_header.lua", "humanize.luau", "world.luau", "input.luau",
-                             "autoblock.luau", "brain.luau", "gui.luau", "main.luau"]
+                             "recorder.luau", "autoblock.luau", "brain.luau", "gui.luau", "main.luau"]
     parts = []
     for name in names:
         path = SRC / name

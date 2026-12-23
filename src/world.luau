@@ -1,5 +1,5 @@
 -- World perception
-local World = {}
+local World: any = {}
 
 local STUN_ATTRIBUTES = {"Stunned", "Ragdolled", "IsStunned", "Downed", "Knocked", "InStun"}
 local STUN_CHILDREN = {"Ragdoll", "RagdollSim", "Stunned"}
@@ -22,7 +22,7 @@ World.live = liveFolder
 
 local lastHealth = {}
 local lastSeen = {}
-local cached = nil
+local cached: { any }? = nil
 local cachedAt = -1
 local CACHE_LIFETIME = 0.04
 
@@ -35,29 +35,29 @@ local DUMMY_LIFETIME = 0.25
 local MAX_SCAN_VISITS = 6000
 local MAX_SCAN_DEPTH = 8
 
-local function rootOf(character)
+local function rootOf(character: any)
 	if not character then
 		return nil
 	end
 	return character:FindFirstChild("HumanoidRootPart")
 end
 
-local function humanoidOf(character)
+local function humanoidOf(character: any)
 	if not character then
 		return nil
 	end
 	return character:FindFirstChildOfClass("Humanoid")
 end
 
-local function flat(vector)
+local function flat(vector: any)
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function wrapAngle(angle)
+local function wrapAngle(angle: any)
 	return (angle + math.pi) % (math.pi * 2) - math.pi
 end
 
-local function playerLabel(player)
+local function playerLabel(player: any)
 	local display = player.DisplayName
 	if type(display) == "string" and #display > 0 then
 		return display
@@ -65,17 +65,17 @@ local function playerLabel(player)
 	return player.Name
 end
 
-local function playerKey(player)
+local function playerKey(player: any)
 	return "player:" .. tostring(player.UserId)
 end
 
-local function dummyKey(character)
+local function dummyKey(character: any)
 	local fullName = character:GetFullName()
 	fullName = string.gsub(fullName, "^Workspace%.", "")
 	return "dummy:" .. fullName
 end
 
-local function characterKey(character)
+local function characterKey(character: any)
 	local player = Players:GetPlayerFromCharacter(character)
 	if player then
 		return playerKey(player), "player", playerLabel(player)
@@ -83,7 +83,7 @@ local function characterKey(character)
 	return dummyKey(character), "dummy", character.Name
 end
 
-function World.isStunned(character)
+function World.isStunned(character: any)
 	if not character then
 		return false
 	end
@@ -113,7 +113,7 @@ function World.isStunned(character)
 	return false
 end
 
-function World.isBlocking(character)
+function World.isBlocking(character: any)
 	if not character then
 		return false
 	end
@@ -129,7 +129,7 @@ function World.isBlocking(character)
 	return false
 end
 
-function World.charStyle(character)
+function World.charStyle(character: any)
 	if not character then
 		return "Unknown"
 	end
@@ -168,7 +168,7 @@ function World.charStyle(character)
 	return "Unknown"
 end
 
-local function sameTeam(character)
+local function sameTeam(character: any)
 	local mine = LocalPlayer.Team
 	local player = Players:GetPlayerFromCharacter(character)
 	if mine and player and player.Team and player.Team == mine then
@@ -177,7 +177,7 @@ local function sameTeam(character)
 	return false
 end
 
-local function scanNonPlayerCharacters()
+local function scanNonPlayerCharacters(): { any }
 	local now = os.clock()
 	if dummyCache ~= nil and now - dummyCacheAt < DUMMY_LIFETIME then
 		local valid = true
@@ -191,10 +191,10 @@ local function scanNonPlayerCharacters()
 			return dummyCache
 		end
 	end
-	local list = {}
+	local list: { any } = {}
 	local seen = {}
 	local visits = 0
-	local function walk(container, depth)
+	local function walk(container: any, depth: any)
 		if depth > MAX_SCAN_DEPTH or visits >= MAX_SCAN_VISITS then
 			return
 		end
@@ -233,10 +233,10 @@ local function scanNonPlayerCharacters()
 	return list
 end
 
-local function collectEnemyCharacters()
-	local list = {}
+local function collectEnemyCharacters(): { any }
+	local list: { any } = {}
 	local seen = {}
-	local function add(character)
+	local function add(character: any)
 		if not character or seen[character] then
 			return
 		end
@@ -270,7 +270,7 @@ local function collectEnemyCharacters()
 	return list
 end
 
-local function describe(character, mineRoot, now)
+local function describe(character: any, mineRoot: any, now: any)
 	local root = rootOf(character)
 	local humanoid = humanoidOf(character)
 	if not root or not humanoid then
@@ -328,7 +328,7 @@ local function describe(character, mineRoot, now)
 	}
 end
 
-local function deadEntry(key, kind, label, character, mineRoot)
+local function deadEntry(key: any, kind: any, label: any, character: any, mineRoot: any)
 	local distance = 999
 	if character then
 		local root = rootOf(character)
@@ -359,14 +359,14 @@ local function deadEntry(key, kind, label, character, mineRoot)
 	}
 end
 
-function World.enemies(refresh)
+function World.enemies(refresh: any): { any }
 	local now = os.clock()
 	if not refresh and cached and now - cachedAt < CACHE_LIFETIME then
 		return cached
 	end
 	local mine = LocalPlayer.Character
 	local mineRoot = rootOf(mine)
-	local list = {}
+	local list: { any } = {}
 	for _, character in ipairs(collectEnemyCharacters()) do
 		local info = describe(character, mineRoot, now)
 		if info then
@@ -384,8 +384,8 @@ function World.enemies(refresh)
 	return list
 end
 
-function World.bestTarget(preferStunned, stickyCharacter)
-	local list = World.enemies()
+function World.bestTarget(preferStunned: any, stickyCharacter: any): any
+	local list: { any } = World.enemies()
 	if #list == 0 then
 		return nil
 	end
@@ -414,7 +414,7 @@ function World.bestTarget(preferStunned, stickyCharacter)
 	return best
 end
 
-function World.findByKey(key)
+function World.findByKey(key: any)
 	if type(key) ~= "string" or #key == 0 then
 		return nil
 	end
@@ -455,7 +455,7 @@ function World.findByKey(key)
 	return nil
 end
 
-function World.resolveTarget(mode, key, stickyCharacter, preferStunned)
+function World.resolveTarget(mode: any, key: any, stickyCharacter: any, preferStunned: any)
 	if mode == "Target" then
 		local info = World.findByKey(key)
 		if info ~= nil and info.alive == true then
@@ -470,7 +470,7 @@ function World.resolveTarget(mode, key, stickyCharacter, preferStunned)
 	return target
 end
 
-function World.roster(refresh)
+function World.roster(refresh: any)
 	local now = os.clock()
 	if not refresh and rosterCache ~= nil and now - rosterCacheAt < ROSTER_LIFETIME then
 		return rosterCache
@@ -478,7 +478,7 @@ function World.roster(refresh)
 	local mine = LocalPlayer.Character
 	local mineRoot = rootOf(mine)
 	local entries = {}
-	local function addPlayerEntry(player)
+	local function addPlayerEntry(player: any)
 		local character = player.Character
 		local humanoid = humanoidOf(character)
 		local root = rootOf(character)
@@ -538,7 +538,7 @@ function World.roster(refresh)
 			})
 		end
 	end
-	table.sort(dummies, function(a, b)
+	table.sort(dummies, function(a: any, b: any)
 		return tostring(a.label) < tostring(b.label)
 	end)
 	for _, entry in ipairs(dummies) do
@@ -549,7 +549,7 @@ function World.roster(refresh)
 	return entries
 end
 
-function World.yawTo(fromPosition, toPosition)
+function World.yawTo(fromPosition: any, toPosition: any)
 	local delta = flat(toPosition - fromPosition)
 	if delta.Magnitude < 0.0001 then
 		return nil
@@ -557,7 +557,7 @@ function World.yawTo(fromPosition, toPosition)
 	return math.atan2(-delta.X, -delta.Z)
 end
 
-function World.rotateCameraToward(camera, targetPosition, maxTurn)
+function World.rotateCameraToward(camera: any, targetPosition: any, maxTurn: any)
 	if camera == nil then
 		return
 	end
@@ -583,7 +583,7 @@ function World.rotateCameraToward(camera, targetPosition, maxTurn)
 	camera.CFrame = CFrame.new(position) * CFrame.Angles(0, turn, 0) * cframe.Rotation
 end
 
-function World.rotateRootToward(character, targetPosition, maxTurn)
+function World.rotateRootToward(character: any, targetPosition: any, maxTurn: any)
 	local root = rootOf(character)
 	if root == nil then
 		return
@@ -609,7 +609,7 @@ function World.rotateRootToward(character, targetPosition, maxTurn)
 	root.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, turn, 0) * cframe.Rotation
 end
 
-function World.turnCamera(camera, radians)
+function World.turnCamera(camera: any, radians: any)
 	if camera == nil or radians == nil or math.abs(radians) < 0.00002 then
 		return
 	end
@@ -617,7 +617,7 @@ function World.turnCamera(camera, radians)
 	camera.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, radians, 0) * cframe.Rotation
 end
 
-function World.turnRoot(character, radians)
+function World.turnRoot(character: any, radians: any)
 	local root = rootOf(character)
 	if root == nil or radians == nil or math.abs(radians) < 0.00002 then
 		return

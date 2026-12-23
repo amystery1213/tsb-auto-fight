@@ -1,7 +1,8 @@
 -- Input layer: continuous holds with idempotent keyDown plus timed taps
-local Input = {}
+local Input: any = {}
 local Humanize = SSF.Humanize
 
+Input.syntheticUntil = 0
 local heldKeys = {}
 local keyExpiry = {}
 local tapToken = {}
@@ -10,16 +11,22 @@ local mouseToken = 0
 local lastWatchdog = 0
 local KEY_WATCHDOG = 3.0
 
-local function sendKey(isDown, keyCode)
+local function noteSynthetic()
+	Input.syntheticUntil = math.max(Input.syntheticUntil or 0, os.clock() + 0.12)
+end
+
+local function sendKey(isDown: any, keyCode: any)
 	if not keyCode then
 		return false
 	end
+	noteSynthetic()
 	return pcall(function()
 		VirtualInputManager:SendKeyEvent(isDown, keyCode, false, game)
 	end)
 end
 
 local function pressMouseButton()
+	noteSynthetic()
 	if type(mouse1press) == "function" then
 		local nativeOk = pcall(mouse1press)
 		if nativeOk then
@@ -32,6 +39,7 @@ local function pressMouseButton()
 end
 
 local function releaseMouseButton()
+	noteSynthetic()
 	if type(mouse1release) == "function" then
 		local nativeOk = pcall(mouse1release)
 		if nativeOk then
@@ -43,11 +51,11 @@ local function releaseMouseButton()
 	end)
 end
 
-function Input.isDown(keyCode)
+function Input.isDown(keyCode: any)
 	return heldKeys[keyCode] == true
 end
 
-function Input.isHeld(keyCode)
+function Input.isHeld(keyCode: any)
 	local ok, down = pcall(function()
 		return UserInputService:IsKeyDown(keyCode)
 	end)
@@ -55,7 +63,7 @@ function Input.isHeld(keyCode)
 end
 
 -- Holding a key only emits a press event on the first call; later calls just extend expiry.
-function Input.keyDown(keyCode, holdFor)
+function Input.keyDown(keyCode: any, holdFor: any)
 	if not keyCode then
 		return
 	end
@@ -68,7 +76,7 @@ function Input.keyDown(keyCode, holdFor)
 	keyExpiry[keyCode] = os.clock() + math.max(0.02, duration)
 end
 
-function Input.keyUp(keyCode)
+function Input.keyUp(keyCode: any)
 	if not keyCode then
 		return
 	end
@@ -79,7 +87,7 @@ function Input.keyUp(keyCode)
 	end
 end
 
-function Input.tapKey(keyCode, holdSeconds)
+function Input.tapKey(keyCode: any, holdSeconds: any)
 	if not keyCode then
 		return
 	end
@@ -94,7 +102,7 @@ function Input.tapKey(keyCode, holdSeconds)
 	end)
 end
 
-function Input.click(holdSeconds)
+function Input.click(holdSeconds: any)
 	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.07, 0.13), 0.02, 2)
 	mouseToken += 1
 	local token = mouseToken
@@ -120,7 +128,7 @@ function Input.releaseMouse()
 	end
 end
 
-function Input.dash(dirKeyCode)
+function Input.dash(dirKeyCode: any)
 	local dir = dirKeyCode
 	local temp = dir ~= nil and heldKeys[dir] ~= true
 	if temp then
