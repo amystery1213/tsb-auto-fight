@@ -1,0 +1,8241 @@
+--[[
+  SigmaAndSkibidi Fights
+  TSB auto-fight script with a humanized auto block and a self-learning fight brain.
+
+  Auto block: Original work by Ayer (@aristooey)
+  Source: https://gitlab.com/aristooey/open-source
+  License: MIT License with Attribution Requirement (see LICENSE)
+
+  This file keeps the credit "Original work by Ayer (@aristooey)" visibly in the
+  script interface (Home tab) and in the repository README and LICENSE.
+]]
+
+-- module: build_header.lua
+local SSF = {}
+SSF.Version = "1.0.0"
+SSF.Name = "SigmaAndSkibidi Fights"
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local Stats = game:GetService("Stats")
+local TeleportService = game:GetService("TeleportService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+SSF.Services = {
+	Players = Players,
+	RunService = RunService,
+	ReplicatedStorage = ReplicatedStorage,
+	UserInputService = UserInputService,
+	VirtualInputManager = VirtualInputManager,
+	TweenService = TweenService,
+	HttpService = HttpService,
+	Stats = Stats,
+	TeleportService = TeleportService,
+	Lighting = Lighting,
+	Workspace = Workspace,
+}
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 15)
+local Mouse = LocalPlayer:GetMouse()
+
+SSF.LocalPlayer = LocalPlayer
+SSF.PlayerGui = PlayerGui
+SSF.Mouse = Mouse
+
+SSF.Config = {
+	Fights = {
+		Enabled = false,
+		Style = "Normal",
+		UseSkills = true,
+		UseCombos = true,
+		UseTechs = true,
+		UseDashes = true,
+		UseSideDashes = true,
+		AutoAim = true,
+		Aggression = 0.55,
+		DashCooldown = 3.0,
+		SkillCooldown = 4.0,
+	},
+	AutoBlock = {
+		Enabled = false,
+		blockM1 = true,
+		blockDash = true,
+		blockConsecutivePunches = true,
+		blockLethalWhirlwindStream = true,
+		blockBindingCloth = true,
+		facingCheck = true,
+		autoM1 = true,
+		rotate = true,
+		rotateMethod = "BodyGyro",
+		rescale = 1.0,
+		Humanize = true,
+		ReactionMin = 0.14,
+		ReactionMax = 0.24,
+		SlowChance = 0.08,
+		SlowExtraMax = 0.12,
+		MissChance = 0.03,
+		HoldJitter = 0.035,
+		CounterDelayMin = 0.08,
+		CounterDelayMax = 0.16,
+	},
+	Brain = {
+		LearningRate = 0.35,
+		Exploration = 0.08,
+		SaveEvery = 20,
+		Humanize = true,
+		APMLimit = 260,
+	},
+	Keys = {
+		Toggle = "E",
+		Gui = "RightControl",
+		AutoBlock = "B",
+	},
+}
+
+local CONFIG = SSF.Config
+
+SSF.Defaults = {
+	Fights = table.clone(CONFIG.Fights),
+	AutoBlock = table.clone(CONFIG.AutoBlock),
+	Brain = table.clone(CONFIG.Brain),
+	Keys = table.clone(CONFIG.Keys),
+}
+
+-- module: humanize.luau
+do
+local Humanize = {}
+
+Humanize.profile = {
+	ReactionMin = 0.14,
+	ReactionMax = 0.24,
+	SlowChance = 0.08,
+	SlowExtraMax = 0.12,
+	Rescale = 1.0,
+}
+
+local seed = (os.time() * 7919 + math.floor(os.clock() * 1000000)) % 2147483647
+local rng = Random.new(seed)
+
+function Humanize.rng()
+	return rng:NextNumber()
+end
+
+function Humanize.range(minValue, maxValue)
+	if maxValue < minValue then
+		minValue, maxValue = maxValue, minValue
+	end
+	return minValue + (maxValue - minValue) * rng:NextNumber()
+end
+
+function Humanize.gaussian(mean, deviation, low, high)
+	local u1 = math.max(rng:NextNumber(), 1e-9)
+	local u2 = rng:NextNumber()
+	local z = math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+	local value = mean + z * deviation
+	if low then
+		value = math.max(low, value)
+	end
+	if high then
+		value = math.min(high, value)
+	end
+	return value
+end
+
+function Humanize.jitter(amount)
+	if not amount or amount <= 0 then
+		return 0
+	end
+	return (rng:NextNumber() * 2 - 1) * amount
+end
+
+function Humanize.chance(probability)
+	if not probability or probability <= 0 then
+		return false
+	end
+	if probability >= 1 then
+		return true
+	end
+	return rng:NextNumber() < probability
+end
+
+function Humanize.now()
+	return os.clock()
+end
+
+function Humanize.formatMs(seconds)
+	return string.format("%d ms", math.floor(seconds * 1000 + 0.5))
+end
+
+function Humanize.setProfile(partial)
+	if type(partial) ~= "table" then
+		return Humanize.profile
+	end
+	for key, value in partial do
+		if type(value) == "number" then
+			Humanize.profile[key] = value
+		end
+	end
+	return Humanize.profile
+end
+
+function Humanize.getProfile()
+	local copy = {}
+	for key, value in Humanize.profile do
+		copy[key] = value
+	end
+	return copy
+end
+
+function Humanize.reactionDelay(minSeconds, maxSeconds, opts)
+	opts = opts or {}
+	local config = SSF and SSF.Config and SSF.Config.AutoBlock or nil
+	local low = opts.min or minSeconds or (config and config.ReactionMin) or Humanize.profile.ReactionMin
+	local high = opts.max or maxSeconds or (config and config.ReactionMax) or Humanize.profile.ReactionMax
+	local slowChance = opts.slowChance or (config and config.SlowChance) or Humanize.profile.SlowChance
+	local slowExtra = opts.slowExtra or (config and config.SlowExtraMax) or Humanize.profile.SlowExtraMax
+	local scale = opts.scale or (config and config.rescale) or Humanize.profile.Rescale
+	if high < low then
+		low, high = high, low
+	end
+	low = math.max(0.02, low * scale)
+	high = math.max(low, high * scale)
+	local skew = rng:NextNumber() ^ 1.35
+	local delay = low + (high - low) * skew
+	if slowChance and slowChance > 0 and rng:NextNumber() < slowChance then
+		delay += Humanize.range(0.05, math.max(0.05, slowExtra))
+	end
+	return math.clamp(delay, 0.02, 1.5)
+end
+
+function Humanize.holdTime(minSeconds, maxSeconds)
+	local low = minSeconds or 0.07
+	local high = maxSeconds or 0.13
+	if high < low then
+		low, high = high, low
+	end
+	return math.max(0.02, Humanize.range(low, high))
+end
+
+Humanize.apm = {}
+
+local Governor = {}
+Governor.__index = Governor
+
+function Governor:tryConsume(cost, now)
+	local amount = cost or 1
+	local time = now or os.clock()
+	local limit = self.limit
+	local capacity = math.max(1, limit / 6)
+	local refill = (time - self.last) * (limit / 60)
+	if refill > 0 then
+		self.tokens = math.min(capacity, self.tokens + refill)
+		self.last = time
+	end
+	if self.tokens >= amount then
+		self.tokens -= amount
+		return true
+	end
+	return false
+end
+
+function Governor:setLimit(limit)
+	self.limit = math.max(1, limit or 1)
+	local capacity = math.max(1, self.limit / 6)
+	self.tokens = math.min(self.tokens, capacity)
+end
+
+function Governor:getLimit()
+	return self.limit
+end
+
+function Governor:available(now)
+	local capacity = math.max(1, self.limit / 6)
+	local refill = ((now or os.clock()) - self.last) * (self.limit / 60)
+	if refill > 0 then
+		self.tokens = math.min(capacity, self.tokens + refill)
+		self.last = now or os.clock()
+	end
+	return self.tokens
+end
+
+function Humanize.apm.new(first, second)
+	local limit = type(first) == "number" and first or (type(second) == "number" and second or 240)
+	limit = math.max(1, limit)
+	local capacity = math.max(1, limit / 6)
+	return setmetatable({
+		limit = limit,
+		tokens = capacity,
+		last = os.clock(),
+	}, Governor)
+end
+
+setmetatable(Humanize.apm, {
+	__call = function(_, first, second)
+		return Humanize.apm.new(first, second)
+	end,
+})
+
+SSF.Humanize = Humanize
+end
+
+-- module: world.luau
+do
+-- World perception
+local World = {}
+
+local STUN_ATTRIBUTES = {"Stunned", "Ragdolled", "IsStunned", "Downed", "Knocked", "InStun"}
+local STUN_CHILDREN = {"Ragdoll", "RagdollSim", "Stunned"}
+local STUN_STATES = {
+	[Enum.HumanoidStateType.Ragdoll] = true,
+	[Enum.HumanoidStateType.PlatformStanding] = true,
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.GettingUp] = true,
+}
+
+local STYLE_ATTRIBUTES = {"Character", "Style", "CharacterName", "Class", "Fighter", "StyleName"}
+local STYLE_VALUES = {"Character", "Style", "CharacterName", "StyleName"}
+
+local liveFolder = Workspace:FindFirstChild("Live")
+if not liveFolder then
+	task.wait(2)
+	liveFolder = Workspace:FindFirstChild("Live")
+end
+World.live = liveFolder
+
+local lastHealth = {}
+local lastSeen = {}
+local cached = nil
+local cachedAt = -1
+local CACHE_LIFETIME = 0.04
+
+local function rootOf(character)
+	if not character then
+		return nil
+	end
+	return character:FindFirstChild("HumanoidRootPart")
+end
+
+local function humanoidOf(character)
+	if not character then
+		return nil
+	end
+	return character:FindFirstChildOfClass("Humanoid")
+end
+
+local function flat(vector)
+	return Vector3.new(vector.X, 0, vector.Z)
+end
+
+function World.isStunned(character)
+	if not character then
+		return false
+	end
+	for _, name in ipairs(STUN_ATTRIBUTES) do
+		local value = character:GetAttribute(name)
+		if value == true or value == 1 then
+			return true
+		end
+	end
+	for _, name in ipairs(STUN_CHILDREN) do
+		if character:FindFirstChild(name) then
+			return true
+		end
+	end
+	local humanoid = humanoidOf(character)
+	if humanoid then
+		if humanoid.PlatformStand then
+			return true
+		end
+		local ok, state = pcall(function()
+			return humanoid:GetState()
+		end)
+		if ok and STUN_STATES[state] then
+			return true
+		end
+	end
+	return false
+end
+
+function World.isBlocking(character)
+	if not character then
+		return false
+	end
+	if character:GetAttribute("Blocking") == true then
+		return true
+	end
+	if character == LocalPlayer.Character then
+		local ok, down = pcall(function()
+			return UserInputService:IsKeyDown(Enum.KeyCode.F)
+		end)
+		return ok and down == true
+	end
+	return false
+end
+
+function World.charStyle(character)
+	if not character then
+		return "Unknown"
+	end
+	for _, name in ipairs(STYLE_ATTRIBUTES) do
+		local value = character:GetAttribute(name)
+		if type(value) == "string" and #value > 0 then
+			return value
+		end
+	end
+	local player = Players:GetPlayerFromCharacter(character)
+	if player then
+		for _, name in ipairs(STYLE_ATTRIBUTES) do
+			local value = player:GetAttribute(name)
+			if type(value) == "string" and #value > 0 then
+				return value
+			end
+		end
+		for _, name in ipairs(STYLE_VALUES) do
+			local child = player:FindFirstChild(name)
+			if child and child:IsA("StringValue") and #child.Value > 0 then
+				return child.Value
+			end
+		end
+	end
+	for _, name in ipairs(STYLE_VALUES) do
+		local child = character:FindFirstChild(name)
+		if child and child:IsA("StringValue") and #child.Value > 0 then
+			return child.Value
+		end
+	end
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Tool") and (child.Name == "Axe" or child.Name == "Deagles") then
+			return "Zombie"
+		end
+	end
+	return "Unknown"
+end
+
+local function sameTeam(character)
+	local mine = LocalPlayer.Team
+	local player = Players:GetPlayerFromCharacter(character)
+	if mine and player and player.Team and player.Team == mine then
+		return true
+	end
+	return false
+end
+
+local function addCandidate(list, seen, character)
+	if not character or seen[character] then
+		return
+	end
+	if character == LocalPlayer.Character then
+		return
+	end
+	if not character.Parent or not character:IsA("Model") then
+		return
+	end
+	if sameTeam(character) then
+		return
+	end
+	local humanoid = humanoidOf(character)
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if not rootOf(character) then
+		return
+	end
+	seen[character] = true
+	table.insert(list, character)
+end
+
+local function collectEnemyCharacters()
+	local list = {}
+	local seen = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			addCandidate(list, seen, player.Character)
+		end
+	end
+	local live = World.live or Workspace:FindFirstChild("Live")
+	if live then
+		for _, child in ipairs(live:GetChildren()) do
+			if child:IsA("Model") then
+				addCandidate(list, seen, child)
+			elseif child:IsA("Folder") then
+				for _, nested in ipairs(child:GetChildren()) do
+					if nested:IsA("Model") then
+						addCandidate(list, seen, nested)
+					end
+				end
+			end
+		end
+		World.live = live
+	end
+	return list
+end
+
+local function describe(character, mineRoot, now)
+	local root = rootOf(character)
+	local humanoid = humanoidOf(character)
+	if not root or not humanoid then
+		return nil
+	end
+	local position = root.Position
+	local velocity = flat(root.AssemblyLinearVelocity)
+	local flatDistance = 0
+	if mineRoot then
+		flatDistance = flat(position - mineRoot.Position).Magnitude
+	end
+	local health = humanoid.Health
+	local previous = lastHealth[character]
+	local lastDamageAt = 0
+	if previous then
+		lastDamageAt = previous.lastDamageAt
+		if health < previous.health - 0.01 then
+			lastDamageAt = now
+		end
+	end
+	lastHealth[character] = {health = health, lastDamageAt = lastDamageAt}
+	lastSeen[character] = now
+	local style = World.charStyle(character)
+	local dashing = character:GetAttribute("JustForwardDashed") == true or velocity.Magnitude >= 42
+	local maxHealth = humanoid.MaxHealth
+	return {
+		character = character,
+		root = root,
+		humanoid = humanoid,
+		name = character.Name,
+		style = style,
+		distance = (position - ((mineRoot and mineRoot.Position) or position)).Magnitude,
+		flatDistance = flatDistance,
+		health = health,
+		maxHealth = maxHealth,
+		hpRatio = maxHealth > 0 and health / maxHealth or 0,
+		stunned = World.isStunned(character),
+		blocking = World.isBlocking(character),
+		dashing = dashing,
+		velocity = velocity,
+		position = position,
+		lastDamageAt = lastDamageAt,
+	}
+end
+
+function World.enemies(refresh)
+	local now = os.clock()
+	if not refresh and cached and now - cachedAt < CACHE_LIFETIME then
+		return cached
+	end
+	local mine = LocalPlayer.Character
+	local mineRoot = rootOf(mine)
+	local list = {}
+	for _, character in ipairs(collectEnemyCharacters()) do
+		local info = describe(character, mineRoot, now)
+		if info then
+			table.insert(list, info)
+		end
+	end
+	for character, seenAt in lastSeen do
+		if now - seenAt > 20 then
+			lastSeen[character] = nil
+			lastHealth[character] = nil
+		end
+	end
+	cached = list
+	cachedAt = now
+	return list
+end
+
+function World.bestTarget(preferStunned)
+	local list = World.enemies()
+	if #list == 0 then
+		return nil
+	end
+	local best = nil
+	local bestScore = math.huge
+	for _, info in ipairs(list) do
+		local score = info.flatDistance
+		if info.stunned then
+			score -= preferStunned and 10 or 3
+		end
+		if info.blocking then
+			score += 2
+		end
+		if info.character == LocalPlayer.Character then
+			score += 1000
+		end
+		if score < bestScore then
+			bestScore = score
+			best = info
+		end
+	end
+	return best
+end
+
+function World.me()
+	local character = LocalPlayer.Character
+	local root = rootOf(character)
+	local humanoid = humanoidOf(character)
+	local health = humanoid and humanoid.Health or 0
+	local maxHealth = humanoid and humanoid.MaxHealth or 0
+	local live = World.live or Workspace:FindFirstChild("Live")
+	local fighting = false
+	if character and live then
+		fighting = character:IsDescendantOf(live)
+	end
+	return {
+		character = character,
+		root = root,
+		humanoid = humanoid,
+		health = health,
+		maxHealth = maxHealth,
+		hpRatio = maxHealth > 0 and health / maxHealth or 0,
+		position = root and root.Position or Vector3.zero,
+		alive = humanoid ~= nil and health > 0 and root ~= nil,
+		fighting = fighting,
+		blocking = World.isBlocking(character),
+		stunned = World.isStunned(character),
+		velocity = root and flat(root.AssemblyLinearVelocity) or Vector3.zero,
+	}
+end
+
+function World.clear()
+	table.clear(lastHealth)
+	table.clear(lastSeen)
+	cached = nil
+	cachedAt = -1
+end
+
+SSF.World = World
+end
+
+-- module: input.luau
+do
+-- Input layer
+local Input = {}
+local Humanize = SSF.Humanize
+
+local heldKeys = {}
+local keyExpiry = {}
+local mouseDown = false
+local lastWatchdog = 0
+local KEY_WATCHDOG = 3.0
+
+local function sendKey(isDown, keyCode)
+	if not keyCode then
+		return false
+	end
+	return pcall(function()
+		VirtualInputManager:SendKeyEvent(isDown, keyCode, false, game)
+	end)
+end
+
+local function pressMouseButton()
+	if type(mouse1press) == "function" then
+		local nativeOk = pcall(mouse1press)
+		if nativeOk then
+			return true
+		end
+	end
+	return pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+	end)
+end
+
+local function releaseMouseButton()
+	if type(mouse1release) == "function" then
+		local nativeOk = pcall(mouse1release)
+		if nativeOk then
+			return true
+		end
+	end
+	return pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+	end)
+end
+
+function Input.isDown(keyCode)
+	return heldKeys[keyCode] == true
+end
+
+function Input.keyDown(keyCode, holdFor)
+	if not keyCode then
+		return
+	end
+	local already = heldKeys[keyCode] == true
+	if not already then
+		heldKeys[keyCode] = true
+		sendKey(true, keyCode)
+	end
+	local duration = holdFor or KEY_WATCHDOG
+	keyExpiry[keyCode] = os.clock() + math.max(0.02, duration)
+end
+
+function Input.keyUp(keyCode)
+	if not keyCode then
+		return
+	end
+	if heldKeys[keyCode] then
+		heldKeys[keyCode] = nil
+		keyExpiry[keyCode] = nil
+		sendKey(false, keyCode)
+	end
+end
+
+function Input.tapKey(keyCode, holdSeconds)
+	if not keyCode then
+		return
+	end
+	local hold = holdSeconds or Humanize.holdTime(0.045, 0.095)
+	Input.keyDown(keyCode, hold + 0.25)
+	task.delay(hold, function()
+		if heldKeys[keyCode] and (keyExpiry[keyCode] or 0) <= os.clock() + 0.2 then
+			Input.keyUp(keyCode)
+		end
+	end)
+end
+
+function Input.click(holdSeconds)
+	local hold = holdSeconds or Humanize.holdTime(0.07, 0.13)
+	if mouseDown then
+		task.delay(0.03, function()
+			if mouseDown then
+				mouseDown = false
+				releaseMouseButton()
+			end
+		end)
+	end
+	mouseDown = true
+	pressMouseButton()
+	task.delay(hold, function()
+		if mouseDown then
+			mouseDown = false
+			releaseMouseButton()
+		end
+	end)
+end
+
+function Input.dash(dirKeyCode)
+	local dir = dirKeyCode
+	local dirWasDown = dir ~= nil and heldKeys[dir] == true
+	if dir and not dirWasDown then
+		Input.keyDown(dir, 0.45)
+		task.delay(Humanize.range(0.025, 0.06), function()
+			Input.tapKey(Enum.KeyCode.LeftShift, Humanize.holdTime(0.065, 0.125))
+		end)
+		task.delay(Humanize.range(0.16, 0.24), function()
+			if not dirWasDown and heldKeys[dir] then
+				Input.keyUp(dir)
+			end
+		end)
+	else
+		task.delay(Humanize.range(0.025, 0.06), function()
+			Input.tapKey(Enum.KeyCode.LeftShift, Humanize.holdTime(0.065, 0.125))
+		end)
+	end
+end
+
+function Input.stop()
+	for keyCode in heldKeys do
+		sendKey(false, keyCode)
+	end
+	table.clear(heldKeys)
+	table.clear(keyExpiry)
+	if mouseDown then
+		mouseDown = false
+		releaseMouseButton()
+	end
+end
+
+local watchdog = RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	if now - lastWatchdog < 0.1 then
+		return
+	end
+	lastWatchdog = now
+	for keyCode, expiresAt in keyExpiry do
+		if expiresAt <= now and heldKeys[keyCode] then
+			Input.keyUp(keyCode)
+		end
+	end
+end)
+
+function Input.destroy()
+	if watchdog then
+		watchdog:Disconnect()
+		watchdog = nil
+	end
+	Input.stop()
+end
+
+SSF.Input = Input
+end
+
+-- module: autoblock.luau
+do
+-- AutoBlock: humanized auto block for SigmaAndSkibidi Fights, adapted from M1AutoBlock by Ayer (@aristooey), MIT with attribution.
+local AutoBlock = {}
+local Human = SSF.Humanize
+
+local running = false
+local generation = 0
+local pendingReactions = {}
+local blockedAttacker: any = nil
+local observedEnabled = false
+local syncConnection: RBXScriptConnection? = nil
+local stats = {
+    blocks = 0,
+    reactions = 0,
+    lastReactionMs = 0,
+    lastKind = "none",
+}
+
+
+local NETWORK_FLAGS = {
+    {name = "S2PhysicsSenderRate", value = "2147483647", default = nil :: string?},
+    {name = "DataSenderRate", value = "240", default = nil :: string?},
+    {name = "PhysicsSenderMaxBandwidthBps", value = "2147483647", default = nil :: string?},
+}
+
+for _, flag in NETWORK_FLAGS do
+    local read, current = pcall(getfflag, flag.name)
+    flag.default = read and current ~= nil and tostring(current) or nil
+end
+
+
+local lastPing = 0
+local pingItem: any = (Stats :: any).PerformanceStats and (Stats :: any).PerformanceStats.Ping
+
+local function pingMilliseconds()
+    if pingItem then
+        local read, value = pcall(pingItem.GetValue, pingItem)
+        if read then
+            lastPing = tonumber(value) or lastPing
+        end
+    end
+    return lastPing
+end
+
+pingMilliseconds()
+
+local function flat(vector)
+    return Vector3.new(vector.X, 0, vector.Z)
+end
+
+local function rootOf(character)
+    return character and character:FindFirstChild("HumanoidRootPart")
+end
+
+
+local MARGIN = 0
+local HOLD_PADDING = 0.1
+local OPEN_PADDING = 0.08
+local LAG = 0.1
+local COUNTER_TURN = 0.35
+local AIM_LEAD_JITTER = 0.04
+
+
+local moveData = {
+    placeId = 10449761463,
+    placeVersion = 17652,
+    measured = "2026-11-21",
+    windupJitter = 0.017,
+
+    uppercut = {animation = "rbxassetid://10503381238", length = 1.000, windup = 0.350},
+
+    dash = {
+        animation = "rbxassetid://10479335397",
+        length = 0.733,
+        windup = 0.440,
+        hold = 1.100,
+        forwardMin = 0.0,
+        forwardMax = 30.0,
+        facing = 45,
+        decide = 0.75,
+    },
+
+    consecutivePunches = {
+        animation = "rbxassetid://10466974800",
+        length = 1.833,
+        windup = 0,
+        forward = 10.0,
+        side = 4.33,
+        endAttribute = "LastCleanup",
+        active = 1.4,
+        minimum = 0.15,
+        cap = 2.0,
+    },
+
+    lethalWhirlwindStream = {
+        animation = "rbxassetid://12296882427",
+        followUp = "rbxassetid://12296113986",
+        length = 0.683,
+        windup = 0.450,
+        forward = 9.0,
+        side = 4.6,
+        settle = 0.2,
+        cap = 2.8,
+    },
+
+    bindingCloth = {
+        animation = "rbxassetid://125955606488863",
+        followUp = "rbxassetid://95034083206292",
+        length = 1.133,
+        windup = 0.400,
+        forward = 11.3,
+        side = 4.95,
+        settle = 0.2,
+        cap = 1.3,
+    },
+    dashAssist = {window = 0.6, close = 28},
+
+    closeSnap = {extra = 6, angle = 135},
+
+    dashAnimations = {["rbxassetid://10479335397"] = true},
+
+    sameMovesAs = {Monster = "Hunter"},
+
+    boxes = {
+        forward = 7.5,
+        side = 4.42,
+        characters = {
+            Bald = {back = 1.48},
+            Hunter = {back = 1.46},
+            Cyborg = {back = 1.18, forwardByNumber = {[4] = 15.0}},
+            Ninja = {back = 2.01},
+            Batter = {back = 2.5},
+            Esper = {back = 1.5},
+            Blade = {back = 1.46},
+            Purple = {back = 1.79},
+            Zombie = {
+                Axe = {back = 1.48},
+                Deagles = {back = 1.75, forwardByNumber = {[4] = 11.84}},
+            },
+            KJ = {back = 1.5},
+            Tech = {back = 1.54},
+        },
+    },
+
+    characters = {
+        Bald = {
+            {animation = "rbxassetid://10469493270", length = 0.433, windup = 0.183},
+            {animation = "rbxassetid://10469630950", length = 0.413, windup = 0.150},
+            {animation = "rbxassetid://10469639222", length = 0.493, windup = 0.233},
+            {animation = "rbxassetid://10469643643", length = 0.433, windup = 0.183},
+        },
+        Hunter = {
+            {animation = "rbxassetid://13532562418", length = 0.533, windup = 0.182},
+            {animation = "rbxassetid://13532600125", length = 0.456, windup = 0.166},
+            {animation = "rbxassetid://13532604085", length = 0.678, windup = 0.216},
+            {animation = "rbxassetid://13294471966", length = 0.911, windup = 0.280},
+        },
+        Cyborg = {
+            {animation = "rbxassetid://13491635433", length = 0.456, windup = 0.184},
+            {animation = "rbxassetid://13296577783", length = 0.556, windup = 0.250},
+            {animation = "rbxassetid://13295919399", length = 0.678, windup = 0.267},
+            {animation = "rbxassetid://13295936866", length = 0.944, windup = 0.297},
+        },
+        Ninja = {
+            {animation = "rbxassetid://13370310513", length = 0.475, windup = 0.234},
+            {animation = "rbxassetid://13390230973", length = 0.570, windup = 0.184},
+            {animation = "rbxassetid://13378751717", length = 0.545, windup = 0.233},
+            {animation = "rbxassetid://13378708199", length = 0.377, windup = 0.200},
+        },
+        Batter = {
+            {animation = "rbxassetid://14004222985", length = 0.400, windup = 0.217},
+            {animation = "rbxassetid://13997092940", length = 0.520, windup = 0.300},
+            {animation = "rbxassetid://14001963401", length = 0.853, windup = 0.317},
+            {animation = "rbxassetid://14136436157", length = 0.640, windup = 0.367},
+        },
+        Esper = {
+            {animation = "rbxassetid://16515503507", length = 0.500, windup = 0.150},
+            {animation = "rbxassetid://16515520431", length = 0.500, windup = 0.150},
+            {animation = "rbxassetid://16515448089", length = 0.567, windup = 0.233},
+            {animation = "rbxassetid://16552234590", length = 0.567, windup = 0.183},
+        },
+        Blade = {
+            {animation = "rbxassetid://15259161390", length = 0.573, windup = 0.234},
+            {animation = "rbxassetid://15240216931", length = 0.590, windup = 0.183},
+            {animation = "rbxassetid://15240176873", length = 0.627, windup = 0.283},
+            {animation = "rbxassetid://15162694192", length = 0.680, windup = 0.233},
+        },
+        Purple = {
+            {animation = "rbxassetid://17889458563", length = 0.467, windup = 0.183},
+            {animation = "rbxassetid://17889461810", length = 0.433, windup = 0.150},
+            {animation = "rbxassetid://17889471098", length = 0.667, windup = 0.217},
+            {animation = "rbxassetid://17889290569", length = 0.417, windup = 0.183},
+        },
+        Zombie = {
+            {weapon = "Axe", animation = "rbxassetid://125361499827663", length = 0.483, windup = 0.200},
+            {weapon = "Axe", animation = "rbxassetid://105701432344953", length = 0.517, windup = 0.200},
+            {weapon = "Axe", animation = "rbxassetid://104293439261333", length = 0.567, windup = 0.233},
+            {weapon = "Axe", animation = "rbxassetid://114460992057353", length = 0.883, windup = 0.283},
+            {weapon = "Deagles", animation = "rbxassetid://111644455066361", length = 0.667, windup = 0.216},
+            {weapon = "Deagles", animation = "rbxassetid://112778933066374", length = 0.533, windup = 0.200},
+            {weapon = "Deagles", animation = "rbxassetid://80488470577181", length = 0.633, windup = 0.250},
+            {weapon = "Deagles", animation = "rbxassetid://117726521294150", length = 0.900, windup = 0.283},
+        },
+        KJ = {
+            {animation = "rbxassetid://17325510002", length = 0.433, windup = 0.133},
+            {animation = "rbxassetid://17325513870", length = 0.467, windup = 0.133},
+            {animation = "rbxassetid://17325522388", length = 0.444, windup = 0.099},
+            {animation = "rbxassetid://17325537719", length = 0.689, windup = 0.167},
+        },
+        Tech = {
+            {animation = "rbxassetid://123005629431309", length = 0.433, windup = 0.183},
+            {animation = "rbxassetid://100059874351664", length = 0.417, windup = 0.150},
+            {animation = "rbxassetid://104895379416342", length = 0.500, windup = 0.217},
+            {animation = "rbxassetid://134775406437626", length = 0.500, windup = 0.233},
+        },
+    },
+}
+
+
+local moves = {}
+local byAnimation = {}
+
+local function addMove(move)
+    byAnimation[move.animation] = move
+end
+
+local function boxFor(character, weapon, number)
+    local entry = moveData.boxes.characters[character]
+    entry = weapon and entry[weapon] or entry
+    return {
+        forward = entry.forwardByNumber and entry.forwardByNumber[number] or moveData.boxes.forward,
+        back = entry.back,
+        side = moveData.boxes.side,
+    }
+end
+
+for character, entries in moveData.characters do
+    local counts = {}
+    for _, entry in entries do
+        local weapon = entry.weapon or ""
+        counts[weapon] = (counts[weapon] or 0) + 1
+        addMove({
+            kind = "m1",
+            character = character,
+            weapon = entry.weapon,
+            number = counts[weapon],
+            animation = entry.animation,
+            windup = entry.windup,
+            box = boxFor(character, entry.weapon, counts[weapon]),
+        })
+    end
+end
+
+local function widestBack()
+    local widest = 0
+    for _, entry in moveData.boxes.characters do
+        if entry.back then
+            widest = math.max(widest, entry.back)
+        else
+            for _, weaponEntry in entry do
+                widest = math.max(widest, weaponEntry.back)
+            end
+        end
+    end
+    return widest
+end
+
+addMove({
+    kind = "m1",
+    character = "any",
+    number = 4,
+    animation = moveData.uppercut.animation,
+    windup = moveData.uppercut.windup,
+    box = {forward = moveData.boxes.forward, back = widestBack(), side = moveData.boxes.side},
+})
+
+addMove({
+    kind = "dash",
+    character = "any",
+    animation = moveData.dash.animation,
+    windup = moveData.dash.windup,
+    hold = moveData.dash.hold,
+    dash = moveData.dash,
+})
+
+addMove({
+    kind = "consecutivePunches",
+    character = "Bald",
+    animation = moveData.consecutivePunches.animation,
+    windup = moveData.consecutivePunches.windup,
+    hold = moveData.consecutivePunches.cap,
+    box = {
+        forward = moveData.consecutivePunches.forward,
+        back = moveData.boxes.characters.Bald.back,
+        side = moveData.consecutivePunches.side,
+    },
+    barrage = moveData.consecutivePunches,
+})
+
+addMove({
+    kind = "lethalWhirlwindStream",
+    character = "Hunter",
+    animation = moveData.lethalWhirlwindStream.animation,
+    windup = moveData.lethalWhirlwindStream.windup,
+    hold = moveData.lethalWhirlwindStream.cap,
+    box = {
+        forward = moveData.lethalWhirlwindStream.forward,
+        back = moveData.boxes.characters.Hunter.back,
+        side = moveData.lethalWhirlwindStream.side,
+    },
+    stream = moveData.lethalWhirlwindStream,
+})
+
+addMove({
+    kind = "bindingCloth",
+    character = "Monster",
+    animation = moveData.bindingCloth.animation,
+    windup = moveData.bindingCloth.windup,
+    hold = moveData.bindingCloth.cap,
+    box = {
+        forward = moveData.bindingCloth.forward,
+        back = moveData.boxes.characters.Hunter.back,
+        side = moveData.bindingCloth.side,
+    },
+    cloth = moveData.bindingCloth,
+})
+
+function moves.find(animation)
+    return byAnimation[animation]
+end
+
+
+local BLOCK_KEY = Enum.KeyCode.F
+
+local block = {} :: {
+    onPress: ((retry: boolean) -> ())?,
+    onReacted: (() -> ())?,
+    canBlock: (character: any) -> boolean,
+    hold: (seconds: number) -> boolean,
+    release: () -> (),
+    cancel: () -> (),
+    start: () -> (),
+    stop: () -> (),
+    isPressed: () -> boolean,
+}
+local pressed = false
+local releaseAt = 0
+local blockConnection: RBXScriptConnection? = nil
+
+local actionCheck: any = nil
+do
+    local module = ReplicatedStorage:FindFirstChild("ActionCheck")
+    local loaded = module and select(2, pcall(require, module))
+    if type(loaded) == "table" and type(loaded.Check) == "function" then
+        actionCheck = loaded
+    end
+end
+
+local function communicate()
+    local character = LocalPlayer.Character
+    return character and character:FindFirstChild("Communicate")
+end
+
+local function userHoldsBlock()
+    return UserInputService:IsKeyDown(BLOCK_KEY) and not UserInputService:GetFocusedTextBox()
+end
+
+local function canAct(character)
+    if not actionCheck then
+        return true
+    end
+    local ok = false
+    local allowed: any = nil
+    task.spawn(function()
+        ok, allowed = pcall(actionCheck.Check, actionCheck, character, {"Block"})
+    end)
+    return not ok or (allowed ~= nil and allowed ~= false)
+end
+
+block.canBlock = canAct
+
+local function canRetry(character)
+    if not character then
+        return false
+    end
+    if character:GetAttribute("Blocking") or userHoldsBlock() then
+        return false
+    end
+    return canAct(character)
+end
+
+local function press(remote, retry)
+    remote:FireServer({Tick = 1, Goal = "KeyPress", Key = BLOCK_KEY, MousePos = Mouse.Hit})
+    if block.onPress then
+        block.onPress(retry)
+    end
+end
+
+local function releaseKey()
+    pressed = false
+    if userHoldsBlock() then
+        return false
+    end
+    local remote = communicate()
+    if remote then
+        remote:FireServer({Goal = "KeyRelease", Key = BLOCK_KEY, Tick = 1})
+    end
+    return true
+end
+
+function block.hold(seconds)
+    if not running or not CONFIG.AutoBlock.Enabled then
+        return false
+    end
+    local remote = communicate()
+    local character = LocalPlayer.Character
+    if not (remote and character) then
+        return false
+    end
+    releaseAt = math.max(releaseAt, os.clock() + math.max(seconds or 0, 0))
+    if pressed or character:GetAttribute("Blocking") or userHoldsBlock() then
+        return true
+    end
+    if not canAct(character) then
+        return false
+    end
+    pressed = true
+    press(remote, false)
+    return true
+end
+
+local function endBlock(reacted)
+    if releaseKey() and reacted and block.onReacted then
+        block.onReacted()
+    end
+end
+
+function block.release()
+    if pressed then
+        endBlock(true)
+    end
+end
+
+function block.cancel()
+    if pressed then
+        endBlock()
+    end
+end
+
+function block.isPressed()
+    return pressed
+end
+
+local function onBlockHeartbeat()
+    if not pressed then
+        return
+    end
+    if not running or not CONFIG.AutoBlock.Enabled then
+        block.cancel()
+        return
+    end
+    if os.clock() >= releaseAt then
+        endBlock()
+        return
+    end
+    local remote = communicate()
+    if remote and canRetry(LocalPlayer.Character) then
+        press(remote, true)
+    end
+end
+
+function block.start()
+    if blockConnection then
+        return
+    end
+    blockConnection = RunService.Heartbeat:Connect(onBlockHeartbeat)
+end
+
+function block.stop()
+    if blockConnection then
+        blockConnection:Disconnect()
+        blockConnection = nil
+    end
+    if pressed then
+        releaseKey()
+    end
+    releaseAt = 0
+end
+
+
+local HITBOX_PREFIX = "Hitbox_"
+local MOTION_WINDOW = 0.12
+local MOTION_KEEP = 0.4
+local MIN_SPAN = 0.03
+local MAX_TURN_RATE = 8
+local MAX_TURN = 1.5
+
+local Live = Workspace:WaitForChild("Live")
+
+local threats = {}
+local threatConnections = {}
+local pendingThreats = {}
+local threatHandlers: any = nil
+local threatsActive = false
+local threatEpoch = 0
+local watcherConnections = {}
+local watcherTokens = {}
+
+local function connectThreat(signal, callback)
+    local connection = signal:Connect(callback)
+    if not threatsActive then
+        connection:Disconnect()
+        return
+    end
+    table.insert(threatConnections, connection)
+end
+
+local function watcherAlive(character, epoch, token)
+    return epoch == threatEpoch and threatsActive and watcherTokens[character] == token and character.Parent ~= nil
+end
+
+local function dropWatcher(character)
+    watcherTokens[character] = nil
+    local connections = watcherConnections[character]
+    if connections then
+        watcherConnections[character] = nil
+        for _, connection in connections do
+            connection:Disconnect()
+        end
+    end
+end
+
+local function connectWatcher(character, epoch, token, signal, callback)
+    if not watcherAlive(character, epoch, token) then
+        return
+    end
+    local connection = signal:Connect(callback)
+    if not watcherAlive(character, epoch, token) then
+        connection:Disconnect()
+        return
+    end
+    local connections = watcherConnections[character]
+    if not connections then
+        connections = {}
+        watcherConnections[character] = connections
+    end
+    table.insert(connections, connection)
+end
+
+local motion = {}
+local dashAt = {}
+local dashSource = {}
+local decisions = {}
+
+local FORWARD_DASH_ATTRIBUTE = "JustForwardDashed"
+
+local function isDashAttribute(name)
+    return name == FORWARD_DASH_ATTRIBUTE
+end
+
+local function frameYaw(frame)
+    local look = frame.LookVector
+    return math.atan2(-look.X, -look.Z)
+end
+
+local function wrapAngle(angle)
+    return (angle + math.pi) % (2 * math.pi) - math.pi
+end
+
+local function trackMotion()
+    if not threatsActive then
+        return
+    end
+    local now = os.clock()
+    for _, model in Live:GetChildren() do
+        local root = rootOf(model)
+        if root then
+            local history = motion[model]
+            if not history then
+                history = {}
+                motion[model] = history
+            end
+            table.insert(history, {t = now, position = root.Position, yaw = frameYaw(root.CFrame)})
+            while history[1] and now - history[1].t > MOTION_KEEP do
+                table.remove(history, 1)
+            end
+        end
+    end
+end
+
+local function estimateMotion(model, now)
+    local history = motion[model]
+    local newest = history and history[#history]
+    if not newest then
+        return Vector3.zero, 0
+    end
+    local oldest
+    for _, sample in history do
+        if now - sample.t <= MOTION_WINDOW then
+            oldest = sample
+            break
+        end
+    end
+    local span = oldest and newest.t - oldest.t or 0
+    if span < MIN_SPAN then
+        return Vector3.zero, 0
+    end
+    local velocity = flat(newest.position - oldest.position) / span
+    local turn = wrapAngle(newest.yaw - oldest.yaw) / span
+    return velocity, math.clamp(turn, -MAX_TURN_RATE, MAX_TURN_RATE)
+end
+
+local function fasterOf(measured, reported)
+    return reported.Magnitude > measured.Magnitude and reported or measured
+end
+
+local function predictFrame(root, velocity, turn, horizon)
+    local angle = math.clamp(turn * horizon, -MAX_TURN, MAX_TURN)
+    return CFrame.new(root.Position + velocity * horizon) * CFrame.Angles(0, angle, 0) * root.CFrame.Rotation
+end
+
+local function inRange(minePosition, theirPosition, box)
+    return (minePosition - theirPosition).Magnitude <= box.forward + MARGIN
+end
+
+local function insideBox(frame, position, box)
+    local offset = frame:PointToObjectSpace(position)
+    local forward = -offset.Z
+    return forward >= -box.back and forward <= box.forward + MARGIN and math.abs(offset.X) <= box.side + MARGIN / 2
+end
+
+local function inReachBox(character, frame, shift, box)
+    local found = false
+    for _, part in character:GetChildren() do
+        if part:IsA("BasePart") and part.Name:sub(1, #HITBOX_PREFIX) == HITBOX_PREFIX then
+            found = true
+            if insideBox(frame, part.Position + shift, box) then
+                return true
+            end
+        end
+    end
+    return not found and insideBox(frame, rootOf(character).Position + shift, box)
+end
+
+local function reaches(character, frame, shift, box)
+    if CONFIG.AutoBlock.facingCheck then
+        return inReachBox(character, frame, shift, box)
+    end
+    return inRange(rootOf(character).Position + shift, frame.Position, box)
+end
+
+local function inDashLane(distance, dash)
+    return distance >= dash.forwardMin and distance <= dash.forwardMax + MARGIN
+end
+
+local function facesToward(frame, from, target, limit)
+    local look = flat(frame.LookVector)
+    local offset = flat(target - from)
+    if offset.Magnitude < 0.1 or look.Magnitude < 0.1 then
+        return true
+    end
+    return look.Unit:Dot(offset.Unit) >= math.cos(limit)
+end
+
+local function dashFacesMe(threat, mine, theirs, now)
+    local limit = math.rad(threat.move.dash.facing)
+    if facesToward(theirs.CFrame, theirs.Position, mine.Position, limit) then
+        return true
+    end
+    local horizon = math.max(threat.hitAt - now, 0) + LAG
+    local velocity, turn = estimateMotion(threat.character, now)
+    velocity = fasterOf(velocity, flat(theirs.AssemblyLinearVelocity))
+    local predicted = predictFrame(theirs, velocity, turn, horizon)
+    return facesToward(predicted, predicted.Position, mine.Position + flat(mine.AssemblyLinearVelocity) * horizon, limit)
+end
+
+local function inCloseSnap(mine, theirs, box)
+    local offset = flat(mine.Position - theirs.Position)
+    if offset.Magnitude > box.forward + moveData.closeSnap.extra + MARGIN then
+        return false
+    end
+    return facesToward(theirs.CFrame, theirs.Position, mine.Position, math.rad(moveData.closeSnap.angle))
+end
+
+local function resolve(threat)
+    local now = os.clock()
+    local mine, theirs = rootOf(LocalPlayer.Character), rootOf(threat.character)
+    local facingCheck = CONFIG.AutoBlock.facingCheck
+    if threat.move.dash then
+        if mine and theirs then
+            local distance = flat(mine.Position - theirs.Position).Magnitude
+            if inDashLane(distance, threat.move.dash) and (not facingCheck or dashFacesMe(threat, mine, theirs, now)) then
+                threatHandlers.onThreat(threat.character, threat.move, threat.hitAt, threat.endsAt, threat.track)
+                return true
+            end
+        end
+        return now >= threat.expires
+    end
+    if mine and theirs then
+        local horizon = math.max(threat.hitAt - now, 0) + LAG
+        local velocity, turn = estimateMotion(threat.character, now)
+        velocity = fasterOf(velocity, flat(theirs.AssemblyLinearVelocity))
+        local shift = flat(mine.AssemblyLinearVelocity) * horizon
+        local dashed = dashAt[threat.character]
+        local box = threat.move.box
+        local inside
+        if dashed and now - dashed <= moveData.dashAssist.window then
+            inside = flat(mine.Position - theirs.Position).Magnitude <= box.forward + moveData.dashAssist.close + MARGIN
+        else
+            inside = reaches(LocalPlayer.Character, theirs.CFrame, Vector3.zero, box)
+                or reaches(LocalPlayer.Character, predictFrame(theirs, velocity, 0, horizon), shift, box)
+                or reaches(LocalPlayer.Character, predictFrame(theirs, velocity, turn, horizon), shift, box)
+                or (facingCheck and inCloseSnap(mine, theirs, box))
+        end
+        decisions[threat.character] = {
+            t = now,
+            inside = inside and true or false,
+            distance = flat(mine.Position - theirs.Position).Magnitude,
+            speed = velocity.Magnitude,
+            turn = turn,
+            horizon = horizon,
+        }
+        if inside then
+            threatHandlers.onThreat(threat.character, threat.move, threat.hitAt, threat.endsAt, threat.track)
+            return true
+        end
+    end
+    return now >= threat.expires
+end
+
+local KIND_FLAGS = {
+    m1 = "blockM1",
+    dash = "blockDash",
+    consecutivePunches = "blockConsecutivePunches",
+    lethalWhirlwindStream = "blockLethalWhirlwindStream",
+    bindingCloth = "blockBindingCloth",
+}
+
+local function openDecision(character, move, track)
+    local c: any = CONFIG.AutoBlock
+    if not (threatsActive and c.Enabled) then
+        return
+    end
+    if not c[KIND_FLAGS[move.kind]] then
+        return
+    end
+    local now = os.clock()
+    local playing = track.Speed > 0 and track.Length / track.Speed or track.Length
+    local threat = {
+        character = character,
+        move = move,
+        hitAt = now + move.windup,
+        endsAt = now + math.max(playing, move.windup + HOLD_PADDING, move.hold or 0),
+        track = track,
+        expires = now + (move.dash and move.dash.decide or move.barrage and move.barrage.active or math.max(move.windup - pingMilliseconds() / 1000 - OPEN_PADDING, 0)),
+    }
+    if not resolve(threat) then
+        table.insert(pendingThreats, threat)
+    end
+end
+
+local function resolvePending()
+    if not threatsActive then
+        return
+    end
+    for index = #pendingThreats, 1, -1 do
+        if resolve(pendingThreats[index]) then
+            table.remove(pendingThreats, index)
+        end
+    end
+end
+
+local function watchAttacker(character, epoch, token)
+    connectWatcher(character, epoch, token, character.AttributeChanged, function(name)
+        if watcherAlive(character, epoch, token) and isDashAttribute(name) then
+            dashAt[character] = os.clock()
+            dashSource[character] = name
+        end
+    end)
+    local humanoid = character:WaitForChild("Humanoid", 5)
+    if not watcherAlive(character, epoch, token) then
+        return
+    end
+    local animator = humanoid and humanoid:WaitForChild("Animator", 5)
+    if not (animator and watcherAlive(character, epoch, token)) then
+        return
+    end
+    connectWatcher(character, epoch, token, animator.AnimationPlayed, function(track)
+        if not watcherAlive(character, epoch, token) then
+            return
+        end
+        local animation = track.Animation.AnimationId
+        if moveData.dashAnimations[animation] then
+            dashAt[character] = os.clock()
+            dashSource[character] = animation
+        end
+        local move = moves.find(animation)
+        if move then
+            openDecision(character, move, track)
+        end
+    end)
+end
+
+function threats.start(callbacks)
+    threatHandlers = callbacks
+    threatsActive = true
+    threatEpoch += 1
+    local epoch = threatEpoch
+    local function consider(character)
+        if character ~= LocalPlayer.Character and character:IsA("Model") then
+            dropWatcher(character)
+            local token = {}
+            watcherTokens[character] = token
+            task.spawn(function()
+                watchAttacker(character, epoch, token)
+            end)
+        end
+    end
+    for _, character in Live:GetChildren() do
+        consider(character)
+    end
+    connectThreat(Live.ChildAdded, consider)
+    connectThreat(Live.ChildRemoved, function(model)
+        dropWatcher(model)
+        pendingReactions[model] = nil
+        motion[model] = nil
+        dashAt[model] = nil
+        dashSource[model] = nil
+        decisions[model] = nil
+    end)
+    connectThreat(RunService.Heartbeat, trackMotion)
+    connectThreat(RunService.Heartbeat, resolvePending)
+end
+
+function threats.stop()
+    threatsActive = false
+    threatEpoch += 1
+    for _, connection in threatConnections do
+        connection:Disconnect()
+    end
+    table.clear(threatConnections)
+    for character in watcherConnections do
+        dropWatcher(character)
+    end
+    table.clear(watcherConnections)
+    table.clear(watcherTokens)
+    table.clear(pendingThreats)
+    table.clear(motion)
+    table.clear(dashAt)
+    table.clear(dashSource)
+    table.clear(decisions)
+    threatHandlers = nil
+end
+
+
+local reaction = {}
+local attributeConnection: RBXScriptConnection? = nil
+local characterConnection: RBXScriptConnection? = nil
+
+local function disconnectAttribute()
+    if attributeConnection then
+        attributeConnection:Disconnect()
+        attributeConnection = nil
+    end
+end
+
+local function watchReaction(character, onReaction)
+    disconnectAttribute()
+    attributeConnection = character:GetAttributeChangedSignal("BlockReact"):Connect(function()
+        if math.abs(character:GetAttribute("BlockReact") or 0) > 0 then
+            onReaction()
+        end
+    end)
+end
+
+function reaction.start(onReaction)
+    if LocalPlayer.Character then
+        watchReaction(LocalPlayer.Character, onReaction)
+    end
+    characterConnection = LocalPlayer.CharacterAdded:Connect(function(character)
+        watchReaction(character, onReaction)
+    end)
+end
+
+function reaction.stop()
+    disconnectAttribute()
+    if characterConnection then
+        characterConnection:Disconnect()
+        characterConnection = nil
+    end
+end
+
+
+local target = {}
+local expiries = {}
+
+function target.add(character, expires)
+    expiries[character] = math.max(expiries[character] or 0, expires)
+end
+
+function target.current()
+    local mine = rootOf(LocalPlayer.Character)
+    local now = os.clock()
+    local nearest, nearestDistance
+    for attacker, expires in expiries do
+        local root = attacker.Parent and attacker:FindFirstChild("HumanoidRootPart")
+        if expires <= now or not root then
+            expiries[attacker] = nil
+        elseif mine then
+            local distance = (root.Position - mine.Position).Magnitude
+            if not nearestDistance or distance < nearestDistance then
+                nearest, nearestDistance = root, distance
+            end
+        end
+    end
+    return nearest
+end
+
+function target.release(character)
+    expiries[character] = nil
+end
+
+function target.clear()
+    table.clear(expiries)
+end
+
+
+local BINDING = "M1AutoBlockRotate"
+local PRIORITY = Enum.RenderPriority.Camera.Value - 1
+local MIN_OFFSET = 0.1
+local MIN_LEAD = 0.1
+local MAX_LEAD = 1
+local MAX_SHIFT_RATIO = 0.5
+local GYRO_TORQUE = 1e9
+local GYRO_STIFFNESS = 2e6
+local GYRO_DAMPING = 2e3
+
+local rotate = {methods = {"BodyGyro", "Camera"}}
+local constructors = {}
+local rotateEnabled, selectedMethod = false, rotate.methods[1]
+local session
+local controllers
+
+local function yawOf(direction)
+    return math.atan2(-direction.X, -direction.Z)
+end
+
+local function isCameraInput(object)
+    return type(rawget(object, "getRotation")) == "function" and type(rawget(object, "getZoomDelta")) == "function"
+end
+
+local function isCameraModule(object)
+    return rawget(object, "activeMouseLockController") ~= nil and rawget(object, "cameraTypeChangedConn") ~= nil
+end
+
+local function findCameraControllers()
+    local found = {} :: {input: any, module: any}
+    local scanned, objects = pcall(getgc, true :: any)
+    for _, object in scanned and objects or {} do
+        if type(object) == "table" then
+            if not found.input and isCameraInput(object) then
+                found.input = object
+            elseif not found.module and isCameraModule(object) then
+                found.module = object
+            end
+            if found.input and found.module then
+                break
+            end
+        end
+    end
+    return found
+end
+
+local function predictedPosition(aim)
+    local lead = math.clamp(pingMilliseconds() / 1000, MIN_LEAD, MAX_LEAD) + LAG
+    if CONFIG.AutoBlock.Humanize then
+        lead = math.max(MIN_LEAD, lead + Human.jitter(AIM_LEAD_JITTER))
+    end
+    local velocity = fasterOf((estimateMotion(aim.Parent, os.clock())), flat(aim.AssemblyLinearVelocity))
+    local shift = velocity * lead
+    local mine = rootOf(LocalPlayer.Character)
+    if mine then
+        local limit = flat(aim.Position - mine.Position).Magnitude * MAX_SHIFT_RATIO
+        if shift.Magnitude > limit then
+            shift = shift.Unit * limit
+        end
+    end
+    return aim.Position + shift
+end
+
+local function steering(character)
+    local root = rootOf(character)
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if root and humanoid and not character:FindFirstChild("Ragdoll") then
+        return root, humanoid
+    end
+    return nil
+end
+
+local function newAutoRotateLock()
+    local locked, original
+    return {
+        hold = function(humanoid)
+            if humanoid ~= locked then
+                if locked then
+                    locked.AutoRotate = original
+                end
+                locked, original = humanoid, humanoid.AutoRotate
+            end
+            humanoid.AutoRotate = false
+        end,
+        release = function()
+            if locked then
+                locked.AutoRotate = original
+                locked = nil
+            end
+        end,
+    }
+end
+
+
+function constructors.BodyGyro()
+    local gyro = Instance.new("BodyGyro")
+    gyro.Name = "M1AutoBlockGyro"
+    gyro.MaxTorque = Vector3.new(0, GYRO_TORQUE, 0)
+    gyro.P = GYRO_STIFFNESS
+    gyro.D = GYRO_DAMPING
+    local autoRotate = newAutoRotateLock()
+    local heldRoot, heldRotation, beforePhysics
+
+    local function idle()
+        heldRoot, heldRotation = nil, nil
+        if beforePhysics then
+            beforePhysics:Disconnect()
+            beforePhysics = nil
+        end
+        autoRotate.release()
+        gyro.Parent = nil
+    end
+
+    local function holdHeading(root, heading)
+        heldRoot, heldRotation = root, heading.Rotation
+        if not beforePhysics then
+            beforePhysics = RunService.PreSimulation:Connect(function()
+                if heldRoot and heldRoot.Parent then
+                    heldRoot.CFrame = CFrame.new(heldRoot.Position) * heldRotation
+                    heldRoot.AssemblyAngularVelocity = Vector3.zero
+                end
+            end)
+        end
+    end
+
+    return {
+        step = function(character, aim)
+            local root, humanoid = steering(character)
+            local offset = root and aim and flat(predictedPosition(aim) - root.Position)
+            if not (offset and offset.Magnitude > MIN_OFFSET) then
+                idle()
+                return
+            end
+            autoRotate.hold(humanoid)
+            local heading = CFrame.lookAt(root.Position, root.Position + offset)
+            root.CFrame = heading
+            root.AssemblyAngularVelocity = Vector3.zero
+            gyro.Parent = root
+            gyro.CFrame = heading
+            holdHeading(root, heading)
+        end,
+        release = function()
+            idle()
+            gyro:Destroy()
+        end,
+    }
+end
+
+
+function constructors.Camera()
+    if not (controllers and controllers.input) then
+        controllers = findCameraControllers()
+    end
+    local input, module = controllers.input, controllers.module
+    local original = input and input.getRotation
+    local pending, locking = Vector2.zero, false
+
+    local function hook(...)
+        local rotation = original(...)
+        if typeof(rotation) ~= "Vector2" then
+            return rotation
+        end
+        if locking then
+            rotation = Vector2.new(0, rotation.Y)
+        end
+        rotation += pending
+        pending = Vector2.zero
+        return rotation
+    end
+
+    local hooked = input and pcall(function()
+        input.getRotation = hook
+    end)
+
+    local engaged, seenLocked, stopped = false, false, false
+
+    local function shiftlockOn()
+        return UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+    end
+
+    local function toggleMouseLock()
+        local controller = module and module.activeMouseLockController
+        if type(controller) == "table" and not controller:GetIsMouseLocked() then
+            controller:OnMouseLockToggled()
+        end
+    end
+
+    local function holdShiftlock()
+        if not engaged then
+            engaged = true
+            if not shiftlockOn() then
+                task.spawn(pcall, toggleMouseLock)
+            end
+        end
+        if shiftlockOn() then
+            seenLocked = true
+        elseif seenLocked then
+            stopped = true
+        end
+        return not stopped
+    end
+
+    local function drop()
+        locking = false
+        pending = Vector2.zero
+    end
+
+    local function idle()
+        engaged, seenLocked, stopped = false, false, false
+        drop()
+    end
+
+    local function aimCamera(camera, origin, point)
+        local wanted = flat(point - origin)
+        if wanted.Magnitude < MIN_OFFSET then
+            return
+        end
+        local turn = wrapAngle(yawOf(wanted) - yawOf(camera.CFrame.LookVector))
+        if hooked then
+            locking = true
+            pending = Vector2.new(-turn, 0)
+        else
+            camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(0, turn, 0) * camera.CFrame.Rotation
+        end
+    end
+
+    return {
+        step = function(character, aim)
+            local camera = Workspace.CurrentCamera
+            local root = steering(character)
+            if not (root and aim and camera) then
+                idle()
+                return
+            end
+            if holdShiftlock() then
+                aimCamera(camera, root.Position, predictedPosition(aim))
+            else
+                drop()
+            end
+        end,
+        release = function()
+            idle()
+            if hooked and input.getRotation == hook then
+                input.getRotation = original
+            end
+        end,
+    }
+end
+
+
+local function stopSession()
+    if session then
+        RunService:UnbindFromRenderStep(BINDING)
+        session.release()
+        session = nil
+    end
+end
+
+local function stepSession()
+    if not running or not CONFIG.AutoBlock.Enabled or not CONFIG.AutoBlock.rotate then
+        stopSession()
+        return
+    end
+    if session then
+        session.step(LocalPlayer.Character, target.current())
+    end
+end
+
+local function startSession()
+    stopSession()
+    local c = CONFIG.AutoBlock
+    if not (running and c.Enabled and c.rotate and rotateEnabled) then
+        return
+    end
+    local construct = constructors[selectedMethod]
+    if not construct then
+        return
+    end
+    session = construct()
+    RunService:BindToRenderStep(BINDING, PRIORITY, stepSession)
+end
+
+function rotate.face(character, expires)
+    local c = CONFIG.AutoBlock
+    if running and rotateEnabled and c.Enabled and c.rotate then
+        target.add(character, expires)
+        stepSession()
+    end
+end
+
+function rotate.release(character)
+    target.release(character)
+end
+
+function rotate.setEnabled(value)
+    rotateEnabled = value
+    if not value then
+        target.clear()
+    end
+    startSession()
+end
+
+function rotate.setMethod(value)
+    selectedMethod = constructors[value] and value or rotate.methods[1]
+    if rotateEnabled then
+        startSession()
+    end
+end
+
+function rotate.stop()
+    rotateEnabled = false
+    target.clear()
+    stopSession()
+end
+
+
+local physics = {}
+local applied = false
+
+function physics.start()
+    if applied then
+        return
+    end
+    applied = true
+    for _, flag in NETWORK_FLAGS do
+        if not pcall(setfflag, flag.name, flag.value) then
+            warn("AutoBlock: could not set " .. flag.name)
+        end
+    end
+end
+
+function physics.stop()
+    if not applied then
+        return
+    end
+    applied = false
+    for _, flag in NETWORK_FLAGS do
+        if flag.default then
+            pcall(setfflag, flag.name, flag.default)
+        end
+    end
+end
+
+
+local function aliveCharacter()
+    local character = LocalPlayer.Character
+    if not character or not character.Parent then
+        return nil
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid and humanoid.Health <= 0 then
+        return nil
+    end
+    return character
+end
+
+local autoM1 = {}
+
+function autoM1.remember(attacker)
+    blockedAttacker = attacker
+end
+
+local function counterRange()
+    local c = CONFIG.AutoBlock
+    local a = tonumber(c.CounterDelayMin) or 0
+    local b = tonumber(c.CounterDelayMax) or 0
+    local lo, hi = math.min(a, b), math.max(a, b)
+    return math.max(lo, 0), math.max(hi, 0)
+end
+
+function autoM1.react()
+    local attacker = blockedAttacker
+    blockedAttacker = nil
+    local c = CONFIG.AutoBlock
+    if not (running and c.Enabled and c.autoM1 and attacker) then
+        return
+    end
+    local owner = aliveCharacter()
+    if not owner then
+        return
+    end
+    local token = generation
+    local lo, hi = counterRange()
+    local delay = c.Humanize and Human.range(lo, hi) or 0
+    task.delay(delay, function()
+        if token ~= generation or not running then
+            return
+        end
+        local cc = CONFIG.AutoBlock
+        if not (cc.Enabled and cc.autoM1) then
+            return
+        end
+        if LocalPlayer.Character ~= owner or not owner.Parent then
+            return
+        end
+        local ownerHumanoid = owner:FindFirstChildOfClass("Humanoid")
+        if ownerHumanoid and ownerHumanoid.Health <= 0 then
+            return
+        end
+        if not attacker.Parent then
+            return
+        end
+        local attackerHumanoid = attacker:FindFirstChildOfClass("Humanoid")
+        if attackerHumanoid and attackerHumanoid.Health <= 0 then
+            return
+        end
+        local remote = communicate()
+        if not remote then
+            return
+        end
+        local turned, failure = pcall(rotate.face, attacker, os.clock() + COUNTER_TURN)
+        if not turned then
+            warn("AutoBlock: counter rotation failed (" .. tostring(failure) .. ")")
+        end
+        remote:FireServer({Tick = 1, Goal = "LeftClick", MousePos = Mouse.Hit})
+        local hold = cc.Humanize and Human.range(0.06, 0.12) or 0.08
+        task.delay(hold, function()
+            if token ~= generation or not running then
+                return
+            end
+            if not CONFIG.AutoBlock.Enabled then
+                return
+            end
+            if LocalPlayer.Character ~= owner or not owner.Parent then
+                return
+            end
+            local humanoid = owner:FindFirstChildOfClass("Humanoid")
+            if humanoid and humanoid.Health <= 0 then
+                return
+            end
+            local current = communicate()
+            if current then
+                current:FireServer({Tick = 1, Goal = "LeftClickRelease"})
+            end
+        end)
+    end)
+end
+
+
+local INTERRUPT_TOLERANCE = 0.08
+local interrupts = {}
+local holds = {}
+local holdConnections = {}
+
+local function dropHold(token)
+    holds[token] = nil
+    local connection = holdConnections[token]
+    if connection then
+        holdConnections[token] = nil
+        connection:Disconnect()
+    end
+end
+
+local function pruneHolds(now)
+    for token, endsAt in holds do
+        if endsAt <= now then
+            dropHold(token)
+        end
+    end
+end
+
+local function holdsRemain()
+    local now = os.clock()
+    for token, endsAt in holds do
+        if endsAt <= now then
+            dropHold(token)
+        else
+            return true
+        end
+    end
+    return false
+end
+
+function interrupts.watch(track, endsAt)
+    if not track then
+        return
+    end
+    pruneHolds(os.clock())
+    local token = {}
+    holds[token] = endsAt
+    local startedAt = os.clock()
+    local expected = track.Length / math.max(track.Speed, 0.01)
+    local gen = generation
+    local connection = track.Stopped:Once(function()
+        if gen ~= generation then
+            return
+        end
+        holds[token] = nil
+        holdConnections[token] = nil
+        if os.clock() - startedAt < expected - INTERRUPT_TOLERANCE and not holdsRemain() then
+            block.cancel()
+        end
+    end)
+    if gen == generation then
+        holdConnections[token] = connection
+    end
+end
+
+function interrupts.clear()
+    for _, connection in holdConnections do
+        connection:Disconnect()
+    end
+    table.clear(holdConnections)
+    table.clear(holds)
+end
+
+
+local consecutivePunches = {}
+local followers = {}
+
+function consecutivePunches.unfollow(character)
+    local connections = followers[character]
+    if not connections then
+        return
+    end
+    followers[character] = nil
+    for _, connection in connections do
+        connection:Disconnect()
+    end
+end
+
+function consecutivePunches.active()
+    return next(followers) ~= nil
+end
+
+function consecutivePunches.follow(character, barrage, track, notBefore, lifetime)
+    consecutivePunches.unfollow(character)
+    local connections = {}
+    followers[character] = connections
+    local gen = generation
+    local function finish()
+        if gen ~= generation or followers[character] ~= connections then
+            return
+        end
+        consecutivePunches.unfollow(character)
+        rotate.release(character)
+        block.release()
+    end
+    table.insert(connections, character:GetAttributeChangedSignal(barrage.endAttribute):Connect(function()
+        if os.clock() >= notBefore then
+            finish()
+        end
+    end))
+    table.insert(connections, track.Stopped:Once(finish))
+    task.delay(lifetime + HOLD_PADDING, function()
+        if gen == generation and followers[character] == connections then
+            consecutivePunches.unfollow(character)
+        end
+    end)
+end
+
+function consecutivePunches.stop()
+    for character in followers do
+        consecutivePunches.unfollow(character)
+    end
+end
+
+
+local lethalWhirlwindStream = {}
+local streamFollowers = {}
+
+function lethalWhirlwindStream.unfollow(character)
+    local connections = streamFollowers[character]
+    if not connections then
+        return
+    end
+    streamFollowers[character] = nil
+    for _, connection in connections do
+        connection:Disconnect()
+    end
+end
+
+function lethalWhirlwindStream.follow(character, stream, track, lifetime)
+    lethalWhirlwindStream.unfollow(character)
+    local connections = {}
+    streamFollowers[character] = connections
+    local gen = generation
+    local started = false
+    local function finish()
+        if gen ~= generation or streamFollowers[character] ~= connections then
+            return
+        end
+        lethalWhirlwindStream.unfollow(character)
+        rotate.release(character)
+        block.release()
+    end
+    local function followUp(sequel)
+        started = true
+        table.insert(connections, sequel.Stopped:Once(function()
+            task.delay(stream.settle, finish)
+        end))
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+    if animator then
+        for _, playing in animator:GetPlayingAnimationTracks() do
+            if playing.Animation.AnimationId == stream.followUp then
+                followUp(playing)
+            end
+        end
+        table.insert(connections, animator.AnimationPlayed:Connect(function(played)
+            if played.Animation.AnimationId == stream.followUp then
+                followUp(played)
+            end
+        end))
+    end
+    table.insert(connections, track.Stopped:Once(function()
+        task.delay(stream.settle, function()
+            if not started then
+                finish()
+            end
+        end)
+    end))
+    task.delay(lifetime + HOLD_PADDING, function()
+        if gen == generation and streamFollowers[character] == connections then
+            lethalWhirlwindStream.unfollow(character)
+        end
+    end)
+end
+
+function lethalWhirlwindStream.stop()
+    for character in streamFollowers do
+        rotate.release(character)
+        lethalWhirlwindStream.unfollow(character)
+    end
+end
+
+
+local bindingCloth = {}
+local clothFollowers = {}
+
+function bindingCloth.unfollow(character)
+    local connections = clothFollowers[character]
+    if not connections then
+        return
+    end
+    clothFollowers[character] = nil
+    for _, connection in connections do
+        connection:Disconnect()
+    end
+end
+
+function bindingCloth.follow(character, cloth, track, lifetime)
+    bindingCloth.unfollow(character)
+    local connections = {}
+    clothFollowers[character] = connections
+    local gen = generation
+    local grabbed = false
+    local function finish(counter)
+        if gen ~= generation or clothFollowers[character] ~= connections then
+            return
+        end
+        bindingCloth.unfollow(character)
+        rotate.release(character)
+        if counter then
+            block.release()
+        else
+            block.cancel()
+        end
+    end
+    local function onGrab()
+        grabbed = true
+        finish(false)
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+    if animator then
+        for _, playing in animator:GetPlayingAnimationTracks() do
+            if playing.Animation.AnimationId == cloth.followUp then
+                onGrab()
+                return
+            end
+        end
+        table.insert(connections, animator.AnimationPlayed:Connect(function(played)
+            if played.Animation.AnimationId == cloth.followUp then
+                onGrab()
+            end
+        end))
+    end
+    table.insert(connections, track.Stopped:Once(function()
+        task.delay(cloth.settle, function()
+            if not grabbed then
+                finish(true)
+            end
+        end)
+    end))
+    task.delay(lifetime + HOLD_PADDING, function()
+        if gen == generation and clothFollowers[character] == connections then
+            bindingCloth.unfollow(character)
+        end
+    end)
+end
+
+function bindingCloth.stop()
+    for character in clothFollowers do
+        rotate.release(character)
+        bindingCloth.unfollow(character)
+    end
+end
+
+
+local function stopFollowers()
+    consecutivePunches.stop()
+    lethalWhirlwindStream.stop()
+    bindingCloth.stop()
+end
+
+local function applyReaction(record)
+    local character = record.character
+    if pendingReactions[character] ~= record then
+        return
+    end
+    pendingReactions[character] = nil
+    if record.token ~= generation or not running then
+        return
+    end
+    local c = CONFIG.AutoBlock
+    if not c.Enabled then
+        return
+    end
+    local me = aliveCharacter()
+    if not me then
+        return
+    end
+    local now = os.clock()
+    local holdSeconds = record.endsAt - now
+    if c.Humanize then
+        local jitterAmount = math.max(tonumber(c.HoldJitter) or 0, 0)
+        holdSeconds += Human.jitter(jitterAmount) + Human.range(0.01, 0.05)
+    end
+    holdSeconds = math.max(0.05, holdSeconds)
+    local move = record.move
+    local held = block.hold(holdSeconds)
+    stats.reactions += 1
+    stats.lastReactionMs = math.floor(math.max(0, now - record.detectedAt) * 1000 + 0.5)
+    stats.lastKind = move.kind or "unknown"
+    if held then
+        stats.blocks += 1
+        autoM1.remember(character)
+    end
+    if move.barrage then
+        consecutivePunches.follow(character, move.barrage, record.track, now + move.barrage.minimum, record.endsAt - now)
+    end
+    if move.stream then
+        lethalWhirlwindStream.follow(character, move.stream, record.track, record.endsAt - now)
+    end
+    if move.cloth then
+        bindingCloth.follow(character, move.cloth, record.track, record.endsAt - now)
+    end
+    if not (move.barrage or move.stream or move.cloth) then
+        interrupts.watch(record.track, record.endsAt)
+    end
+    local hook = AutoBlock.onBlocked
+    if held and hook then
+        pcall(hook, character, move)
+    end
+end
+
+local function onThreat(character, move, hitAt, endsAt, track)
+    local c = CONFIG.AutoBlock
+    if not (running and c.Enabled) then
+        return
+    end
+    local me = aliveCharacter()
+    if not me then
+        return
+    end
+    if not block.canBlock(me) then
+        return
+    end
+    local turned, failure = pcall(rotate.face, character, (move.dash or move.barrage or move.stream or move.cloth) and endsAt or hitAt + HOLD_PADDING)
+    if not turned then
+        warn("AutoBlock: rotation failed (" .. tostring(failure) .. ")")
+    end
+    if c.Humanize and Human.chance(c.MissChance) then
+        return
+    end
+    local active = pendingReactions[character]
+    if active then
+        active.endsAt = math.max(active.endsAt, endsAt)
+        active.hitAt = math.max(active.hitAt, hitAt)
+        active.move = move
+        active.track = track
+        if block.isPressed() then
+            applyReaction(active)
+        end
+        return
+    end
+    local now = Human.now()
+    local delay = 0
+    if not block.isPressed() and c.Humanize then
+        delay = Human.reactionDelay(c.ReactionMin, c.ReactionMax, {
+            slowChance = c.SlowChance,
+            slowExtra = c.SlowExtraMax,
+            scale = c.rescale,
+        })
+    end
+    delay = tonumber(delay) or 0
+    if delay < 0 then
+        delay = 0
+    end
+    local limit = math.max(0, hitAt - now - 0.015)
+    if delay > limit then
+        delay = limit
+    end
+    local record = {
+        token = generation,
+        character = character,
+        move = move,
+        hitAt = hitAt,
+        endsAt = endsAt,
+        track = track,
+        detectedAt = now,
+    }
+    pendingReactions[character] = record
+    if delay <= 0 then
+        applyReaction(record)
+    else
+        task.delay(delay, function()
+            applyReaction(record)
+        end)
+    end
+end
+
+local function onReaction()
+    if not running or not CONFIG.AutoBlock.Enabled then
+        return
+    end
+    if consecutivePunches.active() then
+        return
+    end
+    lethalWhirlwindStream.stop()
+    bindingCloth.stop()
+    block.release()
+end
+
+
+local function suspend()
+    generation += 1
+    table.clear(pendingReactions)
+    blockedAttacker = nil
+    interrupts.clear()
+    stopFollowers()
+    block.cancel()
+    rotate.setEnabled(false)
+    physics.stop()
+end
+
+local function resolveRotateMethod(value)
+    return constructors[value] and value or rotate.methods[1]
+end
+
+local function applyRuntimeState()
+    if not running then
+        return
+    end
+    local c = CONFIG.AutoBlock
+    local enabled = c.Enabled and true or false
+    if enabled ~= observedEnabled then
+        observedEnabled = enabled
+        if not enabled then
+            suspend()
+        end
+    end
+    if not enabled then
+        physics.stop()
+        if rotateEnabled then
+            rotate.setEnabled(false)
+        end
+        return
+    end
+    physics.start()
+    local wantMethod = resolveRotateMethod(c.rotateMethod)
+    if selectedMethod ~= wantMethod then
+        rotate.setMethod(wantMethod)
+    end
+    local wantRotate = c.rotate and true or false
+    if rotateEnabled ~= wantRotate or (wantRotate and not session) then
+        rotate.setEnabled(wantRotate)
+    end
+end
+
+function AutoBlock.start()
+    if running then
+        return
+    end
+    AutoBlock.config = CONFIG.AutoBlock
+    running = true
+    generation += 1
+    table.clear(pendingReactions)
+    blockedAttacker = nil
+    interrupts.clear()
+    stopFollowers()
+    rotate.stop()
+    observedEnabled = CONFIG.AutoBlock.Enabled and true or false
+    syncConnection = RunService.Heartbeat:Connect(function()
+        applyRuntimeState()
+    end)
+    applyRuntimeState()
+    threats.start({onThreat = onThreat})
+    reaction.start(onReaction)
+    block.start()
+end
+
+function AutoBlock.stop()
+    if not running then
+        return
+    end
+    running = false
+    generation += 1
+    table.clear(pendingReactions)
+    blockedAttacker = nil
+    observedEnabled = false
+    if syncConnection then
+        syncConnection:Disconnect()
+        syncConnection = nil
+    end
+    threats.stop()
+    reaction.stop()
+    stopFollowers()
+    interrupts.clear()
+    block.stop()
+    rotate.stop()
+    physics.stop()
+end
+
+function AutoBlock.setEnabled(value)
+    local on = value and true or false
+    AutoBlock.config = CONFIG.AutoBlock
+    CONFIG.AutoBlock.Enabled = on
+    if on and not running then
+        AutoBlock.start()
+        return
+    end
+    if running then
+        applyRuntimeState()
+    elseif not on then
+        physics.stop()
+    end
+end
+
+function AutoBlock.isEnabled()
+    return CONFIG.AutoBlock.Enabled == true
+end
+
+function AutoBlock.setHumanize(value)
+    CONFIG.AutoBlock.Humanize = value and true or false
+end
+
+function AutoBlock.getStats()
+    return {
+        blocks = stats.blocks,
+        reactions = stats.reactions,
+        lastReactionMs = stats.lastReactionMs,
+        lastKind = stats.lastKind,
+    }
+end
+
+
+block.onReacted = autoM1.react
+
+AutoBlock.config = CONFIG.AutoBlock
+AutoBlock.block = block
+AutoBlock.rotate = rotate
+AutoBlock.moves = moves
+AutoBlock.physics = physics
+AutoBlock.dashAt = dashAt
+AutoBlock.dashSource = dashSource
+AutoBlock.decisions = decisions
+AutoBlock.onBlocked = nil
+
+SSF.AutoBlock = AutoBlock
+end
+
+-- module: brain.luau
+do
+-- Brain: contextual UCB1 fight planner and executor
+local Brain = {}
+
+Brain.onUpdate = nil
+
+local Humanizer = SSF.Humanize
+local World = SSF.World
+local Input = SSF.Input
+
+local SAVE_PATH = "SigmaAndSkibidiFights/brain_v1.json"
+local FOLDER = "SigmaAndSkibidiFights"
+local DECISION_INTERVAL = 1 / 15
+local UPDATE_INTERVAL = 0.52
+local UNTRIED_BONUS = 0.35
+
+local STEP_KEYS = {
+	One = Enum.KeyCode.One,
+	Two = Enum.KeyCode.Two,
+	Three = Enum.KeyCode.Three,
+	Four = Enum.KeyCode.Four,
+	R = Enum.KeyCode.R,
+	Space = Enum.KeyCode.Space,
+}
+
+local MOVE_KEYS = {
+	W = Enum.KeyCode.W,
+	A = Enum.KeyCode.A,
+	S = Enum.KeyCode.S,
+	D = Enum.KeyCode.D,
+}
+
+local DASH_KEYS = {
+	forward = Enum.KeyCode.W,
+	back = Enum.KeyCode.S,
+	left = Enum.KeyCode.A,
+	right = Enum.KeyCode.D,
+}
+
+local PLANS = {
+	{
+		id = "approach",
+		name = "Approach",
+		role = "approach",
+		maxRange = 999,
+		steps = {
+			{ kind = "move", key = "W", duration = 0.42 },
+			{ kind = "wait", min = 0.03, max = 0.08 },
+		},
+	},
+	{
+		id = "retreat",
+		name = "Retreat / Kite",
+		role = "retreat",
+		maxRange = 999,
+		steps = {
+			{ kind = "move", key = "S", duration = 0.38 },
+			{ kind = "wait", min = 0.04, max = 0.1 },
+		},
+	},
+	{
+		id = "strafe",
+		name = "Strafe Spacing",
+		role = "spacing",
+		maxRange = 999,
+		steps = {
+			{ kind = "move", key = "D", duration = 0.24 },
+			{ kind = "move", key = "A", duration = 0.22 },
+			{ kind = "wait", min = 0.03, max = 0.07 },
+		},
+	},
+	{
+		id = "dash_engage",
+		name = "Forward Dash Engage",
+		role = "dash_engage",
+		maxRange = 45,
+		steps = {
+			{ kind = "dash", dir = "forward" },
+			{ kind = "click", count = 2, gapMin = 0.16, gapMax = 0.22, holdMin = 0.08, holdMax = 0.12 },
+		},
+	},
+	{
+		id = "side_evade",
+		name = "Side Dash Evade",
+		role = "evade",
+		maxRange = 22,
+		steps = {
+			{ kind = "dash", dir = "left" },
+			{ kind = "wait", min = 0.06, max = 0.12 },
+			{ kind = "move", key = "D", duration = 0.16 },
+		},
+	},
+	{
+		id = "m1_chain",
+		name = "M1 Chain",
+		role = "m1",
+		maxRange = 12,
+		steps = {
+			{ kind = "click", count = 4, gapMin = 0.15, gapMax = 0.24, holdMin = 0.07, holdMax = 0.13 },
+		},
+	},
+	{
+		id = "m1_triple",
+		name = "M1 Triple",
+		role = "m1",
+		maxRange = 12,
+		steps = {
+			{ kind = "click", count = 3, gapMin = 0.15, gapMax = 0.24, holdMin = 0.07, holdMax = 0.13 },
+		},
+	},
+	{
+		id = "m1_skill1",
+		name = "M1 + Skill 1 Confirm",
+		role = "skill",
+		maxRange = 15,
+		steps = {
+			{ kind = "click", count = 2, gapMin = 0.16, gapMax = 0.22, holdMin = 0.08, holdMax = 0.12 },
+			{ kind = "key", key = "One", holdMin = 0.05, holdMax = 0.1, delayMin = 0.06, delayMax = 0.14 },
+			{ kind = "click", count = 1, gapMin = 0.15, gapMax = 0.2, holdMin = 0.08, holdMax = 0.12 },
+		},
+	},
+	{
+		id = "skill_open",
+		name = "Skill Opener + M1 Chase",
+		role = "skill",
+		maxRange = 18,
+		steps = {
+			{ kind = "key", key = "Two", holdMin = 0.05, holdMax = 0.1, delayMin = 0.03, delayMax = 0.08 },
+			{ kind = "move", key = "W", duration = 0.2 },
+			{ kind = "click", count = 3, gapMin = 0.15, gapMax = 0.22, holdMin = 0.08, holdMax = 0.12 },
+		},
+	},
+	{
+		id = "full_combo",
+		name = "Full Combo",
+		role = "combo",
+		maxRange = 11,
+		steps = {
+			{ kind = "click", count = 3, gapMin = 0.15, gapMax = 0.22, holdMin = 0.08, holdMax = 0.12 },
+			{ kind = "key", key = "One", holdMin = 0.05, holdMax = 0.1, delayMin = 0.06, delayMax = 0.12 },
+			{ kind = "click", count = 2, gapMin = 0.16, gapMax = 0.22, holdMin = 0.08, holdMax = 0.12 },
+			{ kind = "key", key = "Two", holdMin = 0.05, holdMax = 0.1, delayMin = 0.06, delayMax = 0.12 },
+			{ kind = "dash", dir = "forward" },
+			{ kind = "click", count = 1, gapMin = 0.15, gapMax = 0.2, holdMin = 0.08, holdMax = 0.12 },
+		},
+	},
+	{
+		id = "ultimate",
+		name = "Ultimate (R)",
+		role = "ult",
+		maxRange = 14,
+		steps = {
+			{ kind = "key", key = "R", holdMin = 0.08, holdMax = 0.14, delayMin = 0.04, delayMax = 0.1 },
+			{ kind = "wait", min = 0.08, max = 0.16 },
+			{ kind = "click", count = 1, gapMin = 0.15, gapMax = 0.2, holdMin = 0.08, holdMax = 0.12 },
+		},
+	},
+	{
+		id = "punish_stun",
+		name = "Punish Stunned Burst",
+		role = "punish",
+		maxRange = 12,
+		steps = {
+			{ kind = "move", key = "W", duration = 0.12 },
+			{ kind = "click", count = 3, gapMin = 0.15, gapMax = 0.22, holdMin = 0.08, holdMax = 0.12 },
+			{ kind = "key", key = "One", holdMin = 0.05, holdMax = 0.1, delayMin = 0.05, delayMax = 0.12 },
+		},
+	},
+	{
+		id = "tech_dash_cancel",
+		name = "Tech Dash Cancel",
+		role = "tech",
+		maxRange = 12,
+		steps = {
+			{ kind = "dash", dir = "forward" },
+			{ kind = "wait", min = 0.03, max = 0.07 },
+			{ kind = "click", count = 2, gapMin = 0.15, gapMax = 0.2, holdMin = 0.08, holdMax = 0.11 },
+		},
+	},
+	{
+		id = "tech_side_cancel",
+		name = "Tech Side-Dash Cancel",
+		role = "tech",
+		maxRange = 12,
+		steps = {
+			{ kind = "dash", dir = "left" },
+			{ kind = "wait", min = 0.03, max = 0.07 },
+			{ kind = "move", key = "W", duration = 0.12 },
+			{ kind = "click", count = 2, gapMin = 0.15, gapMax = 0.2, holdMin = 0.08, holdMax = 0.11 },
+		},
+	},
+	{
+		id = "tech_block_jump",
+		name = "Tech Jump Cancel",
+		role = "tech",
+		maxRange = 12,
+		steps = {
+			{ kind = "key", key = "Space", holdMin = 0.05, holdMax = 0.09, delayMin = 0.02, delayMax = 0.05 },
+			{ kind = "wait", min = 0.06, max = 0.12 },
+			{ kind = "click", count = 2, gapMin = 0.16, gapMax = 0.22, holdMin = 0.08, holdMax = 0.12 },
+		},
+	},
+	{
+		id = "wait_bait",
+		name = "Wait / Bait",
+		role = "bait",
+		maxRange = 999,
+		steps = {
+			{ kind = "wait", min = 0.35, max = 0.65 },
+			{ kind = "move", key = "S", duration = 0.1 },
+		},
+	},
+}
+
+local PLAN_BY_ID = {}
+
+for _, plan in ipairs(PLANS) do
+	local cost = 0
+	local needsSkills = false
+	local needsForwardDash = false
+	local needsSideDash = false
+	for _, step in ipairs(plan.steps) do
+		local kind = step.kind
+		if kind == "click" then
+			cost += (step.count or 1)
+		elseif kind == "key" then
+			cost += 1
+			local key = step.key
+			if key == "One" or key == "Two" or key == "Three" or key == "Four" or key == "R" then
+				needsSkills = true
+			end
+		elseif kind == "move" then
+			cost += 1
+		elseif kind == "dash" then
+			cost += 2
+			if step.dir == "left" or step.dir == "right" then
+				needsSideDash = true
+			else
+				needsForwardDash = true
+			end
+		end
+	end
+	plan.cost = math.max(1, cost)
+	plan.needsSkills = needsSkills
+	plan.needsCombos = plan.role == "combo"
+	plan.needsTechs = plan.role == "tech"
+	plan.needsForwardDash = needsForwardDash
+	plan.needsSideDash = needsSideDash
+	plan.usesDashCooldown = needsForwardDash or needsSideDash
+	plan.usesSkillCooldown = needsSkills
+	PLAN_BY_ID[plan.id] = plan
+end
+
+local NUMERIC_STATS = {
+	"fights", "wins", "losses", "kills", "deaths",
+	"damageDealt", "damageTaken", "totalReward", "avgReward",
+	"rewardCount", "lastReward", "updatedAt",
+}
+
+local function defaultStats()
+	return {
+		fights = 0,
+		wins = 0,
+		losses = 0,
+		kills = 0,
+		deaths = 0,
+		damageDealt = 0,
+		damageTaken = 0,
+		totalReward = 0,
+		avgReward = 0,
+		rewardCount = 0,
+		lastPlan = "none",
+		lastReward = 0,
+		updatedAt = 0,
+	}
+end
+
+local bandit = { contexts = {} }
+local stats = defaultStats()
+local state = { started = false, training = false, gen = 0 }
+local rt = {
+	runner = nil,
+	active = nil,
+	dashReadyAt = 0,
+	skillReadyAt = 0,
+	decideAcc = 0,
+	uiAcc = 0,
+	nextDecisionAt = 0,
+	creditPlanId = nil,
+	creditCtx = nil,
+	pendingDealt = 0,
+	pendingTaken = 0,
+	pendingKills = 0,
+	pendingDeaths = 0,
+	inFight = false,
+	winRecorded = false,
+	lossRecorded = false,
+	lastCombatAt = 0,
+	lastSelfHealth = nil,
+	wasAlive = false,
+	sessionActive = false,
+	tracked = {},
+	enemies = {},
+	lastTargetName = "none",
+}
+
+local function resetSession()
+	rt.tracked = {}
+	rt.enemies = {}
+	rt.inFight = false
+	rt.winRecorded = false
+	rt.lossRecorded = false
+	rt.lastCombatAt = 0
+	rt.lastSelfHealth = nil
+	rt.wasAlive = false
+	rt.lastTargetName = "none"
+	rt.dashReadyAt = 0
+	rt.skillReadyAt = 0
+	rt.decideAcc = 0
+	rt.nextDecisionAt = 0
+	rt.sessionActive = false
+	rt.pendingDealt = 0
+	rt.pendingTaken = 0
+	rt.pendingKills = 0
+	rt.pendingDeaths = 0
+	rt.creditCtx = nil
+	rt.creditPlanId = nil
+end
+
+if CONFIG.Brain.Training == nil then
+	CONFIG.Brain.Training = false
+end
+state.training = CONFIG.Brain.Training == true
+
+local dirty = false
+local updatesSinceSave = 0
+local heartbeatConn = nil
+local apm = nil
+local lastApmLimit = nil
+
+local function nowFn()
+	if Humanizer ~= nil and Humanizer.now ~= nil then
+		return Humanizer.now()
+	end
+	return os.clock()
+end
+
+local function humanizeOn()
+	local brainCfg = CONFIG.Brain
+	return brainCfg == nil or brainCfg.Humanize ~= false
+end
+
+local function hRange(a, b)
+	a = tonumber(a) or 0
+	b = tonumber(b) or a
+	if b < a then
+		b = a
+	end
+	if Humanizer ~= nil and humanizeOn() then
+		return Humanizer.range(a, b)
+	end
+	return (a + b) * 0.5
+end
+
+local function hHold(a, b)
+	a = tonumber(a) or 0.07
+	b = tonumber(b) or a
+	if b < a then
+		b = a
+	end
+	if Humanizer ~= nil and humanizeOn() and Humanizer.holdTime ~= nil then
+		return Humanizer.holdTime(a, b)
+	end
+	return (a + b) * 0.5
+end
+
+local function hChance(p)
+	if Humanizer ~= nil and humanizeOn() then
+		return Humanizer.chance(p)
+	end
+	return math.random() < p
+end
+
+local function hRng()
+	if Humanizer ~= nil and humanizeOn() then
+		return Humanizer.rng()
+	end
+	return math.random()
+end
+
+local function fsFunction(name)
+	local ok, fn = pcall(function()
+		local env = _G
+		if type(env) == "table" then
+			local f = env[name]
+			if type(f) == "function" then
+				return f
+			end
+		end
+		if type(getgenv) == "function" then
+			local g = getgenv()
+			if type(g) == "table" then
+				local f = g[name]
+				if type(f) == "function" then
+					return f
+				end
+			end
+		end
+		return nil
+	end)
+	if ok and type(fn) == "function" then
+		return fn
+	end
+	return nil
+end
+
+local function buildPayload()
+	return {
+		version = 1,
+		updatedAt = os.time(),
+		contexts = bandit.contexts,
+		stats = {
+			fights = stats.fights,
+			wins = stats.wins,
+			losses = stats.losses,
+			kills = stats.kills,
+			deaths = stats.deaths,
+			damageDealt = stats.damageDealt,
+			damageTaken = stats.damageTaken,
+			totalReward = stats.totalReward,
+			avgReward = stats.avgReward,
+			rewardCount = stats.rewardCount,
+			lastPlan = stats.lastPlan,
+			lastReward = stats.lastReward,
+			updatedAt = stats.updatedAt,
+		},
+	}
+end
+
+local function applyLoaded(decoded)
+	if type(decoded) ~= "table" then
+		return false
+	end
+	local newContexts = {}
+	local rawContexts = decoded.contexts
+	if type(rawContexts) == "table" then
+		local contextCount = 0
+		for key, plans in pairs(rawContexts) do
+			if contextCount >= 128 then
+				break
+			end
+			if type(key) == "string" and #key > 0 and #key <= 32 and type(plans) == "table" then
+				local clean = {}
+				local any = false
+				for planId, entry in pairs(plans) do
+					if type(planId) == "string" and PLAN_BY_ID[planId] ~= nil and type(entry) == "table" then
+						local n = tonumber(entry.n)
+						local mean = tonumber(entry.mean)
+						if n ~= nil and mean ~= nil and n == n and mean == mean and n > 0 then
+							n = math.floor(n)
+							if n > 100000000 then
+								n = 100000000
+							end
+							if mean > 100000 then
+								mean = 100000
+							elseif mean < -100000 then
+								mean = -100000
+							end
+							if n > 0 then
+								clean[planId] = { n = n, mean = mean }
+								any = true
+							end
+						end
+					end
+				end
+				if any then
+					newContexts[key] = clean
+					contextCount += 1
+				end
+			end
+		end
+	end
+	local newStats = defaultStats()
+	local rawStats = decoded.stats
+	if type(rawStats) == "table" then
+		for _, field in ipairs(NUMERIC_STATS) do
+			local v = tonumber(rawStats[field])
+			if v ~= nil and v == v and v ~= math.huge and v ~= -math.huge then
+				newStats[field] = v
+			end
+		end
+		if type(rawStats.lastPlan) == "string" and #rawStats.lastPlan > 0 and #rawStats.lastPlan <= 64 then
+			newStats.lastPlan = rawStats.lastPlan
+		end
+	end
+	for _, field in ipairs({"fights", "wins", "losses", "kills", "deaths", "rewardCount"}) do
+		local v = newStats[field]
+		if v < 0 then
+			v = 0
+		end
+		newStats[field] = math.floor(v)
+	end
+	for _, field in ipairs({"damageDealt", "damageTaken", "updatedAt"}) do
+		if newStats[field] < 0 then
+			newStats[field] = 0
+		end
+	end
+	if newStats.rewardCount > 0 then
+		newStats.avgReward = newStats.totalReward / newStats.rewardCount
+	else
+		newStats.rewardCount = 0
+		newStats.avgReward = 0
+		newStats.lastReward = 0
+	end
+	bandit.contexts = newContexts
+	stats = newStats
+	return true
+end
+
+local function countContexts()
+	local total = 0
+	for _, cxt in pairs(bandit.contexts) do
+		if type(cxt) == "table" then
+			for _, entry in pairs(cxt) do
+				if type(entry) == "table" and (tonumber(entry.n) or 0) > 0 then
+					total += 1
+					break
+				end
+			end
+		end
+	end
+	return total
+end
+
+local function ctxTotal(cxt)
+	local total = 0
+	if type(cxt) == "table" then
+		for _, entry in pairs(cxt) do
+			if type(entry) == "table" then
+				total += tonumber(entry.n) or 0
+			end
+		end
+	end
+	return total
+end
+
+local function banditUpdate(ctxKey, planId, reward)
+	local cxt = bandit.contexts[ctxKey]
+	if type(cxt) ~= "table" then
+		cxt = {}
+		bandit.contexts[ctxKey] = cxt
+	end
+	local entry = cxt[planId]
+	local lr = math.clamp(tonumber(CONFIG.Brain.LearningRate) or 0.35, 0.001, 1)
+	if type(entry) ~= "table" then
+		cxt[planId] = { n = 1, mean = reward }
+	else
+		entry.n += 1
+		local alpha = math.max(lr, 1 / entry.n)
+		entry.mean += alpha * (reward - entry.mean)
+	end
+	dirty = true
+	updatesSinceSave += 1
+	stats.updatedAt = os.time()
+end
+
+local function creditReward(now, force)
+	local dealt = rt.pendingDealt
+	local taken = rt.pendingTaken
+	local kills = rt.pendingKills
+	local deaths = rt.pendingDeaths
+	local activity = dealt > 0 or taken > 0 or kills > 0 or deaths > 0
+	if not activity and not force then
+		return
+	end
+	if rt.creditPlanId == nil and not activity then
+		return
+	end
+	rt.pendingDealt = 0
+	rt.pendingTaken = 0
+	rt.pendingKills = 0
+	rt.pendingDeaths = 0
+	if not state.training then
+		return
+	end
+	local reward = dealt / 25 - 0.7 * taken / 25 + 4 * kills - 3 * deaths
+	stats.totalReward += reward
+	stats.rewardCount += 1
+	stats.avgReward = stats.totalReward / stats.rewardCount
+	stats.lastReward = reward
+	stats.updatedAt = os.time()
+	if rt.creditPlanId ~= nil and rt.creditCtx ~= nil then
+		banditUpdate(rt.creditCtx, rt.creditPlanId, reward)
+	end
+	dirty = true
+end
+
+local function noteCombat(now)
+	if not rt.inFight then
+		rt.inFight = true
+		rt.winRecorded = false
+		rt.lossRecorded = false
+		stats.fights += 1
+		dirty = true
+	end
+	rt.lastCombatAt = now
+end
+
+local function registerKill(now)
+	stats.kills += 1
+	rt.pendingKills += 1
+	if not rt.inFight then
+		rt.inFight = true
+		rt.lossRecorded = false
+		stats.fights += 1
+	end
+	if not rt.winRecorded then
+		stats.wins += 1
+		rt.winRecorded = true
+	end
+	rt.lastCombatAt = now
+	dirty = true
+end
+
+local function cancelPlan(now, releaseKeys)
+	state.gen += 1
+	rt.runner = nil
+	rt.active = nil
+	creditReward(now, false)
+	rt.creditCtx = nil
+	rt.creditPlanId = nil
+	if releaseKeys ~= false then
+		pcall(Input.stop)
+	end
+end
+
+local function pause(sec)
+	sec = tonumber(sec) or 0.05
+	if sec < 0.005 then
+		sec = 0.005
+	end
+	coroutine.yield(nowFn() + sec)
+end
+
+local function mistakeChance()
+	if not humanizeOn() then
+		return 0
+	end
+	local exploration = math.clamp(tonumber(CONFIG.Brain.Exploration) or 0.08, 0, 1)
+	return math.clamp(0.008 + exploration * 0.12, 0, 0.15)
+end
+
+local function executePlan(plan, token)
+	for _, step in ipairs(plan.steps) do
+		if token ~= state.gen then
+			return false
+		end
+		local slip = hChance(mistakeChance())
+		local kind = step.kind
+		if kind == "click" then
+			local count = step.count or 1
+			if count < 1 then
+				count = 1
+			end
+			for i = 1, count do
+				if token ~= state.gen then
+					return false
+				end
+				local hold = hHold(step.holdMin or 0.07, step.holdMax or 0.13)
+				if slip and i == 1 then
+					hold = math.max(0.02, hold * hRange(0.45, 0.7))
+				end
+				Input.click(hold)
+				if i < count then
+					local gap = hRange(step.gapMin or 0.15, step.gapMax or 0.24)
+					if slip then
+						gap = gap * hRange(1.25, 1.6)
+					end
+					pause(hold + gap)
+				else
+					pause(hold + hRange(0.02, 0.06))
+				end
+				if token ~= state.gen then
+					return false
+				end
+			end
+		elseif kind == "key" then
+			local code = STEP_KEYS[step.key]
+			if code ~= nil then
+				local delay = hRange(step.delayMin or 0.02, step.delayMax or 0.08)
+				if slip then
+					delay += hRange(0.04, 0.12)
+				end
+				pause(delay)
+				if token ~= state.gen then
+					return false
+				end
+				local hold = hHold(step.holdMin or 0.05, step.holdMax or 0.1)
+				if slip then
+					hold = math.max(0.02, hold * hRange(0.45, 0.7))
+				end
+				Input.keyDown(code, hold + 0.25)
+				pause(hold)
+				Input.keyUp(code)
+				if token ~= state.gen then
+					return false
+				end
+				pause(hRange(0.02, 0.05))
+				if token ~= state.gen then
+					return false
+				end
+			end
+		elseif kind == "move" then
+			local code = MOVE_KEYS[step.key]
+			if code ~= nil then
+				local base = tonumber(step.duration) or 0.25
+				local dur = hRange(base * 0.85, base * 1.15)
+				if slip then
+					dur = math.max(0.05, dur * hRange(0.55, 0.8))
+				end
+				Input.keyDown(code, dur + 0.3)
+				pause(dur)
+				Input.keyUp(code)
+				if token ~= state.gen then
+					return false
+				end
+				pause(hRange(0.015, 0.04))
+				if token ~= state.gen then
+					return false
+				end
+			end
+		elseif kind == "dash" then
+			if slip then
+				pause(hRange(0.08, 0.18))
+				if token ~= state.gen then
+					return false
+				end
+			end
+			local code = nil
+			if step.dir ~= nil then
+				code = DASH_KEYS[step.dir]
+			end
+			Input.dash(code)
+			pause(hRange(0.05, 0.1))
+			if token ~= state.gen then
+				return false
+			end
+		elseif kind == "wait" then
+			local wait = hRange(step.min or 0.1, step.max or 0.3)
+			if slip then
+				wait += hRange(0.08, 0.2)
+			end
+			pause(wait)
+			if token ~= state.gen then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+local function resumeRunner(now)
+	local r = rt.runner
+	if r == nil then
+		return
+	end
+	if r.token ~= state.gen then
+		rt.runner = nil
+		return
+	end
+	local ok, wakeAt = coroutine.resume(r.co)
+	if not ok then
+		cancelPlan(now, true)
+		rt.nextDecisionAt = now + hRange(0.08, 0.16)
+		return
+	end
+	if coroutine.status(r.co) == "dead" then
+		rt.runner = nil
+		rt.active = nil
+		creditReward(now, true)
+		rt.creditCtx = nil
+		rt.creditPlanId = nil
+		rt.nextDecisionAt = now + hRange(0.03, 0.09)
+	else
+		r.wakeAt = tonumber(wakeAt) or now
+	end
+end
+
+local function hpRatioOf(info)
+	local ratio = tonumber(info.hpRatio)
+	if ratio == nil then
+		local hp = tonumber(info.health) or 0
+		local mx = tonumber(info.maxHealth) or 0
+		if mx > 0 then
+			ratio = hp / mx
+		else
+			ratio = 0
+		end
+	end
+	return math.clamp(ratio, 0, 1)
+end
+
+local function targetDistance(e)
+	if e == nil then
+		return 999
+	end
+	local d = tonumber(e.flatDistance)
+	if d == nil then
+		d = tonumber(e.distance)
+	end
+	if d == nil then
+		return 999
+	end
+	return d
+end
+
+local function distBucket(d)
+	if d > 18 then
+		return "F"
+	elseif d >= 9 then
+		return "M"
+	end
+	return "C"
+end
+
+local function hpBucket(ratio)
+	if ratio < 0.35 then
+		return "L"
+	elseif ratio < 0.7 then
+		return "M"
+	end
+	return "H"
+end
+
+local function buildContext(me, target, enemies)
+	local agg = math.clamp(tonumber(CONFIG.Fights.Aggression) or 0.55, 0, 1)
+	local style = tostring(CONFIG.Fights.Style or "Normal")
+	local hp = 1
+	if me ~= nil then
+		hp = hpRatioOf(me)
+	end
+	local d = 10
+	local stunned = false
+	local blocking = false
+	local dashing = false
+	local enemyHp = 1
+	local nearby = 0
+	if target ~= nil then
+		d = targetDistance(target)
+		stunned = target.stunned == true
+		blocking = target.blocking == true
+		dashing = target.dashing == true
+		enemyHp = hpRatioOf(target)
+		if type(enemies) == "table" then
+			for _, e in ipairs(enemies) do
+				if e ~= nil and e.character ~= target.character and targetDistance(e) <= 16 then
+					nearby += 1
+				end
+			end
+		end
+	end
+	local bucket = distBucket(d)
+	local hb = hpBucket(hp)
+	local ctx = {
+		distance = d,
+		bucket = bucket,
+		stunned = stunned,
+		blocking = blocking,
+		dashing = dashing,
+		hpRatio = hp,
+		hpBucket = hb,
+		enemyHpRatio = enemyHp,
+		enemyLow = enemyHp < 0.35,
+		lowHp = hp < 0.35,
+		crowd = nearby >= 1,
+		nearby = nearby,
+		agg = agg,
+		style = style,
+	}
+	ctx.key = bucket .. (stunned and "1" or "0") .. (blocking and "1" or "0") .. hb
+	return ctx
+end
+
+local function planEligible(plan, now)
+	local f = CONFIG.Fights
+	if plan.needsCombos and not f.UseCombos then
+		return false
+	end
+	if plan.needsTechs and not f.UseTechs then
+		return false
+	end
+	if plan.needsSkills and not f.UseSkills then
+		return false
+	end
+	if plan.needsForwardDash and not f.UseDashes then
+		return false
+	end
+	if plan.needsSideDash and not f.UseSideDashes then
+		return false
+	end
+	if plan.usesDashCooldown and now < rt.dashReadyAt then
+		return false
+	end
+	if plan.usesSkillCooldown and now < rt.skillReadyAt then
+		return false
+	end
+	return true
+end
+
+local function planRangeEligible(plan, ctx)
+	return ctx.distance <= plan.maxRange
+end
+
+local function ucbScore(entry, totalN, c)
+	local n = 0
+	local mean = 0
+	if type(entry) == "table" then
+		n = tonumber(entry.n) or 0
+		mean = tonumber(entry.mean) or 0
+	end
+	local logTerm = math.log(totalN + 1)
+	if n <= 0 then
+		return mean + c * math.sqrt(logTerm) + UNTRIED_BONUS
+	end
+	return mean + c * math.sqrt(logTerm / n)
+end
+
+local function planBias(plan, c)
+	local agg = c.agg
+	local def = 1 - agg
+	local style = c.style
+	if style == "Aggressive" then
+		agg = math.min(1.25, agg + 0.3)
+		def = def * 0.65
+	elseif style == "Defensive" then
+		def = def + 0.35
+		agg = agg * 0.7
+	elseif style == "Adaptive" then
+		if c.enemyLow or c.stunned then
+			agg = agg + 0.3
+		end
+		if c.lowHp or c.crowd or c.enemyHpRatio > c.hpRatio + 0.25 then
+			def = def + 0.35
+		end
+	end
+	if c.lowHp then
+		def = def + 0.5
+	end
+	if c.crowd then
+		def = def + 0.35
+	end
+	if c.stunned then
+		agg = agg + 0.2
+	end
+	if c.enemyLow then
+		agg = agg + 0.2
+	end
+	local far = c.bucket == "F"
+	local mid = c.bucket == "M"
+	local close = c.bucket == "C"
+	local role = plan.role
+	local b = 0
+	if role == "approach" then
+		if far then
+			b = 0.35 + 0.9 * agg
+		elseif mid then
+			b = 0.1 + 0.5 * agg
+		else
+			b = -0.3
+		end
+	elseif role == "retreat" then
+		b = 0.85 * def - 0.3
+		if far then
+			b = b - 0.25
+		end
+		if c.enemyLow and not c.lowHp then
+			b = b - 0.25
+		end
+		if c.crowd then
+			b = b + 0.25
+		end
+	elseif role == "spacing" then
+		b = 0.1 + 0.4 * def
+		if far then
+			b = b - 0.2
+		end
+		if close then
+			b = b + 0.15 * def
+		end
+		if c.blocking then
+			b = b + 0.15
+		end
+	elseif role == "dash_engage" then
+		if far then
+			b = 0.8 * agg
+		elseif mid then
+			b = 0.65 * agg
+		else
+			b = 0.15 * agg
+		end
+		if c.stunned then
+			b = b + 0.2
+		end
+	elseif role == "evade" then
+		b = 0.1 + 0.3 * def
+		if close then
+			b = b + 0.2
+		end
+		if far then
+			b = b - 0.35
+		end
+		if c.crowd then
+			b = b + 0.35
+		end
+		if c.blocking then
+			b = b + 0.2
+		end
+		if c.dashing then
+			b = b + 0.4
+		end
+	elseif role == "m1" then
+		if close then
+			b = 0.3 + 0.45 * agg
+		elseif mid then
+			b = -0.35 + 0.15 * agg
+		else
+			b = -1.2
+		end
+		if c.blocking then
+			b = b - 0.3
+		end
+		if c.stunned then
+			b = b + 0.25
+		end
+	elseif role == "skill" then
+		if close then
+			b = 0.35 + 0.4 * agg
+		elseif mid then
+			b = 0.25 + 0.35 * agg
+		else
+			b = -0.6
+		end
+		if c.blocking then
+			b = b + 0.1
+		end
+		if c.stunned then
+			b = b + 0.25
+		end
+	elseif role == "combo" then
+		b = 0.5 + 0.55 * agg
+		if c.stunned then
+			b = b + 0.55
+		end
+		if c.blocking then
+			b = b - 0.2
+		end
+		if c.enemyLow then
+			b = b + 0.2
+		end
+		if c.lowHp then
+			b = b - 0.15
+		end
+	elseif role == "ult" then
+		b = 0.15 + 0.25 * agg
+		if c.stunned then
+			b = b + 1.0
+		end
+		if c.enemyLow then
+			b = b + 0.85
+		end
+		if c.blocking then
+			b = b - 0.1
+		end
+	elseif role == "punish" then
+		b = 0.15 + 0.4 * agg
+		if c.stunned then
+			b = b + 1.1
+		end
+		if c.blocking then
+			b = b - 0.1
+		end
+	elseif role == "tech" then
+		if plan.id == "tech_dash_cancel" then
+			b = 0.15 + 0.3 * agg
+			if c.stunned then
+				b = b + 0.25
+			end
+			if c.blocking then
+				b = b + 0.1
+			end
+		elseif plan.id == "tech_side_cancel" then
+			b = 0.1 + 0.3 * def
+			if c.crowd then
+				b = b + 0.3
+			end
+			if c.blocking then
+				b = b + 0.15
+			end
+			if c.dashing then
+				b = b + 0.35
+			end
+		else
+			b = 0.1 + 0.25 * def
+			if c.blocking then
+				b = b + 0.3
+			end
+			if c.stunned then
+				b = b - 0.2
+			end
+			if c.enemyLow then
+				b = b - 0.1
+			end
+		end
+	elseif role == "bait" then
+		b = 0.05 + 0.15 * def
+		if c.blocking then
+			b = b + 0.45
+		end
+		if far then
+			b = b + 0.15 * def
+		end
+		if c.lowHp then
+			b = b + 0.25
+		end
+		if c.enemyLow then
+			b = b - 0.2
+		end
+		if c.stunned then
+			b = b - 0.5
+		end
+	end
+	return b
+end
+
+local function selectPlan(ctx, now)
+	local eligible = {}
+	for _, plan in ipairs(PLANS) do
+		if planEligible(plan, now) and planRangeEligible(plan, ctx) then
+			eligible[#eligible + 1] = plan
+		end
+	end
+	if #eligible == 0 then
+		for _, plan in ipairs(PLANS) do
+			if planEligible(plan, now) then
+				eligible[#eligible + 1] = plan
+			end
+		end
+	end
+	local count = #eligible
+	if count == 0 then
+		return nil
+	end
+	local exploration = tonumber(CONFIG.Brain.Exploration) or 0.08
+	local c = math.clamp(exploration, 0, 3)
+	local eps = math.clamp(exploration, 0, 1)
+	if eps > 0 and hChance(eps) then
+		local idx = math.floor(hRng() * count) + 1
+		if idx < 1 then
+			idx = 1
+		elseif idx > count then
+			idx = count
+		end
+		return eligible[idx]
+	end
+	local cxt = bandit.contexts[ctx.key]
+	local totalN = ctxTotal(cxt)
+	local bestPlan = nil
+	local bestScore = -math.huge
+	for i = 1, count do
+		local plan = eligible[i]
+		local entry = nil
+		if type(cxt) == "table" then
+			entry = cxt[plan.id]
+		end
+		local score = ucbScore(entry, totalN, c) + planBias(plan, ctx) + hRange(-0.01, 0.01)
+		if score > bestScore then
+			bestScore = score
+			bestPlan = plan
+		end
+	end
+	return bestPlan
+end
+
+local function safeMe()
+	local ok, me = pcall(World.me)
+	if ok and type(me) == "table" then
+		return me
+	end
+	return nil
+end
+
+local function safeEnemies()
+	local ok, list = pcall(World.enemies)
+	if ok and type(list) == "table" then
+		return list
+	end
+	return {}
+end
+
+local function tryBestTarget(prefer)
+	local ok, target = pcall(World.bestTarget, prefer)
+	if ok and type(target) == "table" then
+		return target
+	end
+	return nil
+end
+
+local function currentContext()
+	local me = safeMe()
+	local target = tryBestTarget(true)
+	if target == nil then
+		target = tryBestTarget(false)
+	end
+	local enemies = safeEnemies()
+	return buildContext(me, target, enemies)
+end
+
+local function decide(now)
+	local me = safeMe()
+	if me == nil or me.alive ~= true then
+		rt.lastTargetName = "none"
+		return nil, nil
+	end
+	local target = tryBestTarget(true)
+	if target == nil then
+		target = tryBestTarget(false)
+	end
+	if target == nil then
+		for _, e in ipairs(rt.enemies) do
+			if e ~= nil and e.character ~= me.character then
+				target = e
+				break
+			end
+		end
+	end
+	if target == nil then
+		rt.lastTargetName = "none"
+		return nil, nil
+	end
+	rt.lastTargetName = tostring(target.name or "enemy")
+	local ctx = buildContext(me, target, rt.enemies)
+	local plan = selectPlan(ctx, now)
+	if plan == nil then
+		return nil, nil
+	end
+	return plan, ctx
+end
+
+local function launchPlan(plan, ctx, now)
+	state.gen += 1
+	local token = state.gen
+	rt.active = plan
+	stats.lastPlan = plan.id
+	rt.creditCtx = ctx.key
+	rt.creditPlanId = plan.id
+	if plan.usesDashCooldown then
+		rt.dashReadyAt = now + math.max(0, tonumber(CONFIG.Fights.DashCooldown) or 3)
+	end
+	if plan.usesSkillCooldown then
+		rt.skillReadyAt = now + math.max(0, tonumber(CONFIG.Fights.SkillCooldown) or 4)
+	end
+	local co = coroutine.create(function()
+		return executePlan(plan, token)
+	end)
+	rt.runner = { co = co, token = token, wakeAt = now }
+	dirty = true
+end
+
+local function perception(now)
+	local me = safeMe()
+	local enemies = safeEnemies()
+	rt.enemies = enemies
+	local myChar = nil
+	local alive = false
+	local hp = 0
+	if me ~= nil then
+		myChar = me.character
+		hp = tonumber(me.health) or 0
+		alive = me.alive == true and hp > 0
+	end
+	if alive then
+		if rt.wasAlive and rt.lastSelfHealth ~= nil and hp < rt.lastSelfHealth - 0.001 then
+			local dmg = rt.lastSelfHealth - hp
+			stats.damageTaken += dmg
+			rt.pendingTaken += dmg
+			dirty = true
+			noteCombat(now)
+		end
+		rt.lastSelfHealth = hp
+		rt.wasAlive = true
+	else
+		if rt.wasAlive then
+			stats.deaths += 1
+			rt.pendingDeaths += 1
+			if rt.inFight then
+				if not rt.lossRecorded then
+					stats.losses += 1
+					rt.lossRecorded = true
+				end
+				rt.inFight = false
+			end
+			dirty = true
+			rt.wasAlive = false
+			rt.lastSelfHealth = nil
+			rt.lastTargetName = "none"
+			cancelPlan(now, true)
+		end
+	end
+	local seen = {}
+	for _, e in ipairs(enemies) do
+		local ch = e.character
+		if ch ~= nil and ch ~= myChar then
+			local ehp = tonumber(e.health)
+			if ehp ~= nil then
+				seen[ch] = true
+				local rec = rt.tracked[ch]
+				if rec == nil then
+					if ehp > 0 then
+						rt.tracked[ch] = { health = ehp, humanoid = e.humanoid }
+					end
+				else
+					if e.humanoid ~= nil then
+						rec.humanoid = e.humanoid
+					end
+					if ehp <= 0 then
+						if rec.health > 0 then
+							stats.damageDealt += rec.health
+							rt.pendingDealt += rec.health
+							registerKill(now)
+						end
+						rt.tracked[ch] = nil
+					else
+						if ehp < rec.health - 0.001 then
+							local dmg = rec.health - ehp
+							stats.damageDealt += dmg
+							rt.pendingDealt += dmg
+							dirty = true
+							noteCombat(now)
+						end
+						rec.health = ehp
+					end
+				end
+			end
+		end
+	end
+	for ch, rec in pairs(rt.tracked) do
+		if not seen[ch] then
+			local hum = rec.humanoid
+			local dead = false
+			if hum ~= nil then
+				local ok, res = pcall(function()
+					return hum.Parent ~= nil and (tonumber(hum.Health) or 1) <= 0
+				end)
+				dead = ok and res == true
+			end
+			if dead and rec.health > 0 then
+				stats.damageDealt += rec.health
+				rt.pendingDealt += rec.health
+				registerKill(now)
+			end
+			rt.tracked[ch] = nil
+		end
+	end
+	if rt.inFight and now - rt.lastCombatAt > 5 then
+		rt.inFight = false
+	end
+end
+
+local function ensureApm(limit)
+	if apm ~= nil then
+		return
+	end
+	if Humanizer == nil or Humanizer.apm == nil or type(Humanizer.apm.new) ~= "function" then
+		return
+	end
+	local ok, gov = pcall(function()
+		return Humanizer.apm:new(limit)
+	end)
+	if ok and type(gov) == "table" then
+		apm = gov
+		lastApmLimit = limit
+	end
+end
+
+local function syncConfig()
+	local brainCfg = CONFIG.Brain
+	if brainCfg == nil then
+		return
+	end
+	if brainCfg.Training ~= nil then
+		state.training = brainCfg.Training == true
+	end
+	local limit = tonumber(brainCfg.APMLimit) or 260
+	if limit < 1 then
+		limit = 1
+	end
+	if apm == nil then
+		ensureApm(limit)
+	end
+	if apm ~= nil and lastApmLimit ~= limit then
+		local ok = pcall(function()
+			apm:setLimit(limit)
+		end)
+		if ok then
+			lastApmLimit = limit
+		end
+	end
+end
+
+local function onHeartbeat(dt)
+	local now = nowFn()
+	dt = tonumber(dt) or 0
+	if dt < 0 then
+		dt = 0
+	elseif dt > 0.25 then
+		dt = 0.25
+	end
+	syncConfig()
+	local enabled = CONFIG.Fights ~= nil and CONFIG.Fights.Enabled == true
+	if not enabled then
+		if rt.sessionActive or rt.runner ~= nil or rt.active ~= nil then
+			cancelPlan(now, true)
+			resetSession()
+			if dirty then
+				Brain.save()
+			end
+		end
+		rt.decideAcc = 0
+	else
+		rt.sessionActive = true
+		perception(now)
+		local r = rt.runner
+		if r ~= nil then
+			if r.token ~= state.gen then
+				rt.runner = nil
+			elseif now >= r.wakeAt then
+				resumeRunner(now)
+			end
+		end
+		rt.decideAcc += dt
+		if rt.decideAcc > DECISION_INTERVAL * 4 then
+			rt.decideAcc = DECISION_INTERVAL * 4
+		end
+		if rt.decideAcc >= DECISION_INTERVAL then
+			rt.decideAcc -= DECISION_INTERVAL
+			if rt.runner == nil and now >= rt.nextDecisionAt then
+				local plan, ctx = decide(now)
+				if plan ~= nil and ctx ~= nil then
+					local allowed = true
+					if humanizeOn() and apm ~= nil then
+						local limit = tonumber(CONFIG.Brain.APMLimit) or 260
+						if limit < 1 then
+							limit = 1
+						end
+						local cost = plan.cost
+						local maxCost = math.max(1, limit / 8)
+						if cost > maxCost then
+							cost = maxCost
+						end
+						local okGov, can = pcall(function()
+							return apm:tryConsume(cost, now)
+						end)
+						allowed = okGov and can == true
+					end
+					if allowed then
+						launchPlan(plan, ctx, now)
+					end
+				end
+			end
+		end
+		if dirty and updatesSinceSave >= math.max(1, math.floor(tonumber(CONFIG.Brain.SaveEvery) or 20)) then
+			if not Brain.save() then
+				updatesSinceSave = 0
+			end
+		end
+	end
+	rt.uiAcc += dt
+	if rt.uiAcc >= UPDATE_INTERVAL then
+		rt.uiAcc = 0
+		local cb = Brain.onUpdate
+		if type(cb) == "function" then
+			pcall(cb, Brain.getStats())
+		end
+	end
+end
+
+function Brain.start()
+	if state.started then
+		return
+	end
+	state.started = true
+	resetSession()
+	if CONFIG.Brain.Training ~= nil then
+		state.training = CONFIG.Brain.Training == true
+	end
+	ensureApm(tonumber(CONFIG.Brain.APMLimit) or 260)
+	Brain.load()
+	rt.uiAcc = 0
+	heartbeatConn = RunService.Heartbeat:Connect(onHeartbeat)
+end
+
+function Brain.stop()
+	local now = nowFn()
+	if heartbeatConn ~= nil then
+		heartbeatConn:Disconnect()
+		heartbeatConn = nil
+	end
+	state.started = false
+	if CONFIG.Fights ~= nil then
+		CONFIG.Fights.Enabled = false
+	end
+	cancelPlan(now, true)
+	resetSession()
+	rt.uiAcc = 0
+	if dirty then
+		Brain.save()
+	end
+end
+
+function Brain.setEnabled(value)
+	local on = value == true
+	if CONFIG.Fights ~= nil then
+		CONFIG.Fights.Enabled = on
+	end
+	if on then
+		if not state.started then
+			Brain.start()
+		end
+	else
+		local now = nowFn()
+		cancelPlan(now, true)
+		resetSession()
+		if dirty then
+			Brain.save()
+		end
+	end
+end
+
+function Brain.setTraining(value)
+	local on = value == true
+	state.training = on
+	if CONFIG.Brain ~= nil then
+		CONFIG.Brain.Training = on
+	end
+end
+
+function Brain.isEnabled()
+	return CONFIG.Fights ~= nil and CONFIG.Fights.Enabled == true
+end
+
+function Brain.isTraining()
+	return state.training == true
+end
+
+function Brain.resetLearning()
+	cancelPlan(nowFn(), true)
+	resetSession()
+	bandit.contexts = {}
+	stats = defaultStats()
+	updatesSinceSave = 0
+	dirty = true
+	Brain.save()
+end
+
+function Brain.save()
+	local writeFn = fsFunction("writefile")
+	if writeFn == nil then
+		return false
+	end
+	local okEnc, encoded = pcall(function()
+		return HttpService:JSONEncode(buildPayload())
+	end)
+	if not okEnc or type(encoded) ~= "string" then
+		return false
+	end
+	local makeFn = fsFunction("makefolder")
+	if makeFn ~= nil then
+		pcall(makeFn, FOLDER)
+	end
+	local okWrite = pcall(writeFn, SAVE_PATH, encoded)
+	if okWrite then
+		dirty = false
+		updatesSinceSave = 0
+		stats.updatedAt = os.time()
+		return true
+	end
+	return false
+end
+
+function Brain.load()
+	local readFn = fsFunction("readfile")
+	if readFn == nil then
+		return false
+	end
+	local isFn = fsFunction("isfile")
+	if isFn ~= nil then
+		local okExists, exists = pcall(isFn, SAVE_PATH)
+		if not okExists or exists ~= true then
+			return false
+		end
+	end
+	local okRead, raw = pcall(readFn, SAVE_PATH)
+	if not okRead or type(raw) ~= "string" or #raw == 0 then
+		return false
+	end
+	local okDec, decoded = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if not okDec then
+		return false
+	end
+	local changed = applyLoaded(decoded)
+	if changed then
+		dirty = false
+		updatesSinceSave = 0
+	end
+	return changed
+end
+
+function Brain.getStats()
+	return {
+		fights = stats.fights,
+		wins = stats.wins,
+		losses = stats.losses,
+		kills = stats.kills,
+		deaths = stats.deaths,
+		damageDealt = stats.damageDealt,
+		damageTaken = stats.damageTaken,
+		totalReward = stats.totalReward,
+		avgReward = stats.avgReward,
+		plans = #PLANS,
+		contextCount = countContexts(),
+		lastPlan = stats.lastPlan,
+		lastReward = stats.lastReward,
+		updatedAt = stats.updatedAt,
+		enabled = CONFIG.Fights ~= nil and CONFIG.Fights.Enabled == true,
+		training = state.training == true,
+		activePlan = rt.active ~= nil and rt.active.id or "none",
+		target = rt.lastTargetName,
+		enemies = #rt.enemies,
+	}
+end
+
+function Brain.getPlanScores()
+	local now = nowFn()
+	local ctx = currentContext()
+	local cxt = bandit.contexts[ctx.key]
+	local totalN = ctxTotal(cxt)
+	local c = math.clamp(tonumber(CONFIG.Brain.Exploration) or 0.08, 0, 3)
+	local out = {}
+	for _, plan in ipairs(PLANS) do
+		local entry = nil
+		if type(cxt) == "table" then
+			entry = cxt[plan.id]
+		end
+		local plays = 0
+		local mean = 0
+		if type(entry) == "table" then
+			plays = tonumber(entry.n) or 0
+			mean = tonumber(entry.mean) or 0
+		end
+		out[#out + 1] = {
+			id = plan.id,
+			name = plan.name,
+			plays = plays,
+			mean = mean,
+			ucb = ucbScore(entry, totalN, c),
+			eligible = planEligible(plan, now) and planRangeEligible(plan, ctx),
+		}
+	end
+	return out
+end
+
+SSF.Brain = Brain
+end
+
+-- module: gui.luau
+do
+-- Gui: blackflash-style control panel for SigmaAndSkibidi Fights
+local Gui = {}
+
+local PAL = {
+	Base = Color3.fromRGB(8, 9, 12),
+	BaseDeep = Color3.fromRGB(5, 6, 8),
+	Surface = Color3.fromRGB(15, 17, 22),
+	SurfaceHi = Color3.fromRGB(21, 23, 30),
+	SurfaceTop = Color3.fromRGB(28, 31, 40),
+	PanelTint = Color3.fromRGB(23, 15, 19),
+	Raised = Color3.fromRGB(24, 27, 34),
+	RaisedHover = Color3.fromRGB(34, 37, 47),
+	Accent = Color3.fromRGB(255, 45, 63),
+	AccentHover = Color3.fromRGB(255, 92, 102),
+	AccentSoft = Color3.fromRGB(255, 130, 136),
+	AccentDeep = Color3.fromRGB(158, 18, 34),
+	AccentTint = Color3.fromRGB(40, 14, 19),
+	Ember = Color3.fromRGB(255, 122, 61),
+	Text = Color3.fromRGB(242, 239, 235),
+	Muted = Color3.fromRGB(156, 158, 170),
+	Dim = Color3.fromRGB(118, 122, 138),
+	Stroke = Color3.fromRGB(43, 46, 58),
+	StrokeSoft = Color3.fromRGB(26, 28, 37),
+	Edge = Color3.fromRGB(38, 42, 55),
+	Success = Color3.fromRGB(92, 220, 160),
+	White = Color3.fromRGB(255, 255, 255),
+}
+
+local FONT_HEAD = Enum.Font.Oswald
+local FONT_BODY = Enum.Font.Gotham
+local FONT_BOLD = Enum.Font.GothamBold
+
+local TWEEN_PRESS = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TWEEN_UP = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TWEEN_FAST = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TWEEN_MED = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TWEEN_PAGE = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+local TWEEN_NAV = TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+
+local PAGE_ORDER = { home = 1, fight = 2, block = 3, brain = 4, settings = 5 }
+local PAGE_Y = { home = 42, fight = 92, block = 142, brain = 192, settings = 242 }
+
+local KEY_LABELS = {
+	MouseButton1 = "LMB",
+	MouseButton2 = "RMB",
+	MouseButton3 = "MMB",
+	RightControl = "R-CTRL",
+	LeftControl = "L-CTRL",
+	RightAlt = "R-ALT",
+	LeftAlt = "L-ALT",
+	Backquote = "backtick",
+	Backspace = "BKSP",
+	CapsLock = "CAPS",
+	PageUp = "PGUP",
+	PageDown = "PGDN",
+	Insert = "INS",
+	Delete = "DEL",
+	Home = "HOME",
+	End = "END",
+	Return = "ENTER",
+	KeypadEnter = "KP ENTER",
+}
+
+local TARGET_NAMES = {
+	Toggle = "Toggle Engine",
+	Gui = "Show / Hide GUI",
+	AutoBlock = "Auto Block",
+}
+
+local RESERVED_KEYS = {
+	[Enum.KeyCode.Unknown] = true,
+	[Enum.KeyCode.Escape] = true,
+	[Enum.KeyCode.F] = true,
+	[Enum.KeyCode.LeftShift] = true,
+	[Enum.KeyCode.RightShift] = true,
+}
+
+local function keyLabel(name: any): string
+	if type(name) ~= "string" or name == "" then
+		return "--"
+	end
+	local mapped = KEY_LABELS[name]
+	if mapped then
+		return mapped
+	end
+	return name
+end
+
+local function targetName(target: string): string
+	return TARGET_NAMES[target] or target
+end
+
+local function pingMilliseconds(): number
+	local pingItem: any = nil
+	local okStats, perf = pcall(function()
+		return (Stats :: any).PerformanceStats
+	end)
+	if okStats and perf then
+		pingItem = perf.Ping or perf.NetworkPingStat
+	end
+	if pingItem then
+		local okRead, value = pcall(function()
+			return pingItem:GetValue()
+		end)
+		if okRead then
+			local n = tonumber(value)
+			if n then
+				return math.max(0, math.floor(n + 0.5))
+			end
+		end
+	end
+	return 0
+end
+
+local function pingColor(ms: number): Color3
+	if ms <= 0 then
+		return PAL.Dim
+	end
+	if ms <= 65 then
+		return PAL.Success
+	end
+	if ms <= 130 then
+		return PAL.Ember
+	end
+	return PAL.Accent
+end
+
+local function pingText(ms: number): string
+	if ms <= 0 then
+		return "-- ms"
+	end
+	return string.format("%d ms", ms)
+end
+
+local function formatReward(value: any): string
+	local n = tonumber(value) or 0
+	if math.abs(n) < 0.005 then
+		n = 0
+	end
+	return string.format("%+.2f", n)
+end
+
+local function formatCount(value: any): string
+	local n = tonumber(value) or 0
+	if math.abs(n) >= 1000000 then
+		return string.format("%.2fM", n / 1000000)
+	end
+	if math.abs(n) >= 10000 then
+		return string.format("%.1fK", n / 1000)
+	end
+	return tostring(math.floor(n + 0.5))
+end
+
+local function roundValue(value: any): number
+	local n = tonumber(value) or 0
+	if n >= 0 then
+		return math.floor(n + 0.5)
+	end
+	return -math.floor(-n + 0.5)
+end
+
+local function truncate(text: string, limit: number): string
+	if #text <= limit then
+		return text
+	end
+	return string.sub(text, 1, math.max(0, limit - 3)) .. "..."
+end
+
+local function new(className: string, props: any?, parent: Instance?): any
+	local inst = Instance.new(className)
+	local target = parent
+	if props then
+		for k, v in pairs(props) do
+			if k ~= "Parent" then
+				(inst :: any)[k] = v
+			end
+		end
+		if target == nil and props.Parent ~= nil then
+			target = props.Parent
+		end
+	end
+	if target ~= nil then
+		inst.Parent = target
+	end
+	return inst
+end
+
+local function rounded(inst: Instance, radius: number): any
+	return new("UICorner", { CornerRadius = UDim.new(0, radius) }, inst)
+end
+
+local function stroke(inst: Instance, color: Color3, thickness: number?, transparency: number?): any
+	return new("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = color,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0,
+	}, inst)
+end
+
+local function paintGradient(inst: Instance, colorA: Color3, colorB: Color3, rotation: number?): any
+	return new("UIGradient", {
+		Color = ColorSequence.new(colorA, colorB),
+		Rotation = rotation or 0,
+	}, inst)
+end
+
+local function padding(inst: Instance, left: number, right: number, top: number?, bottom: number?): any
+	return new("UIPadding", {
+		PaddingLeft = UDim.new(0, left),
+		PaddingRight = UDim.new(0, right),
+		PaddingTop = UDim.new(0, top or 0),
+		PaddingBottom = UDim.new(0, bottom or 0),
+	}, inst)
+end
+
+local function makeLabel(props: any?): any
+	local base: any = {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Font = FONT_BODY,
+		Text = "",
+		TextColor3 = PAL.Text,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 5,
+	}
+	if props then
+		for k, v in pairs(props) do
+			base[k] = v
+		end
+	end
+	return new("TextLabel", base)
+end
+
+local function makeButton(props: any?): any
+	local base: any = {
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Font = FONT_BODY,
+		Text = "",
+		TextColor3 = PAL.Text,
+		TextSize = 12,
+		ZIndex = 5,
+	}
+	if props then
+		for k, v in pairs(props) do
+			base[k] = v
+		end
+	end
+	return new("TextButton", base)
+end
+
+local function track(ctx: any, signal: any, callback: any): any
+	local connection = signal:Connect(callback)
+	ctx.connections[#ctx.connections + 1] = connection
+	return connection
+end
+
+local function addRefresher(ctx: any, fn: any)
+	ctx.refreshers[#ctx.refreshers + 1] = fn
+end
+
+local function addSheen(ctx: any, parent: Instance, zIndex: number, radius: number): any
+	local sheen = new("Frame", {
+		Name = "Sheen",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(1, 1),
+		Size = UDim2.new(1, -2, 1, -2),
+		ZIndex = zIndex,
+	}, parent)
+	rounded(sheen, math.max(1, radius - 2))
+	local sheenGradient = new("UIGradient", {
+		Offset = Vector2.new(-0.9, 0),
+		Rotation = 115,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.34, 1),
+			NumberSequenceKeypoint.new(0.5, 0.974),
+			NumberSequenceKeypoint.new(0.66, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, sheen)
+	ctx.sheens[#ctx.sheens + 1] = sheenGradient
+	return sheen
+end
+
+local function makePanel(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any?): any
+	opts = opts or {}
+	local tinted = opts.tinted == true
+	local radius = opts.radius or 8
+	local zIndex = opts.zIndex or 1
+	local frame = new("Frame", {
+		Name = opts.name or "Panel",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		ZIndex = zIndex,
+	}, parent)
+	rounded(frame, radius)
+	stroke(frame, PAL.Edge, 1)
+	if tinted then
+		paintGradient(frame, Color3.fromRGB(54, 21, 28), Color3.fromRGB(10, 10, 14), 90)
+	else
+		paintGradient(frame, Color3.fromRGB(35, 39, 52), Color3.fromRGB(13, 15, 21), 90)
+	end
+	addSheen(ctx, frame, zIndex + 1, radius)
+	new("Frame", {
+		Name = "Gloss",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(1, 1),
+		Size = UDim2.new(1, -2, 0, 1),
+		ZIndex = zIndex + 2,
+	}, frame)
+	return frame
+end
+
+local function addRail(parent: Instance, height: number): any
+	local rail = new("Frame", {
+		Name = "Rail",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(3, height),
+		ZIndex = 4,
+	}, parent)
+	paintGradient(rail, PAL.AccentHover, PAL.AccentDeep, 90)
+	return rail
+end
+
+local function addDivider(parent: Instance, x: number, y: number, w: number, color: Color3?): any
+	return new("Frame", {
+		Name = "Divider",
+		Active = false,
+		BackgroundColor3 = color or PAL.StrokeSoft,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, 1),
+		ZIndex = 4,
+	}, parent)
+end
+
+local function makeIcon(parent: Instance, x: number, y: number, size: number, text: string, accent: boolean, radius: number?): any
+	local frame = new("Frame", {
+		Name = "Icon",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(size, size),
+		ZIndex = 5,
+	}, parent)
+	rounded(frame, radius or 8)
+	stroke(frame, accent and PAL.AccentHover or PAL.AccentDeep, 1)
+	if accent then
+		paintGradient(frame, PAL.AccentHover, PAL.AccentDeep, 90)
+	else
+		paintGradient(frame, Color3.fromRGB(58, 18, 26), PAL.BaseDeep, 90)
+	end
+	makeLabel({
+		Parent = frame,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Font = FONT_HEAD,
+		Text = text,
+		TextColor3 = accent and PAL.Text or PAL.AccentSoft,
+		TextSize = math.floor(size * 0.42),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 7,
+	})
+	return frame
+end
+
+local function attachPress(ctx: any, button: Instance): any
+	local scale = new("UIScale", { Scale = 1 }, button)
+	track(ctx, button.MouseButton1Down, function()
+		TweenService:Create(scale, TWEEN_PRESS, { Scale = 0.955 }):Play()
+	end)
+	track(ctx, button.MouseButton1Up, function()
+		TweenService:Create(scale, TWEEN_UP, { Scale = 1 }):Play()
+	end)
+	track(ctx, button.MouseLeave, function()
+		TweenService:Create(scale, TWEEN_UP, { Scale = 1 }):Play()
+	end)
+	return scale
+end
+local function makeSwitch(ctx: any, parent: Instance, x: number, y: number, opts: any?): any
+	opts = opts or {}
+	local w = opts.w or 68
+	local h = opts.h or 32
+	local knobSize = opts.knob or (h - 6)
+	local offX = opts.offX or 3
+	local onX = opts.onX or (w - knobSize - 3)
+	local zIndex = opts.zIndex or 5
+	local on = opts.on == true
+	local hover = false
+
+	local button = makeButton({
+		Parent = parent,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = PAL.SurfaceHi,
+		BackgroundTransparency = 0,
+		ZIndex = zIndex,
+		Text = "",
+	})
+	rounded(button, h / 2)
+	local buttonStroke = stroke(button, PAL.Stroke, 1)
+	local knob = new("Frame", {
+		Name = "Knob",
+		BackgroundColor3 = PAL.Text,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(offX, 3),
+		Size = UDim2.fromOffset(knobSize, knobSize),
+		ZIndex = zIndex + 2,
+	}, button)
+	rounded(knob, knobSize / 2)
+	paintGradient(knob, PAL.White, Color3.fromRGB(206, 208, 216), 90)
+	attachPress(ctx, button)
+
+	local function apply(animate: boolean)
+		local bgColor = PAL.SurfaceHi
+		local strokeColor = PAL.Stroke
+		local knobColor = PAL.Muted
+		if on then
+			bgColor = hover and PAL.AccentHover or PAL.Accent
+			strokeColor = hover and PAL.Text or PAL.AccentHover
+			knobColor = PAL.Text
+		else
+			bgColor = hover and PAL.SurfaceTop or PAL.SurfaceHi
+			strokeColor = hover and PAL.Muted or PAL.Stroke
+			knobColor = PAL.Muted
+		end
+		local knobPos = UDim2.fromOffset(on and onX or offX, (h - knobSize) / 2)
+		if animate then
+			TweenService:Create(button, TWEEN_MED, { BackgroundColor3 = bgColor, BackgroundTransparency = 0 }):Play()
+			TweenService:Create(buttonStroke, TWEEN_MED, { Color = strokeColor }):Play()
+			TweenService:Create(knob, TWEEN_MED, { Position = knobPos, BackgroundColor3 = knobColor }):Play()
+		else
+			button.BackgroundColor3 = bgColor
+			button.BackgroundTransparency = 0
+			buttonStroke.Color = strokeColor
+			knob.Position = knobPos
+			knob.BackgroundColor3 = knobColor
+		end
+	end
+
+	apply(false)
+
+	track(ctx, button.MouseEnter, function()
+		hover = true
+		apply(true)
+	end)
+	track(ctx, button.MouseLeave, function()
+		hover = false
+		apply(true)
+	end)
+	track(ctx, button.Activated, function()
+		on = not on
+		apply(true)
+		if opts.onChanged then
+			opts.onChanged(on)
+		end
+	end)
+
+	return {
+		button = button,
+		stroke = buttonStroke,
+		knob = knob,
+		get = function(): boolean
+			return on
+		end,
+		set = function(value: any, animate: any)
+			local nextValue = value == true
+			if nextValue == on then
+				return
+			end
+			on = nextValue
+			apply(animate == true)
+		end,
+	}
+end
+
+local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, width: number, text: string, subText: string?, getter: any, setter: any, opts: any?): any
+	opts = opts or {}
+	local compact = opts.compact == true
+	local rootHeight = opts.height or (compact and 22 or 27)
+	local root = new("Frame", {
+		Name = opts.name or "MiniToggle",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(width, rootHeight),
+		ZIndex = 5,
+	}, parent)
+
+	local swW = opts.switchW or (compact and 40 or 44)
+	local swH = opts.switchH or (compact and 20 or 22)
+	local knob = opts.knob or (compact and 14 or 16)
+	local sw = makeSwitch(ctx, root, 0, compact and 1 or 0, {
+		w = swW,
+		h = swH,
+		knob = knob,
+		offX = 3,
+		onX = swW - 3 - knob,
+		on = getter() == true,
+		zIndex = 6,
+		onChanged = function(on: boolean)
+			setter(on)
+		end,
+	})
+
+	local labelX = swW + 8
+	local labelTop = compact and 2 or 0
+	local labelButton = makeButton({
+		Parent = root,
+		Position = UDim2.fromOffset(labelX, labelTop),
+		Size = UDim2.fromOffset(math.max(10, width - labelX), compact and 14 or 13),
+		Font = FONT_BOLD,
+		Text = text,
+		TextColor3 = PAL.Text,
+		TextSize = opts.labelSize or 10,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	})
+	if subText and subText ~= "" then
+		makeLabel({
+			Parent = root,
+			Position = UDim2.fromOffset(labelX, labelTop + 12),
+			Size = UDim2.fromOffset(math.max(10, width - labelX), 12),
+			Font = FONT_BODY,
+			Text = subText,
+			TextColor3 = PAL.Dim,
+			TextSize = 8,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 6,
+		})
+	end
+
+	local function toggleFromLabel()
+		local nextValue = not (getter() == true)
+		setter(nextValue)
+		sw.set(nextValue, true)
+	end
+	track(ctx, labelButton.Activated, toggleFromLabel)
+	track(ctx, labelButton.MouseEnter, function()
+		labelButton.TextColor3 = PAL.AccentSoft
+	end)
+	track(ctx, labelButton.MouseLeave, function()
+		labelButton.TextColor3 = PAL.Text
+	end)
+
+	local function refresh()
+		sw.set(getter() == true, false)
+	end
+	addRefresher(ctx, refresh)
+
+	return { root = root, switch = sw, refresh = refresh }
+end
+
+local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: number, opts: any?): any
+	opts = opts or {}
+	local minValue = tonumber(opts.min) or 0
+	local maxValue = tonumber(opts.max) or 1
+	if maxValue <= minValue then
+		maxValue = minValue + 1
+	end
+	local step = tonumber(opts.step) or ((maxValue - minValue) / 100)
+	if step <= 0 then
+		step = (maxValue - minValue) / 100
+	end
+	local labelH = opts.labelH or 12
+	local height = opts.height or 28
+	local stageH = opts.stageH or (height - labelH)
+	local labelSize = opts.labelSize or 8
+	local valueSize = opts.valueSize or 12
+	local knobSize = opts.knob or 12
+	local valueW = opts.valueW or 82
+
+	local root = new("Frame", {
+		Name = opts.name or "Slider",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, height),
+		ZIndex = 5,
+	}, parent)
+
+	makeLabel({
+		Parent = root,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(math.max(20, w - valueW - 4), labelH + 2),
+		Font = FONT_BOLD,
+		Text = string.upper(tostring(opts.label or "")),
+		TextColor3 = PAL.Dim,
+		TextSize = labelSize,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	})
+	local valueLabel = makeLabel({
+		Parent = root,
+		Position = UDim2.fromOffset(w - valueW, -1),
+		Size = UDim2.fromOffset(valueW, labelH + 2),
+		Font = FONT_HEAD,
+		Text = "",
+		TextColor3 = PAL.AccentSoft,
+		TextSize = valueSize,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	})
+
+	local stage = new("Frame", {
+		Name = "Stage",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, labelH),
+		Size = UDim2.fromOffset(w, stageH),
+		ZIndex = 6,
+	}, root)
+	local trackY = math.floor((stageH - 4) / 2)
+	local trackBar = new("Frame", {
+		Name = "Track",
+		Active = false,
+		BackgroundColor3 = PAL.SurfaceHi,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, trackY),
+		Size = UDim2.fromOffset(w, 4),
+		ZIndex = 6,
+	}, stage)
+	rounded(trackBar, 2)
+	local fill = new("Frame", {
+		Name = "Fill",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, trackY),
+		Size = UDim2.fromOffset(0, 4),
+		ZIndex = 7,
+	}, stage)
+	rounded(fill, 2)
+	paintGradient(fill, PAL.AccentHover, PAL.AccentDeep, 0)
+	local knob = new("Frame", {
+		Name = "Knob",
+		Active = false,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.fromOffset(knobSize, knobSize),
+		ZIndex = 8,
+	}, stage)
+	rounded(knob, knobSize / 2)
+	paintGradient(knob, PAL.White, Color3.fromRGB(206, 208, 216), 90)
+
+	local hit = makeButton({
+		Parent = stage,
+		Position = UDim2.fromOffset(0, -2),
+		Size = UDim2.fromOffset(w, stageH + 4),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 10,
+	})
+
+	local function clampValue(v: number): number
+		return math.clamp(v, minValue, maxValue)
+	end
+	local function snap(v: number): number
+		local snapped = math.floor((clampValue(v) - minValue) / step + 0.5) * step + minValue
+		return clampValue(snapped)
+	end
+	local function formatValue(v: number): string
+		if opts.format then
+			return tostring(opts.format(v))
+		end
+		return tostring(v)
+	end
+
+	local value = snap(tonumber(opts.value) or minValue)
+	local function paint()
+		local fraction = (value - minValue) / (maxValue - minValue)
+		fill.Size = UDim2.new(fraction, 0, 0, 4)
+		knob.Position = UDim2.new(fraction, 0, 0.5, 0)
+		valueLabel.Text = formatValue(value)
+	end
+	paint()
+
+	local dragging = false
+	local function setFromPointer(pointerX: number)
+		local absX = hit.AbsolutePosition.X
+		local absW = hit.AbsoluteSize.X
+		if absW <= 0 then
+			return
+		end
+		local fraction = math.clamp((pointerX - absX) / absW, 0, 1)
+		local nextValue = snap(minValue + fraction * (maxValue - minValue))
+		if math.abs(nextValue - value) < step * 0.25 then
+			return
+		end
+		value = nextValue
+		paint()
+		if opts.onChanged then
+			opts.onChanged(value)
+		end
+	end
+
+	track(ctx, hit.InputBegan, function(inputObject: any)
+		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			setFromPointer(inputObject.Position.X)
+		end
+	end)
+	track(ctx, hit.InputEnded, function(inputObject: any)
+		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+	track(ctx, UserInputService.InputChanged, function(inputObject: any)
+		if dragging and (inputObject.UserInputType == Enum.UserInputType.MouseMovement or inputObject.UserInputType == Enum.UserInputType.Touch) then
+			setFromPointer(inputObject.Position.X)
+		end
+	end)
+	track(ctx, UserInputService.InputEnded, function(inputObject: any)
+		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+	track(ctx, hit.MouseEnter, function()
+		knob.BackgroundColor3 = PAL.White
+	end)
+
+	local function setValue(nextValue: any)
+		local snapped = snap(tonumber(nextValue) or minValue)
+		if math.abs(snapped - value) < step * 0.25 then
+			return
+		end
+		value = snapped
+		paint()
+	end
+	addRefresher(ctx, function()
+		if opts.get then
+			setValue(opts.get())
+		end
+	end)
+
+	return {
+		root = root,
+		set = setValue,
+		get = function(): number
+			return value
+		end,
+	}
+end
+
+local function makeStyleTile(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, title: string, subText: string, getActive: any, onClick: any): any
+	local hover = false
+	local button = makeButton({
+		Parent = parent,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = PAL.White,
+		BackgroundTransparency = 0,
+		ZIndex = 5,
+		Text = "",
+	})
+	rounded(button, 6)
+	local buttonStroke = stroke(button, PAL.Stroke, 1)
+	local buttonGradient = paintGradient(button, Color3.fromRGB(30, 34, 44), Color3.fromRGB(12, 14, 19), 90)
+	local titleLabel = makeLabel({
+		Parent = button,
+		Position = UDim2.fromOffset(10, 6),
+		Size = UDim2.fromOffset(w - 20, 18),
+		Font = FONT_HEAD,
+		Text = title,
+		TextColor3 = PAL.Muted,
+		TextSize = 15,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 7,
+	})
+	local subLabel = makeLabel({
+		Parent = button,
+		Position = UDim2.fromOffset(10, 25),
+		Size = UDim2.fromOffset(w - 20, 24),
+		Font = FONT_BODY,
+		Text = subText,
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 7,
+	})
+	local dot = new("Frame", {
+		Name = "Dot",
+		Active = false,
+		BackgroundColor3 = PAL.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(w - 14, 12),
+		Size = UDim2.fromOffset(5, 5),
+		ZIndex = 8,
+	}, button)
+	rounded(dot, 3)
+	attachPress(ctx, button)
+
+	local function paint()
+		local active = getActive() == true
+		local bgA = Color3.fromRGB(30, 34, 44)
+		local bgB = Color3.fromRGB(12, 14, 19)
+		local strokeColor = PAL.Stroke
+		local titleColor = PAL.Muted
+		local subColor = PAL.Dim
+		local dotColor = PAL.Dim
+		if active then
+			bgA = Color3.fromRGB(58, 18, 27)
+			bgB = Color3.fromRGB(18, 10, 13)
+			strokeColor = PAL.Accent
+			titleColor = PAL.Text
+			subColor = PAL.AccentSoft
+			dotColor = PAL.Accent
+		elseif hover then
+			bgA = Color3.fromRGB(38, 42, 54)
+			bgB = Color3.fromRGB(16, 18, 25)
+			strokeColor = PAL.Muted
+			titleColor = PAL.Text
+			subColor = PAL.Muted
+			dotColor = PAL.Dim
+		end
+		buttonGradient.Color = ColorSequence.new(bgA, bgB)
+		buttonStroke.Color = strokeColor
+		titleLabel.TextColor3 = titleColor
+		subLabel.TextColor3 = subColor
+		dot.BackgroundColor3 = dotColor
+	end
+	paint()
+
+	track(ctx, button.MouseEnter, function()
+		hover = true
+		paint()
+	end)
+	track(ctx, button.MouseLeave, function()
+		hover = false
+		paint()
+	end)
+	track(ctx, button.Activated, function()
+		if onClick then
+			onClick()
+		end
+		paint()
+	end)
+	addRefresher(ctx, paint)
+	return { button = button, refresh = paint }
+end
+
+local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, getActive: any, onClick: any): any
+	local hover = false
+	local button = makeButton({
+		Parent = parent,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = PAL.Raised,
+		BackgroundTransparency = 0,
+		Font = FONT_BOLD,
+		Text = text,
+		TextColor3 = PAL.Muted,
+		TextSize = 9,
+		ZIndex = 5,
+	})
+	rounded(button, 5)
+	local buttonStroke = stroke(button, PAL.Stroke, 1)
+	attachPress(ctx, button)
+
+	local function paint()
+		local active = getActive() == true
+		if active then
+			button.BackgroundColor3 = PAL.AccentTint
+			buttonStroke.Color = PAL.AccentDeep
+			button.TextColor3 = PAL.AccentSoft
+		elseif hover then
+			button.BackgroundColor3 = PAL.RaisedHover
+			buttonStroke.Color = PAL.AccentSoft
+			button.TextColor3 = PAL.Text
+		else
+			button.BackgroundColor3 = PAL.Raised
+			buttonStroke.Color = PAL.Stroke
+			button.TextColor3 = PAL.Muted
+		end
+	end
+	paint()
+	track(ctx, button.MouseEnter, function()
+		hover = true
+		paint()
+	end)
+	track(ctx, button.MouseLeave, function()
+		hover = false
+		paint()
+	end)
+	track(ctx, button.Activated, function()
+		if onClick then
+			onClick()
+		end
+		paint()
+	end)
+	addRefresher(ctx, paint)
+	return { button = button, refresh = paint }
+end
+
+local function makeActionButton(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, styleName: string, onClick: any, opts: any?): any
+	opts = opts or {}
+	local styles: any = {
+		default = { bg = PAL.Raised, border = PAL.Stroke, text = PAL.Text, hoverBg = PAL.RaisedHover, hoverBorder = PAL.Muted, hoverText = PAL.Text },
+		accent = { bg = PAL.AccentTint, border = PAL.AccentDeep, text = PAL.AccentSoft, hoverBg = PAL.AccentDeep, hoverBorder = PAL.Accent, hoverText = PAL.Text },
+		primary = { bg = PAL.Accent, border = PAL.AccentHover, text = PAL.Text, hoverBg = PAL.AccentHover, hoverBorder = PAL.Text, hoverText = PAL.Text },
+		danger = { bg = PAL.AccentTint, border = PAL.AccentDeep, text = PAL.AccentSoft, hoverBg = PAL.AccentDeep, hoverBorder = PAL.Accent, hoverText = PAL.Text },
+		ghost = { bg = PAL.SurfaceHi, border = PAL.Stroke, text = PAL.Muted, hoverBg = PAL.RaisedHover, hoverBorder = PAL.Muted, hoverText = PAL.Text },
+	}
+	local style = styles[styleName] or styles.default
+	local hover = false
+	local button = makeButton({
+		Parent = parent,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = style.bg,
+		BackgroundTransparency = 0,
+		Font = opts.font or FONT_BOLD,
+		Text = "",
+		TextColor3 = style.text,
+		TextSize = opts.fontSize or 10,
+		ZIndex = 5,
+	})
+	rounded(button, opts.radius or 6)
+	local buttonStroke = stroke(button, style.border, 1)
+	local label = makeLabel({
+		Parent = button,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Font = opts.font or FONT_BOLD,
+		Text = text,
+		TextColor3 = style.text,
+		TextSize = opts.fontSize or 10,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 7,
+	})
+	attachPress(ctx, button)
+
+	local function paint(animate: boolean)
+		local bg = hover and style.hoverBg or style.bg
+		local border = hover and style.hoverBorder or style.border
+		local txt = hover and style.hoverText or style.text
+		if animate then
+			TweenService:Create(button, TWEEN_FAST, { BackgroundColor3 = bg }):Play()
+			TweenService:Create(buttonStroke, TWEEN_FAST, { Color = border }):Play()
+			label.TextColor3 = txt
+		else
+			button.BackgroundColor3 = bg
+			buttonStroke.Color = border
+			label.TextColor3 = txt
+		end
+	end
+	paint(false)
+	track(ctx, button.MouseEnter, function()
+		hover = true
+		paint(true)
+	end)
+	track(ctx, button.MouseLeave, function()
+		hover = false
+		paint(true)
+	end)
+	track(ctx, button.Activated, function()
+		if onClick then
+			onClick()
+		end
+	end)
+	return {
+		button = button,
+		label = label,
+		setText = function(newText: string)
+			label.Text = newText
+		end,
+	}
+end
+
+local function makeKeybindButton(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any): any
+	opts = opts or {}
+	local fontSize = opts.fontSize or 16
+	local hover = false
+	local button = makeButton({
+		Parent = parent,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = PAL.Raised,
+		BackgroundTransparency = 0,
+		ZIndex = 5,
+		Text = "",
+	})
+	rounded(button, 6)
+	local buttonStroke = stroke(button, PAL.Stroke, 1)
+	new("Frame", {
+		Name = "Gloss",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BackgroundTransparency = 0.82,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, 1, 0, 0),
+		Size = UDim2.new(1, -2, 0, 1),
+		ZIndex = 6,
+	}, button)
+	new("Frame", {
+		Name = "Lip",
+		Active = false,
+		AnchorPoint = Vector2.new(0, 1),
+		BackgroundColor3 = PAL.BaseDeep,
+		BackgroundTransparency = 0.4,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, 1, 1, -4),
+		Size = UDim2.new(1, -2, 0, 3),
+		ZIndex = 6,
+	}, button)
+	local label = makeLabel({
+		Parent = button,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Font = FONT_HEAD,
+		Text = "...",
+		TextColor3 = PAL.Text,
+		TextSize = fontSize,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 7,
+	})
+	attachPress(ctx, button)
+
+	local function refresh()
+		local state = "idle"
+		if opts.getState then
+			state = opts.getState()
+		end
+		local capturing = state == "capturing"
+		local active = state == "active" or state == "on"
+		local text = opts.getText and opts.getText() or "--"
+		if capturing then
+			button.BackgroundColor3 = PAL.SurfaceHi
+			buttonStroke.Color = PAL.Accent
+			label.TextColor3 = PAL.AccentSoft
+			label.Text = "..."
+		elseif active then
+			button.BackgroundColor3 = PAL.AccentTint
+			buttonStroke.Color = PAL.AccentDeep
+			label.TextColor3 = PAL.AccentSoft
+			label.Text = text
+		elseif hover then
+			button.BackgroundColor3 = PAL.RaisedHover
+			buttonStroke.Color = PAL.AccentSoft
+			label.TextColor3 = PAL.Text
+			label.Text = text
+		else
+			button.BackgroundColor3 = PAL.Raised
+			buttonStroke.Color = PAL.Stroke
+			label.TextColor3 = PAL.Text
+			label.Text = text
+		end
+	end
+	refresh()
+	track(ctx, button.MouseEnter, function()
+		hover = true
+		refresh()
+	end)
+	track(ctx, button.MouseLeave, function()
+		hover = false
+		refresh()
+	end)
+	track(ctx, button.Activated, function()
+		if opts.onClick then
+			opts.onClick()
+		end
+		refresh()
+	end)
+	addRefresher(ctx, refresh)
+	return { button = button, label = label, refresh = refresh }
+end
+
+local function notify(ctx: any, message: string, color: Color3?)
+	if not ctx.toastLabel or ctx.destroyed then
+		return
+	end
+	ctx.toastLabel.Text = message
+	ctx.toastLabel.TextColor3 = color or PAL.AccentSoft
+	ctx.toastLabel.Visible = true
+	ctx.toastExpires = os.clock() + 2.4
+end
+
+local function finishCapture(ctx: any)
+	if ctx.captureTarget ~= nil then
+		ctx.captureTarget = nil
+		ctx.captureLockUntil = os.clock() + 0.35
+	end
+end
+
+local function cancelCapture(ctx: any)
+	finishCapture(ctx)
+end
+
+local function toggleCapture(ctx: any, target: string)
+	if ctx.captureTarget == target then
+		finishCapture(ctx)
+		notify(ctx, "Key capture cancelled.", PAL.Muted)
+	else
+		ctx.captureTarget = target
+		notify(ctx, "Press a key for " .. targetName(target) .. ". Escape cancels.", PAL.AccentSoft)
+	end
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local function validateCapture(ctx: any, target: string, key: any): (boolean, string?)
+	if key == nil or key == Enum.KeyCode.Unknown or RESERVED_KEYS[key] then
+		return false, "That key is reserved."
+	end
+	for otherTarget, bound in pairs(ctx.config.Keys) do
+		if otherTarget ~= target and type(bound) == "string" and bound == key.Name then
+			return false, "Already bound to " .. targetName(otherTarget) .. "."
+		end
+	end
+	return true, nil
+end
+
+local function handleCaptureInput(ctx: any, inputObject: any): boolean
+	local target = ctx.captureTarget
+	if target == nil then
+		return false
+	end
+	if inputObject.UserInputType ~= Enum.UserInputType.Keyboard then
+		return true
+	end
+	if UserInputService:GetFocusedTextBox() then
+		return true
+	end
+	local key = inputObject.KeyCode
+	if key == nil then
+		return true
+	end
+	finishCapture(ctx)
+	if key == Enum.KeyCode.Escape then
+		notify(ctx, "Key capture cancelled.", PAL.Muted)
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+		return true
+	end
+	local ok, message = validateCapture(ctx, target, key)
+	if not ok then
+		notify(ctx, message or "That key is not allowed.", PAL.Ember)
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+		return true
+	end
+	ctx.config.Keys[target] = key.Name
+	notify(ctx, targetName(target) .. " bound to " .. keyLabel(key.Name) .. ".", PAL.Success)
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+	return true
+end
+
+local function pageHeader(ctx: any, page: Instance, index: string, title: string, subtitle: string)
+	local tick = new("Frame", {
+		Name = "Tick",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(24, 18),
+		Size = UDim2.fromOffset(3, 38),
+		ZIndex = 4,
+	}, page)
+	rounded(tick, 1)
+	paintGradient(tick, PAL.AccentHover, PAL.AccentDeep, 90)
+	makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(40, 8),
+		Size = UDim2.fromOffset(440, 12),
+		Font = FONT_BOLD,
+		Text = index .. "  " .. subtitle,
+		TextColor3 = PAL.AccentSoft,
+		TextSize = 9,
+		ZIndex = 5,
+	})
+	makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(40, 17),
+		Size = UDim2.fromOffset(400, 42),
+		Font = FONT_HEAD,
+		Text = title,
+		TextColor3 = PAL.Text,
+		TextSize = 32,
+		ZIndex = 5,
+	})
+	local rule = new("Frame", {
+		Name = "Rule",
+		Active = false,
+		BackgroundColor3 = PAL.Edge,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(24, 68),
+		Size = UDim2.fromOffset(640, 1),
+		ZIndex = 4,
+	}, page)
+	new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, rule)
+end
+
+local function makePage(ctx: any, id: string): any
+	local page = new("Frame", {
+		Name = "Page_" .. id,
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(688, 548),
+		Visible = false,
+		ZIndex = 3,
+	}, ctx.content)
+	ctx.pages[id] = page
+	return page
+end
+local function readBrainStats(ctx: any): any
+	if ctx.api and ctx.api.brain and type(ctx.api.brain.getStats) == "function" then
+		local ok, res = pcall(ctx.api.brain.getStats)
+		if ok and type(res) == "table" then
+			return res
+		end
+	end
+	return {}
+end
+
+local function readBlockStats(ctx: any): any
+	if ctx.api and ctx.api.autoblock and type(ctx.api.autoblock.getStats) == "function" then
+		local ok, res = pcall(ctx.api.autoblock.getStats)
+		if ok and type(res) == "table" then
+			return res
+		end
+	end
+	return {}
+end
+
+local function makeStatRow(parent: Instance, y: number, text: string, valueX: number, valueW: number, valueSize: number?, captionX: number?, captionW: number?): any
+	makeLabel({
+		Parent = parent,
+		Position = UDim2.fromOffset(captionX or 16, y + 4),
+		Size = UDim2.fromOffset(captionW or 130, 12),
+		Font = FONT_BOLD,
+		Text = text,
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		ZIndex = 6,
+	})
+	return makeLabel({
+		Parent = parent,
+		Position = UDim2.fromOffset(valueX, y),
+		Size = UDim2.fromOffset(valueW, 18),
+		Font = FONT_HEAD,
+		Text = "--",
+		TextColor3 = PAL.Text,
+		TextSize = valueSize or 13,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 6,
+	})
+end
+
+local function buildHome(ctx: any, page: any)
+	local config = ctx.config
+	pageHeader(ctx, page, "01", "HOME", "OVERVIEW")
+
+	makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(478, 12),
+		Size = UDim2.fromOffset(186, 12),
+		Font = FONT_BOLD,
+		Text = "IN SERVER",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+	local playerCountLabel = makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(478, 24),
+		Size = UDim2.fromOffset(186, 30),
+		Font = FONT_HEAD,
+		RichText = true,
+		Text = "0 / 15",
+		TextColor3 = PAL.Text,
+		TextSize = 24,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+
+	local banner = makePanel(ctx, page, 24, 82, 640, 152, { tinted = true, radius = 9 })
+	addRail(banner, 152)
+	local eyebrow = new("Frame", {
+		Name = "Eyebrow",
+		Active = false,
+		BackgroundColor3 = PAL.AccentTint,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(20, 14),
+		Size = UDim2.fromOffset(150, 18),
+		ZIndex = 5,
+	}, banner)
+	rounded(eyebrow, 4)
+	stroke(eyebrow, PAL.AccentDeep, 1)
+	makeLabel({
+		Parent = eyebrow,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Font = FONT_BOLD,
+		Text = "AUTONOMOUS FIGHT",
+		TextColor3 = PAL.AccentSoft,
+		TextSize = 8,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 6,
+	})
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(180, 17),
+		Size = UDim2.fromOffset(100, 12),
+		Font = FONT_BOLD,
+		Text = "TSB NATIVE",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		ZIndex = 5,
+	})
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(20, 38),
+		Size = UDim2.fromOffset(334, 32),
+		Font = FONT_HEAD,
+		RichText = true,
+		Text = "SIGMA <font color=\"#ff5c66\">AND</font> SKIBIDI",
+		TextColor3 = PAL.Text,
+		TextSize = 25,
+		ZIndex = 5,
+	})
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(21, 70),
+		Size = UDim2.fromOffset(330, 12),
+		Font = FONT_BOLD,
+		Text = "AUTONOMOUS TSB FIGHTS",
+		TextColor3 = PAL.AccentSoft,
+		TextSize = 9,
+		ZIndex = 5,
+	})
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(21, 86),
+		Size = UDim2.fromOffset(322, 30),
+		Font = FONT_BODY,
+		Text = "Humanized auto block plus a self-learning fight brain that dashes, combos, blocks and trains on its own.",
+		TextColor3 = PAL.Muted,
+		TextSize = 10,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 5,
+	})
+
+	local stateChip = new("Frame", {
+		Name = "StateChip",
+		Active = false,
+		BackgroundColor3 = PAL.BaseDeep,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(20, 121),
+		Size = UDim2.fromOffset(204, 21),
+		ZIndex = 5,
+	}, banner)
+	rounded(stateChip, 5)
+	local stateChipStroke = stroke(stateChip, PAL.StrokeSoft, 1)
+	local stateDot = new("Frame", {
+		Name = "Dot",
+		Active = false,
+		BackgroundColor3 = PAL.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(9, 7),
+		Size = UDim2.fromOffset(6, 6),
+		ZIndex = 6,
+	}, stateChip)
+	rounded(stateDot, 3)
+	local stateLabel = makeLabel({
+		Parent = stateChip,
+		Position = UDim2.fromOffset(22, 4),
+		Size = UDim2.fromOffset(176, 13),
+		Font = FONT_BOLD,
+		Text = "ENGINE : OFF",
+		TextColor3 = PAL.Muted,
+		TextSize = 9,
+		ZIndex = 6,
+	})
+
+	addDivider(banner, 360, 14, 1, PAL.StrokeSoft).Size = UDim2.fromOffset(1, 124)
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(378, 15),
+		Size = UDim2.fromOffset(100, 12),
+		Font = FONT_BOLD,
+		Text = "LIVE STATUS",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		ZIndex = 5,
+	})
+	local statusValue = makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(466, 11),
+		Size = UDim2.fromOffset(158, 24),
+		Font = FONT_HEAD,
+		Text = "STANDBY",
+		TextColor3 = PAL.Dim,
+		TextSize = 19,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+	local targetValue = makeStatRow(banner, 42, "TARGET", 470, 154, 12, 378, 78)
+	local enemiesValue = makeStatRow(banner, 64, "ENEMIES", 470, 154, 12, 378, 78)
+	local planValue = makeStatRow(banner, 86, "ACTIVE PLAN", 470, 154, 12, 378, 78)
+	local pingValue = makeStatRow(banner, 108, "PING", 470, 154, 12, 378, 78)
+
+	local fightCard = makePanel(ctx, page, 24, 242, 312, 148, { radius = 8 })
+	makeLabel({ Parent = fightCard, Position = UDim2.fromOffset(16, 11), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = fightCard, Position = UDim2.fromOffset(40, 7), Size = UDim2.fromOffset(170, 22), Font = FONT_HEAD, Text = "FIGHT BRAIN", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	local fightState = makeLabel({ Parent = fightCard, Position = UDim2.fromOffset(196, 14), Size = UDim2.fromOffset(100, 12), Font = FONT_BOLD, Text = "OFFLINE", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(fightCard, 16, 36, 280)
+	local recordValue = makeStatRow(fightCard, 44, "RECORD", 132, 164)
+	local kdValue = makeStatRow(fightCard, 68, "K / D", 132, 164)
+	local rewardValue = makeStatRow(fightCard, 92, "AVG REWARD", 132, 164)
+	local contextValue = makeStatRow(fightCard, 116, "CONTEXTS", 132, 164)
+
+	local blockCard = makePanel(ctx, page, 352, 242, 312, 148, { radius = 8 })
+	makeLabel({ Parent = blockCard, Position = UDim2.fromOffset(16, 11), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = blockCard, Position = UDim2.fromOffset(40, 7), Size = UDim2.fromOffset(170, 22), Font = FONT_HEAD, Text = "AUTO BLOCK", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	local blockState = makeLabel({ Parent = blockCard, Position = UDim2.fromOffset(196, 14), Size = UDim2.fromOffset(100, 12), Font = FONT_BOLD, Text = "OFFLINE", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(blockCard, 16, 36, 280)
+	local blocksValue = makeStatRow(blockCard, 44, "BLOCKS", 132, 164)
+	local reactionsValue = makeStatRow(blockCard, 68, "REACTIONS", 132, 164)
+	local lastReactionValue = makeStatRow(blockCard, 92, "LAST REACTION", 108, 188)
+	local humanizeValue = makeStatRow(blockCard, 116, "HUMANIZE", 132, 164)
+
+	local credits = makePanel(ctx, page, 24, 398, 640, 132, { radius = 8 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(16, 11), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "03", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(40, 7), Size = UDim2.fromOffset(160, 22), Font = FONT_HEAD, Text = "CREDITS", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(500, 14), Size = UDim2.fromOffset(124, 12), Font = FONT_BOLD, Text = "ATTRIBUTION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(credits, 16, 36, 608)
+
+	local badgeAB = new("Frame", { Name = "CreditsAB", Active = false, BackgroundColor3 = PAL.AccentTint, BorderSizePixel = 0, Position = UDim2.fromOffset(16, 44), Size = UDim2.fromOffset(34, 34), ZIndex = 5 }, credits)
+	rounded(badgeAB, 7)
+	stroke(badgeAB, PAL.AccentDeep, 1)
+	makeLabel({ Parent = badgeAB, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "AB", TextColor3 = PAL.AccentSoft, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 6 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 42), Size = UDim2.fromOffset(380, 11), Font = FONT_BOLD, Text = "AUTO BLOCK - ORIGINAL WORK", TextColor3 = PAL.AccentSoft, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 55), Size = UDim2.fromOffset(420, 16), Font = FONT_BOLD, Text = "Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.Text, TextSize = 11, ZIndex = 5 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(500, 48), Size = UDim2.fromOffset(124, 24), Font = FONT_BODY, Text = "MIT License with Attribution Requirement", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+
+	local badgeSS = new("Frame", { Name = "CreditsSS", Active = false, BackgroundColor3 = PAL.SurfaceHi, BorderSizePixel = 0, Position = UDim2.fromOffset(16, 86), Size = UDim2.fromOffset(34, 34), ZIndex = 5 }, credits)
+	rounded(badgeSS, 7)
+	stroke(badgeSS, PAL.StrokeSoft, 1)
+	makeLabel({ Parent = badgeSS, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "SS", TextColor3 = PAL.Muted, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 6 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 84), Size = UDim2.fromOffset(380, 11), Font = FONT_BOLD, Text = "SIGMA AND SKIBIDI FIGHTS", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 97), Size = UDim2.fromOffset(430, 15), Font = FONT_BOLD, Text = "Autonomous TSB fight brain with a blackflash control panel", TextColor3 = PAL.Text, TextSize = 10, ZIndex = 5 })
+	makeLabel({ Parent = credits, Position = UDim2.fromOffset(520, 96), Size = UDim2.fromOffset(104, 16), Font = FONT_HEAD, Text = "v" .. SSF.Version, TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+
+	addRefresher(ctx, function()
+		local fightOn = config.Fights.Enabled == true
+		local blockOn = config.AutoBlock.Enabled == true
+		local trainingOn = config.Brain.Training == true
+		local brain = readBrainStats(ctx)
+		local blockStats = readBlockStats(ctx)
+
+		local playerCount = 0
+		local okPlayers, list = pcall(function()
+			return Players:GetPlayers()
+		end)
+		if okPlayers and type(list) == "table" then
+			playerCount = #list
+		end
+		local maxPlayers = Players.MaxPlayers
+		if not maxPlayers or maxPlayers <= 0 then
+			maxPlayers = 15
+		end
+		playerCountLabel.Text = string.format("<font color=\"rgb(242,239,235)\">%d</font><font color=\"rgb(118,122,138)\"> / %d</font>", playerCount, maxPlayers)
+
+		local statusText = "STANDBY"
+		local statusColor = PAL.Dim
+		if fightOn then
+			if trainingOn then
+				statusText = "TRAINING"
+				statusColor = PAL.Success
+			else
+				statusText = "ARMED"
+				statusColor = PAL.AccentSoft
+			end
+		elseif blockOn then
+			statusText = "BLOCK ONLY"
+			statusColor = PAL.Ember
+		end
+		statusValue.Text = statusText
+		statusValue.TextColor3 = statusColor
+
+		stateLabel.Text = fightOn and "ENGINE : ON" or "ENGINE : OFF"
+		stateLabel.TextColor3 = fightOn and PAL.Text or PAL.Muted
+		stateDot.BackgroundColor3 = fightOn and PAL.Accent or (blockOn and PAL.Ember or PAL.Dim)
+		stateChipStroke.Color = fightOn and PAL.AccentDeep or PAL.StrokeSoft
+
+		local targetNameText = tostring(brain.target or "none")
+		if targetNameText == "" or targetNameText == "none" then
+			targetValue.Text = "--"
+			targetValue.TextColor3 = PAL.Dim
+		else
+			targetValue.Text = targetNameText
+			targetValue.TextColor3 = PAL.Text
+		end
+		enemiesValue.Text = tostring(tonumber(brain.enemies) or 0)
+		enemiesValue.TextColor3 = (tonumber(brain.enemies) or 0) > 0 and PAL.Text or PAL.Dim
+		local planText = tostring(brain.activePlan or "none")
+		if planText == "" or planText == "none" then
+			planValue.Text = "--"
+			planValue.TextColor3 = PAL.Dim
+		else
+			planValue.Text = planText
+			planValue.TextColor3 = PAL.AccentSoft
+		end
+		local ms = pingMilliseconds()
+		pingValue.Text = pingText(ms)
+		pingValue.TextColor3 = pingColor(ms)
+
+		fightState.Text = fightOn and (trainingOn and "LEARNING" or "RUNNING") or "OFFLINE"
+		fightState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
+		local wins = tonumber(brain.wins) or 0
+		local losses = tonumber(brain.losses) or 0
+		local kills = tonumber(brain.kills) or 0
+		local deaths = tonumber(brain.deaths) or 0
+		recordValue.Text = string.format("%dW / %dL", roundValue(wins), roundValue(losses))
+		recordValue.TextColor3 = fightOn and PAL.Text or PAL.Muted
+		kdValue.Text = string.format("%d / %d", roundValue(kills), roundValue(deaths))
+		kdValue.TextColor3 = fightOn and PAL.Text or PAL.Muted
+		local avg = tonumber(brain.avgReward) or 0
+		rewardValue.Text = formatReward(avg)
+		rewardValue.TextColor3 = avg > 0 and PAL.Success or (avg < 0 and PAL.AccentSoft or PAL.Muted)
+		contextValue.Text = tostring(roundValue(tonumber(brain.contextCount) or 0))
+		contextValue.TextColor3 = fightOn and PAL.Text or PAL.Muted
+
+		blockState.Text = blockOn and "ACTIVE" or "OFFLINE"
+		blockState.TextColor3 = blockOn and PAL.AccentSoft or PAL.Dim
+		blocksValue.Text = formatCount(blockStats.blocks or 0)
+		blocksValue.TextColor3 = blockOn and PAL.Text or PAL.Muted
+		reactionsValue.Text = formatCount(blockStats.reactions or 0)
+		reactionsValue.TextColor3 = blockOn and PAL.Text or PAL.Muted
+		local lastMs = tonumber(blockStats.lastReactionMs) or 0
+		local lastKind = tostring(blockStats.lastKind or "none")
+		if lastMs > 0 then
+			if lastKind ~= "" and lastKind ~= "none" then
+				lastReactionValue.Text = string.format("%d ms - %s", roundValue(lastMs), truncate(lastKind, 10))
+			else
+				lastReactionValue.Text = string.format("%d ms", roundValue(lastMs))
+			end
+			lastReactionValue.TextColor3 = PAL.AccentSoft
+		else
+			lastReactionValue.Text = "--"
+			lastReactionValue.TextColor3 = PAL.Dim
+		end
+		humanizeValue.Text = config.AutoBlock.Humanize == true and "ON" or "OFF"
+		humanizeValue.TextColor3 = config.AutoBlock.Humanize == true and PAL.Success or PAL.Muted
+	end)
+end
+
+local function buildFight(ctx: any, page: any)
+	local config = ctx.config
+	pageHeader(ctx, page, "02", "FIGHT", "AUTONOMOUS COMBAT")
+
+	makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(470, 11),
+		Size = UDim2.fromOffset(170, 12),
+		Font = FONT_BOLD,
+		Text = "MASTER STATUS",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+	local headerState = makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(470, 25),
+		Size = UDim2.fromOffset(170, 24),
+		Font = FONT_HEAD,
+		Text = "OFFLINE",
+		TextColor3 = PAL.Dim,
+		TextSize = 19,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+
+	local masterCard = makePanel(ctx, page, 24, 82, 640, 74, { tinted = true, radius = 9 })
+	addRail(masterCard, 74)
+	makeIcon(masterCard, 16, 17, 40, "AF", true, 8)
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 8), Size = UDim2.fromOffset(300, 26), Font = FONT_HEAD, Text = "AUTO FIGHT MASTER", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(310, 14), Font = FONT_BODY, Text = "Runs the fight brain and humanized auto block together.", TextColor3 = PAL.Muted, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(386, 31), Size = UDim2.fromOffset(42, 11), Font = FONT_BOLD, Text = "HOTKEY", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	local keyBadge = new("Frame", { Name = "KeyBadge", Active = false, BackgroundColor3 = PAL.BaseDeep, BorderSizePixel = 0, Position = UDim2.fromOffset(430, 24), Size = UDim2.fromOffset(46, 22), ZIndex = 5 }, masterCard)
+	rounded(keyBadge, 4)
+	stroke(keyBadge, PAL.StrokeSoft, 1)
+	local keyBadgeLabel = makeLabel({ Parent = keyBadge, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "E", TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 6 })
+	local masterState = makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(514, 25), Size = UDim2.fromOffset(34, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local masterSwitch = makeSwitch(ctx, masterCard, 556, 21, {
+		on = false,
+		onChanged = function(on: boolean)
+			if type(ctx.api.setEnabled) == "function" then
+				pcall(ctx.api.setEnabled, on)
+			end
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end,
+	})
+	addRefresher(ctx, function()
+		local fightOn = config.Fights.Enabled == true
+		local trainingOn = config.Brain.Training == true
+		masterSwitch.set(fightOn, false)
+		masterState.Text = fightOn and "ON" or "OFF"
+		masterState.TextColor3 = fightOn and PAL.AccentSoft or PAL.Muted
+		keyBadgeLabel.Text = keyLabel(config.Keys.Toggle)
+		headerState.Text = fightOn and (trainingOn and "TRAINING" or "ARMED") or "OFFLINE"
+		headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
+	end)
+
+	local styleCard = makePanel(ctx, page, 24, 164, 640, 112, { radius = 8 })
+	makeLabel({ Parent = styleCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "FIGHT STYLE", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = styleCard, Position = UDim2.fromOffset(480, 15), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "BRAIN BIAS", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(styleCard, 16, 34, 608)
+	local styles = {
+		{ id = "Normal", title = "NORMAL", sub = "Balanced fundamentals" },
+		{ id = "Adaptive", title = "ADAPTIVE", sub = "Reads the fight" },
+		{ id = "Defensive", title = "DEFENSIVE", sub = "Guards and counters" },
+		{ id = "Aggressive", title = "AGGRESSIVE", sub = "Presses the advantage" },
+	}
+	for index, item in ipairs(styles) do
+		local styleId: string = item.id
+		local tileX = 16 + (index - 1) * 154
+		makeStyleTile(ctx, styleCard, tileX, 46, 146, 54, item.title, item.sub, function()
+			return config.Fights.Style == styleId
+		end, function()
+			config.Fights.Style = styleId
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end)
+	end
+
+	local capsCard = makePanel(ctx, page, 24, 284, 640, 112, { radius = 8 })
+	makeLabel({ Parent = capsCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "CAPABILITIES", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = capsCard, Position = UDim2.fromOffset(440, 15), Size = UDim2.fromOffset(184, 11), Font = FONT_BOLD, Text = "FEATURE TOGGLES", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(capsCard, 16, 34, 608)
+	local capabilities = {
+		{ field = "UseSkills", label = "SKILLS", sub = "1-4 and ultimate R" },
+		{ field = "UseCombos", label = "COMBOS", sub = "Chained move strings" },
+		{ field = "UseTechs", label = "TECHS", sub = "Dash and cancel techs" },
+		{ field = "UseDashes", label = "DASHES", sub = "Forward and back Q" },
+		{ field = "UseSideDashes", label = "SIDE DASHES", sub = "A and D evasive Q" },
+		{ field = "AutoAim", label = "AUTO AIM", sub = "Faces target while acting" },
+	}
+	for index, item in ipairs(capabilities) do
+		local fieldName: string = item.field
+		local column = (index - 1) % 3
+		local row = math.floor((index - 1) / 3)
+		local cellX = 16 + column * 204
+		local cellY = 42 + row * 31
+		makeMiniToggle(ctx, capsCard, cellX, cellY, 192, item.label, item.sub, function()
+			return config.Fights[fieldName] == true
+		end, function(on: boolean)
+			config.Fights[fieldName] = on == true
+		end)
+	end
+
+	local tuneCard = makePanel(ctx, page, 24, 404, 640, 126, { radius = 8 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "TUNING", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(480, 15), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "LIVE VALUES", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(tuneCard, 16, 34, 608)
+
+	makeSlider(ctx, tuneCard, 16, 44, 192, {
+		label = "AGGRESSION",
+		min = 0,
+		max = 1,
+		step = 0.05,
+		value = config.Fights.Aggression,
+		format = function(v: number): string
+			return string.format("%d%%", math.floor(v * 100 + 0.5))
+		end,
+		get = function()
+			return config.Fights.Aggression
+		end,
+		onChanged = function(v: number)
+			config.Fights.Aggression = v
+		end,
+	})
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 82), Size = UDim2.fromOffset(192, 12), Font = FONT_BODY, Text = "0% passive - 100% pressure", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+
+	makeSlider(ctx, tuneCard, 224, 44, 192, {
+		label = "DASH COOLDOWN",
+		min = 0.5,
+		max = 8,
+		step = 0.1,
+		value = config.Fights.DashCooldown,
+		format = function(v: number): string
+			return string.format("%.1fs", v)
+		end,
+		get = function()
+			return config.Fights.DashCooldown
+		end,
+		onChanged = function(v: number)
+			config.Fights.DashCooldown = v
+		end,
+	})
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(224, 82), Size = UDim2.fromOffset(192, 12), Font = FONT_BODY, Text = "Minimum gap between dashes", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+
+	makeSlider(ctx, tuneCard, 432, 44, 192, {
+		label = "SKILL COOLDOWN",
+		min = 0.5,
+		max = 10,
+		step = 0.1,
+		value = config.Fights.SkillCooldown,
+		format = function(v: number): string
+			return string.format("%.1fs", v)
+		end,
+		get = function()
+			return config.Fights.SkillCooldown
+		end,
+		onChanged = function(v: number)
+			config.Fights.SkillCooldown = v
+		end,
+	})
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(432, 82), Size = UDim2.fromOffset(192, 12), Font = FONT_BODY, Text = "Minimum gap between skills", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+end
+local function saveBrainFromGui(ctx: any)
+	local saved = false
+	if ctx.api and type(ctx.api.saveBrain) == "function" then
+		local okCall, result = pcall(ctx.api.saveBrain)
+		saved = okCall and result == true
+	end
+	if saved then
+		notify(ctx, "Brain data saved.", PAL.Success)
+	else
+		notify(ctx, "Save unavailable: file access is not enabled in this executor.", PAL.Ember)
+	end
+end
+
+local function buildBlock(ctx: any, page: any)
+	local config = ctx.config
+	pageHeader(ctx, page, "03", "BLOCK", "HUMANIZED AUTO BLOCK")
+
+	makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(470, 11),
+		Size = UDim2.fromOffset(170, 12),
+		Font = FONT_BOLD,
+		Text = "BLOCK STATUS",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+	local headerState = makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(470, 25),
+		Size = UDim2.fromOffset(170, 24),
+		Font = FONT_HEAD,
+		Text = "OFFLINE",
+		TextColor3 = PAL.Dim,
+		TextSize = 19,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+
+	local masterCard = makePanel(ctx, page, 24, 82, 640, 70, { tinted = true, radius = 9 })
+	addRail(masterCard, 70)
+	makeIcon(masterCard, 16, 16, 38, "AB", false, 8)
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 8), Size = UDim2.fromOffset(300, 26), Font = FONT_HEAD, Text = "AUTO BLOCK MASTER", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(310, 14), Font = FONT_BODY, Text = "Humanized reactions adapted from Ayer's M1AutoBlock.", TextColor3 = PAL.Muted, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(386, 29), Size = UDim2.fromOffset(42, 11), Font = FONT_BOLD, Text = "HOTKEY", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	local keyBadge = new("Frame", { Name = "KeyBadge", Active = false, BackgroundColor3 = PAL.BaseDeep, BorderSizePixel = 0, Position = UDim2.fromOffset(430, 23), Size = UDim2.fromOffset(46, 22), ZIndex = 5 }, masterCard)
+	rounded(keyBadge, 4)
+	stroke(keyBadge, PAL.StrokeSoft, 1)
+	local keyBadgeLabel = makeLabel({ Parent = keyBadge, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "B", TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 6 })
+	local masterState = makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(514, 23), Size = UDim2.fromOffset(34, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local masterSwitch = makeSwitch(ctx, masterCard, 556, 19, {
+		on = false,
+		onChanged = function(on: boolean)
+			if type(ctx.api.setAutoBlock) == "function" then
+				pcall(ctx.api.setAutoBlock, on)
+			end
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end,
+	})
+
+	local triggerCard = makePanel(ctx, page, 24, 160, 640, 102, { radius = 8 })
+	makeLabel({ Parent = triggerCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(200, 22), Font = FONT_HEAD, Text = "BLOCK TRIGGERS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = triggerCard, Position = UDim2.fromOffset(440, 15), Size = UDim2.fromOffset(184, 11), Font = FONT_BOLD, Text = "WHAT TO REACT TO", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(triggerCard, 16, 34, 608)
+	local triggers = {
+		{ field = "blockM1", label = "M1 PUNCHES" },
+		{ field = "blockDash", label = "DASH ATTACKS" },
+		{ field = "blockConsecutivePunches", label = "CONSECUTIVE PUNCHES" },
+		{ field = "blockLethalWhirlwindStream", label = "WHIRLWIND STREAM" },
+		{ field = "blockBindingCloth", label = "BINDING CLOTH" },
+	}
+	for index, item in ipairs(triggers) do
+		local fieldName: string = item.field
+		local column = (index - 1) % 3
+		local row = math.floor((index - 1) / 3)
+		local cellX = 16 + column * 204
+		local cellY = 43 + row * 29
+		makeMiniToggle(ctx, triggerCard, cellX, cellY, 192, item.label, nil, function()
+			return config.AutoBlock[fieldName] == true
+		end, function(on: boolean)
+			config.AutoBlock[fieldName] = on == true
+		end, { compact = true, labelSize = 9 })
+	end
+
+	local behaviorCard = makePanel(ctx, page, 24, 270, 640, 112, { radius = 8 })
+	makeLabel({ Parent = behaviorCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(200, 22), Font = FONT_HEAD, Text = "BEHAVIOR", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = behaviorCard, Position = UDim2.fromOffset(440, 15), Size = UDim2.fromOffset(184, 11), Font = FONT_BOLD, Text = "DEFENSE LOGIC", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(behaviorCard, 16, 34, 608)
+	local behaviorToggles = {
+		{ field = "facingCheck", label = "FACING CHECK", sub = "Front arc only" },
+		{ field = "autoM1", label = "COUNTER M1", sub = "Reply after block" },
+		{ field = "rotate", label = "AUTO ROTATE", sub = "Face the attacker" },
+	}
+	for index, item in ipairs(behaviorToggles) do
+		local fieldName: string = item.field
+		local cellX = 16 + (index - 1) * 204
+		makeMiniToggle(ctx, behaviorCard, cellX, 42, 192, item.label, item.sub, function()
+			return config.AutoBlock[fieldName] == true
+		end, function(on: boolean)
+			config.AutoBlock[fieldName] = on == true
+		end)
+	end
+	makeLabel({ Parent = behaviorCard, Position = UDim2.fromOffset(16, 82), Size = UDim2.fromOffset(120, 12), Font = FONT_BOLD, Text = "ROTATION METHOD", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeChoiceChip(ctx, behaviorCard, 148, 75, 110, 24, "BodyGyro", function()
+		return config.AutoBlock.rotateMethod == "BodyGyro"
+	end, function()
+		config.AutoBlock.rotateMethod = "BodyGyro"
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end)
+	makeChoiceChip(ctx, behaviorCard, 266, 75, 100, 24, "Camera", function()
+		return config.AutoBlock.rotateMethod == "Camera"
+	end, function()
+		config.AutoBlock.rotateMethod = "Camera"
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end)
+	makeLabel({ Parent = behaviorCard, Position = UDim2.fromOffset(390, 80), Size = UDim2.fromOffset(234, 12), Font = FONT_BODY, Text = "Selects how the body turns toward threats.", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+
+	local humanCard = makePanel(ctx, page, 24, 390, 640, 140, { radius = 8 })
+	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "HUMANIZATION", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	local defaultsButton = makeActionButton(ctx, humanCard, 438, 7, 74, 22, "DEFAULTS", "default", function()
+		local defaults = SSF.Defaults and SSF.Defaults.AutoBlock
+		if defaults then
+			for key, value in pairs(defaults) do
+				if key ~= "Enabled" then
+					config.AutoBlock[key] = value
+				end
+			end
+		end
+		if ctx.api.autoblock and type(ctx.api.autoblock.setHumanize) == "function" then
+			pcall(ctx.api.autoblock.setHumanize, config.AutoBlock.Humanize == true)
+		end
+		notify(ctx, "Auto block tuning reset to defaults.", PAL.AccentSoft)
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end, { fontSize = 8, radius = 5 })
+	defaultsButton.label.Text = "DEFAULTS"
+	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(514, 13), Size = UDim2.fromOffset(62, 10), Font = FONT_BOLD, Text = "HUMANIZE", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local humanSwitch = makeSwitch(ctx, humanCard, 580, 7, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = config.AutoBlock.Humanize == true,
+		onChanged = function(on: boolean)
+			config.AutoBlock.Humanize = on
+			if ctx.api.autoblock and type(ctx.api.autoblock.setHumanize) == "function" then
+				pcall(ctx.api.autoblock.setHumanize, on)
+			end
+		end,
+	})
+	addDivider(humanCard, 16, 34, 608)
+
+	local function secFormat(v: number): string
+		return string.format("%.2fs", v)
+	end
+	local function msFormat(v: number): string
+		return string.format("%.3fs", v)
+	end
+	local function pctFormat(v: number): string
+		return string.format("%d%%", math.floor(v * 100 + 0.5))
+	end
+
+	makeSlider(ctx, humanCard, 16, 38, 290, {
+		label = "REACTION MIN",
+		min = 0.04,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.ReactionMin,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = secFormat,
+		get = function()
+			return config.AutoBlock.ReactionMin
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.ReactionMin = v
+			if (tonumber(config.AutoBlock.ReactionMax) or 0) < v then
+				config.AutoBlock.ReactionMax = v
+			end
+		end,
+	})
+	makeSlider(ctx, humanCard, 16, 63, 290, {
+		label = "REACTION MAX",
+		min = 0.06,
+		max = 0.40,
+		step = 0.01,
+		value = config.AutoBlock.ReactionMax,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = secFormat,
+		get = function()
+			return config.AutoBlock.ReactionMax
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.ReactionMax = v
+			if (tonumber(config.AutoBlock.ReactionMin) or 0) > v then
+				config.AutoBlock.ReactionMin = v
+			end
+		end,
+	})
+	makeSlider(ctx, humanCard, 16, 88, 290, {
+		label = "SLOW CHANCE",
+		min = 0,
+		max = 0.5,
+		step = 0.01,
+		value = config.AutoBlock.SlowChance,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = pctFormat,
+		get = function()
+			return config.AutoBlock.SlowChance
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.SlowChance = v
+		end,
+	})
+	makeSlider(ctx, humanCard, 16, 113, 290, {
+		label = "SLOW EXTRA MAX",
+		min = 0,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.SlowExtraMax,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = secFormat,
+		get = function()
+			return config.AutoBlock.SlowExtraMax
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.SlowExtraMax = v
+		end,
+	})
+
+	makeSlider(ctx, humanCard, 334, 38, 290, {
+		label = "MISS CHANCE",
+		min = 0,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.MissChance,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = pctFormat,
+		get = function()
+			return config.AutoBlock.MissChance
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.MissChance = v
+		end,
+	})
+	makeSlider(ctx, humanCard, 334, 63, 290, {
+		label = "HOLD JITTER",
+		min = 0,
+		max = 0.15,
+		step = 0.005,
+		value = config.AutoBlock.HoldJitter,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = msFormat,
+		get = function()
+			return config.AutoBlock.HoldJitter
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.HoldJitter = v
+		end,
+	})
+	makeSlider(ctx, humanCard, 334, 88, 290, {
+		label = "COUNTER MIN DELAY",
+		min = 0,
+		max = 0.30,
+		step = 0.01,
+		value = config.AutoBlock.CounterDelayMin,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = secFormat,
+		get = function()
+			return config.AutoBlock.CounterDelayMin
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.CounterDelayMin = v
+			if (tonumber(config.AutoBlock.CounterDelayMax) or 0) < v then
+				config.AutoBlock.CounterDelayMax = v
+			end
+		end,
+	})
+	makeSlider(ctx, humanCard, 334, 113, 290, {
+		label = "COUNTER MAX DELAY",
+		min = 0,
+		max = 0.40,
+		step = 0.01,
+		value = config.AutoBlock.CounterDelayMax,
+		height = 24,
+		labelH = 10,
+		valueSize = 11,
+		knob = 10,
+		format = secFormat,
+		get = function()
+			return config.AutoBlock.CounterDelayMax
+		end,
+		onChanged = function(v: number)
+			config.AutoBlock.CounterDelayMax = v
+			if (tonumber(config.AutoBlock.CounterDelayMin) or 0) > v then
+				config.AutoBlock.CounterDelayMin = v
+			end
+		end,
+	})
+
+	addRefresher(ctx, function()
+		local autoOn = config.AutoBlock.Enabled == true
+		masterSwitch.set(autoOn, false)
+		masterState.Text = autoOn and "ON" or "OFF"
+		masterState.TextColor3 = autoOn and PAL.AccentSoft or PAL.Muted
+		keyBadgeLabel.Text = keyLabel(config.Keys.AutoBlock)
+		headerState.Text = autoOn and "ACTIVE" or "OFFLINE"
+		headerState.TextColor3 = autoOn and PAL.AccentSoft or PAL.Dim
+		humanSwitch.set(config.AutoBlock.Humanize == true, false)
+	end)
+end
+local function buildBrain(ctx: any, page: any)
+	local config = ctx.config
+	pageHeader(ctx, page, "04", "BRAIN", "SELF-LEARNING FIGHT PLANNER")
+
+	makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(470, 11),
+		Size = UDim2.fromOffset(170, 12),
+		Font = FONT_BOLD,
+		Text = "BRAIN STATE",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+	local headerState = makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(470, 25),
+		Size = UDim2.fromOffset(170, 24),
+		Font = FONT_HEAD,
+		Text = "IDLE",
+		TextColor3 = PAL.Dim,
+		TextSize = 19,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 5,
+	})
+
+	local trainingCard = makePanel(ctx, page, 24, 82, 640, 78, { tinted = true, radius = 9 })
+	addRail(trainingCard, 78)
+	makeIcon(trainingCard, 16, 19, 40, "BR", true, 8)
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 9), Size = UDim2.fromOffset(300, 26), Font = FONT_HEAD, Text = "TRAINING MODE", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(430, 30), Font = FONT_BODY, Text = "ON updates plan values after every fight. OFF keeps fighting with learned weights and freezes learning.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	local trainingState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(514, 25), Size = UDim2.fromOffset(36, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local trainingSwitch = makeSwitch(ctx, trainingCard, 556, 23, {
+		on = false,
+		onChanged = function(on: boolean)
+			if type(ctx.api.setTraining) == "function" then
+				pcall(ctx.api.setTraining, on)
+			end
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end,
+	})
+
+	local tuneCard = makePanel(ctx, page, 24, 168, 640, 110, { radius = 8 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(220, 22), Font = FONT_HEAD, Text = "LEARNING TUNING", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(480, 15), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "CONFIG.BRAIN", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(tuneCard, 16, 34, 608)
+
+	local tuneColumns = {
+		{ field = "LearningRate", label = "LEARNING RATE", min = 0.05, max = 0.9, step = 0.05, format = "%.2f" },
+		{ field = "Exploration", label = "EXPLORATION", min = 0, max = 0.3, step = 0.01, format = "%.2f" },
+		{ field = "APMLimit", label = "APM LIMIT", min = 60, max = 600, step = 10, format = "%.0f" },
+		{ field = "SaveEvery", label = "SAVE EVERY", min = 5, max = 100, step = 1, format = "%.0f" },
+	}
+	for index, item in ipairs(tuneColumns) do
+		local fieldName: string = item.field
+		local pattern: string = item.format
+		makeSlider(ctx, tuneCard, 16 + (index - 1) * 156, 42, 140, {
+			label = item.label,
+			min = item.min,
+			max = item.max,
+			step = item.step,
+			value = config.Brain[fieldName],
+			height = 30,
+			labelH = 12,
+			labelSize = 8,
+			valueSize = 11,
+			valueW = 42,
+			knob = 11,
+			format = function(v: number): string
+				return string.format(pattern, v)
+			end,
+			get = function()
+				return config.Brain[fieldName]
+			end,
+			onChanged = function(v: number)
+				config.Brain[fieldName] = v
+			end,
+		})
+	end
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 82), Size = UDim2.fromOffset(608, 12), Font = FONT_BODY, Text = "Learning rate scales value updates. Exploration adds controlled variety. APM limit caps humanized actions per minute.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+
+	local statsCard = makePanel(ctx, page, 24, 286, 252, 188, { radius = 8 })
+	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(140, 22), Font = FONT_HEAD, Text = "LIVE STATS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(160, 14), Size = UDim2.fromOffset(78, 11), Font = FONT_BOLD, Text = "SESSION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(statsCard, 14, 33, 224)
+
+	local statDefs = {
+		{ key = "fights", label = "FIGHTS" },
+		{ key = "wins", label = "WINS" },
+		{ key = "losses", label = "LOSSES" },
+		{ key = "kills", label = "KILLS" },
+		{ key = "deaths", label = "DEATHS" },
+		{ key = "damageDealt", label = "DAMAGE DEALT" },
+		{ key = "avgReward", label = "AVG REWARD" },
+		{ key = "contextCount", label = "CONTEXTS" },
+		{ key = "lastPlan", label = "LAST PLAN" },
+	}
+	local statLabels: any = {}
+	for index, item in ipairs(statDefs) do
+		local rowY = 40 + (index - 1) * 16
+		makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, rowY + 3), Size = UDim2.fromOffset(112, 11), Font = FONT_BOLD, Text = item.label, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+		statLabels[item.key] = makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(112, rowY), Size = UDim2.fromOffset(126, 16), Font = FONT_HEAD, Text = "--", TextColor3 = PAL.Text, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+	end
+
+	local plansCard = makePanel(ctx, page, 284, 286, 380, 188, { radius = 8 })
+	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(170, 22), Font = FONT_HEAD, Text = "PLAN SCORES", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	local contextLabel = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(228, 14), Size = UDim2.fromOffset(138, 11), Font = FONT_BOLD, Text = "CONTEXT 0", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(plansCard, 14, 33, 352)
+
+	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(16, 38), Size = UDim2.fromOffset(120, 10), Font = FONT_BOLD, Text = "PLAN", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
+	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(166, 38), Size = UDim2.fromOffset(36, 10), Font = FONT_BOLD, Text = "PLAYS", TextColor3 = PAL.Dim, TextSize = 7, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(204, 38), Size = UDim2.fromOffset(48, 10), Font = FONT_BOLD, Text = "MEAN", TextColor3 = PAL.Dim, TextSize = 7, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(254, 38), Size = UDim2.fromOffset(48, 10), Font = FONT_BOLD, Text = "UCB", TextColor3 = PAL.Dim, TextSize = 7, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+
+	local ROW_COUNT = 18
+	local ROW_H = 17
+	local planScroll = new("ScrollingFrame", {
+		Name = "PlanScores",
+		Active = true,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(12, 50),
+		Size = UDim2.fromOffset(356, 130),
+		CanvasSize = UDim2.new(0, 0, 0, ROW_COUNT * ROW_H + 4),
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = PAL.Accent,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ZIndex = 5,
+	}, plansCard)
+
+	local planRows = {}
+	for index = 1, ROW_COUNT do
+		local row = new("Frame", {
+			Name = "PlanRow" .. tostring(index),
+			Active = false,
+			BackgroundColor3 = PAL.AccentTint,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, (index - 1) * ROW_H),
+			Size = UDim2.fromOffset(344, ROW_H - 1),
+			ZIndex = 5,
+		}, planScroll)
+		rounded(row, 3)
+		local nameLabel = makeLabel({ Parent = row, Position = UDim2.fromOffset(5, 2), Size = UDim2.fromOffset(146, 13), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Text, TextSize = 8, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 })
+		local playsLabel = makeLabel({ Parent = row, Position = UDim2.fromOffset(154, 2), Size = UDim2.fromOffset(36, 13), Font = FONT_HEAD, Text = "0", TextColor3 = PAL.Muted, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+		local meanLabel = makeLabel({ Parent = row, Position = UDim2.fromOffset(192, 2), Size = UDim2.fromOffset(48, 13), Font = FONT_HEAD, Text = "+0.00", TextColor3 = PAL.Text, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+		local ucbLabel = makeLabel({ Parent = row, Position = UDim2.fromOffset(242, 2), Size = UDim2.fromOffset(48, 13), Font = FONT_HEAD, Text = "+0.00", TextColor3 = PAL.AccentSoft, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+		local dot = new("Frame", { Name = "Eligible", Active = false, BackgroundColor3 = PAL.Dim, BorderSizePixel = 0, Position = UDim2.fromOffset(300, 5), Size = UDim2.fromOffset(5, 5), ZIndex = 6 }, row)
+		rounded(dot, 3)
+		planRows[index] = { root = row, name = nameLabel, plays = playsLabel, mean = meanLabel, ucb = ucbLabel, dot = dot }
+	end
+	local planEmpty = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(18, 66), Size = UDim2.fromOffset(330, 28), Font = FONT_BODY, Text = "No plan scores yet. Enable the fight brain to start learning.", TextColor3 = PAL.Dim, TextSize = 9, TextWrapped = true, Visible = false, ZIndex = 7 })
+
+	makeActionButton(ctx, page, 24, 482, 200, 40, "SAVE BRAIN", "accent", function()
+		saveBrainFromGui(ctx)
+	end, { fontSize = 10 })
+	local resetButton = makeActionButton(ctx, page, 232, 482, 200, 40, "RESET LEARNING", "danger", function()
+		local now = os.clock()
+		if now < (ctx.resetArmedUntil or 0) then
+			ctx.resetArmedUntil = 0
+			if type(ctx.api.resetBrain) == "function" then
+				pcall(ctx.api.resetBrain)
+			end
+			notify(ctx, "Learning data reset.", PAL.Ember)
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		else
+			ctx.resetArmedUntil = now + 2.5
+			notify(ctx, "Click RESET LEARNING again to confirm.", PAL.Ember)
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end
+	end, { fontSize = 10 })
+	local actionHint = makeLabel({ Parent = page, Position = UDim2.fromOffset(448, 493), Size = UDim2.fromOffset(216, 20), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+
+	addRefresher(ctx, function()
+		local fightOn = config.Fights.Enabled == true
+		local trainingOn = config.Brain.Training == true
+		trainingSwitch.set(trainingOn, false)
+		trainingState.Text = trainingOn and "ON" or "OFF"
+		trainingState.TextColor3 = trainingOn and PAL.Success or PAL.Muted
+
+		headerState.Text = fightOn and (trainingOn and "TRAINING" or "FIGHTING") or "IDLE"
+		headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
+
+		if os.clock() < (ctx.resetArmedUntil or 0) then
+			resetButton.setText("CONFIRM RESET")
+		else
+			resetButton.setText("RESET LEARNING")
+		end
+		actionHint.Text = trainingOn and "Learning updates are ON" or "Learning updates are PAUSED"
+		actionHint.TextColor3 = trainingOn and PAL.Success or PAL.Dim
+
+		local stats = readBrainStats(ctx)
+		statLabels.fights.Text = tostring(roundValue(stats.fights or 0))
+		statLabels.wins.Text = tostring(roundValue(stats.wins or 0))
+		statLabels.losses.Text = tostring(roundValue(stats.losses or 0))
+		statLabels.kills.Text = tostring(roundValue(stats.kills or 0))
+		statLabels.deaths.Text = tostring(roundValue(stats.deaths or 0))
+		statLabels.damageDealt.Text = formatCount(stats.damageDealt or 0)
+		local avg = tonumber(stats.avgReward) or 0
+		statLabels.avgReward.Text = formatReward(avg)
+		statLabels.avgReward.TextColor3 = avg > 0 and PAL.Success or (avg < 0 and PAL.AccentSoft or PAL.Text)
+		statLabels.contextCount.Text = tostring(roundValue(stats.contextCount or 0))
+		local lastPlan = stats.lastPlan
+		if type(lastPlan) == "string" and lastPlan ~= "" and lastPlan ~= "none" then
+			statLabels.lastPlan.Text = truncate(lastPlan, 16)
+			statLabels.lastPlan.TextColor3 = PAL.AccentSoft
+		else
+			statLabels.lastPlan.Text = "--"
+			statLabels.lastPlan.TextColor3 = PAL.Dim
+		end
+		contextLabel.Text = "CONTEXT " .. tostring(roundValue(stats.contextCount or 0))
+
+		local scores = {}
+		if ctx.api.brain and type(ctx.api.brain.getPlanScores) == "function" then
+			local okScores, result = pcall(ctx.api.brain.getPlanScores)
+			if okScores and type(result) == "table" then
+				scores = result
+			end
+		end
+		table.sort(scores, function(a: any, b: any): boolean
+			return (tonumber(a.ucb) or 0) > (tonumber(b.ucb) or 0)
+		end)
+		planEmpty.Visible = #scores == 0
+		for index = 1, ROW_COUNT do
+			local row = planRows[index]
+			local entry = scores[index]
+			if entry then
+				row.root.Visible = true
+				row.root.BackgroundTransparency = index == 1 and 0.78 or 1
+				local eligible = entry.eligible == true
+				row.name.Text = tostring(entry.name or entry.id or "plan")
+				row.name.TextColor3 = eligible and PAL.Text or PAL.Dim
+				row.plays.Text = tostring(roundValue(entry.plays or 0))
+				row.plays.TextColor3 = eligible and PAL.Muted or PAL.Dim
+				row.mean.Text = string.format("%+.2f", tonumber(entry.mean) or 0)
+				row.mean.TextColor3 = (tonumber(entry.mean) or 0) >= 0 and PAL.Text or PAL.AccentSoft
+				row.ucb.Text = string.format("%+.2f", tonumber(entry.ucb) or 0)
+				row.ucb.TextColor3 = eligible and PAL.AccentSoft or PAL.Dim
+				row.dot.BackgroundColor3 = eligible and PAL.Success or PAL.Dim
+			else
+				row.root.Visible = false
+			end
+		end
+	end)
+end
+
+local function buildSettings(ctx: any, page: any)
+	local config = ctx.config
+	pageHeader(ctx, page, "05", "SETTINGS", "INPUTS AND INTERFACE")
+
+	makeLabel({ Parent = page, Position = UDim2.fromOffset(470, 11), Size = UDim2.fromOffset(170, 12), Font = FONT_BOLD, Text = "BUILD VERSION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	makeLabel({ Parent = page, Position = UDim2.fromOffset(470, 25), Size = UDim2.fromOffset(170, 24), Font = FONT_HEAD, Text = "v" .. SSF.Version, TextColor3 = PAL.AccentSoft, TextSize = 19, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+
+	local keysCard = makePanel(ctx, page, 24, 82, 640, 164, { radius = 8 })
+	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(16, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(40, 8), Size = UDim2.fromOffset(200, 22), Font = FONT_HEAD, Text = "KEYBINDS", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(350, 14), Size = UDim2.fromOffset(274, 11), Font = FONT_BOLD, Text = "CLICK A KEYCAP, THEN PRESS A KEY", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(keysCard, 16, 36, 608)
+
+	local keybindDefs = {
+		{ target = "Toggle", title = "TOGGLE ENGINE", desc = "Arm or disarm the fight brain and auto block.", active = function()
+			return config.Fights.Enabled == true
+		end },
+		{ target = "Gui", title = "SHOW / HIDE GUI", desc = "Hide the panel to the S&S chip and bring it back.", active = function()
+			return false
+		end },
+		{ target = "AutoBlock", title = "AUTO BLOCK", desc = "Toggle only the humanized auto block.", active = function()
+			return config.AutoBlock.Enabled == true
+		end },
+	}
+	for index, item in ipairs(keybindDefs) do
+		local target: string = item.target
+		local rowY = 46 + (index - 1) * 36
+		makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(16, rowY + 2), Size = UDim2.fromOffset(330, 14), Font = FONT_BOLD, Text = item.title, TextColor3 = PAL.Text, TextSize = 10, ZIndex = 5 })
+		makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(16, rowY + 17), Size = UDim2.fromOffset(360, 12), Font = FONT_BODY, Text = item.desc, TextColor3 = PAL.Dim, TextSize = 9, ZIndex = 5 })
+		local captureHint = makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(380, rowY + 11), Size = UDim2.fromOffset(104, 10), Font = FONT_BOLD, Text = "PRESS A KEY", TextColor3 = PAL.AccentSoft, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, Visible = false, ZIndex = 5 })
+		makeKeybindButton(ctx, keysCard, 494, rowY, 130, 32, {
+			fontSize = 15,
+			getText = function(): string
+				return keyLabel(config.Keys[target])
+			end,
+			getState = function(): string
+				if ctx.captureTarget == target then
+					return "capturing"
+				end
+				if item.active() then
+					return "active"
+				end
+				return "idle"
+			end,
+			onClick = function()
+				toggleCapture(ctx, target)
+			end,
+		})
+		addRefresher(ctx, function()
+			captureHint.Visible = ctx.captureTarget == target
+		end)
+	end
+
+	local interfaceCard = makePanel(ctx, page, 24, 254, 312, 118, { radius = 8 })
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(140, 22), Font = FONT_HEAD, Text = "INTERFACE", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	addDivider(interfaceCard, 14, 34, 284)
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 44), Size = UDim2.fromOffset(180, 14), Font = FONT_BOLD, Text = "STATUS HUD OVERLAY", TextColor3 = PAL.Text, TextSize = 10, ZIndex = 5 })
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 59), Size = UDim2.fromOffset(190, 12), Font = FONT_BODY, Text = "Live status and ping while playing.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	local hudStateLabel = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(206, 51), Size = UDim2.fromOffset(38, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local hudSwitch = makeSwitch(ctx, interfaceCard, 252, 46, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = false,
+		onChanged = function(on: boolean)
+			if ctx.setHud then
+				ctx.setHud(on)
+			end
+		end,
+	})
+	local interfaceHint = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 82), Size = UDim2.fromOffset(284, 26), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	addRefresher(ctx, function()
+		local hudOn = ctx.options.hud == true
+		hudSwitch.set(hudOn, false)
+		hudStateLabel.Text = hudOn and "ON" or "OFF"
+		hudStateLabel.TextColor3 = hudOn and PAL.Success or PAL.Muted
+		interfaceHint.Text = "GUI key: " .. keyLabel(config.Keys.Gui) .. ". Hidden panel leaves the S&S chip on screen."
+	end)
+
+	local licenseCard = makePanel(ctx, page, 344, 254, 320, 118, { radius = 8 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "03", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(240, 22), Font = FONT_HEAD, Text = "LICENSE AND CREDITS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	addDivider(licenseCard, 14, 34, 292)
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 43), Size = UDim2.fromOffset(292, 14), Font = FONT_BOLD, Text = "Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.AccentSoft, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 60), Size = UDim2.fromOffset(292, 34), Font = FONT_BODY, Text = "M1AutoBlock is used under the MIT License with Attribution Requirement. Source: gitlab.com/aristooey/open-source", TextColor3 = PAL.Muted, TextSize = 8, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 96), Size = UDim2.fromOffset(292, 12), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights - new build v" .. SSF.Version, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+
+	local sessionCard = makePanel(ctx, page, 24, 380, 640, 130, { radius = 8 })
+	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(16, 12), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "04", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(40, 8), Size = UDim2.fromOffset(260, 22), Font = FONT_HEAD, Text = "SESSION AND DATA", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(400, 15), Size = UDim2.fromOffset(224, 11), Font = FONT_BOLD, Text = "SAVED BRAIN DATA STAYS ON DISK", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(sessionCard, 16, 36, 608)
+	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(16, 45), Size = UDim2.fromOffset(430, 36), Font = FONT_BODY, Text = "Save writes the learning state to SigmaAndSkibidiFights/brain_v1.json when file access is available. Unload stops every module, releases inputs and removes the GUI.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	makeActionButton(ctx, sessionCard, 16, 88, 132, 34, "SAVE BRAIN", "accent", function()
+		saveBrainFromGui(ctx)
+	end, { fontSize = 9 })
+	local unloadButton = makeActionButton(ctx, sessionCard, 160, 88, 152, 34, "UNLOAD SCRIPT", "danger", function()
+		local now = os.clock()
+		if now < (ctx.unloadArmedUntil or 0) then
+			ctx.unloadArmedUntil = 0
+			if type(ctx.api.unload) == "function" then
+				local okCall = pcall(ctx.api.unload)
+				if not okCall then
+					notify(ctx, "Unload failed.", PAL.Ember)
+				end
+			end
+		else
+			ctx.unloadArmedUntil = now + 2.5
+			notify(ctx, "Click UNLOAD SCRIPT again to confirm.", PAL.Ember)
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end
+	end, { fontSize = 10 })
+	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(336, 96), Size = UDim2.fromOffset(288, 14), Font = FONT_BODY, Text = "Re-running the script replaces this build cleanly.", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addRefresher(ctx, function()
+		if os.clock() < (ctx.unloadArmedUntil or 0) then
+			unloadButton.setText("CONFIRM UNLOAD")
+		else
+			unloadButton.setText("UNLOAD SCRIPT")
+		end
+	end)
+
+	makeLabel({ Parent = page, Position = UDim2.fromOffset(24, 516), Size = UDim2.fromOffset(640, 14), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights v" .. SSF.Version .. "  -  Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 5 })
+end
+local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
+	local active = false
+	local hover = false
+	local button = makeButton({
+		Parent = sidebar,
+		Position = UDim2.fromOffset(14, y),
+		Size = UDim2.fromOffset(204, 46),
+		BackgroundColor3 = PAL.SurfaceHi,
+		BackgroundTransparency = 1,
+		ZIndex = 5,
+	})
+	rounded(button, 8)
+	local buttonStroke = stroke(button, PAL.Stroke, 1, 1)
+	local icon = new("Frame", {
+		Name = "Icon",
+		Active = false,
+		BackgroundColor3 = PAL.SurfaceHi,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(12, 10),
+		Size = UDim2.fromOffset(26, 26),
+		ZIndex = 6,
+	}, button)
+	rounded(icon, 6)
+	local iconStroke = stroke(icon, PAL.StrokeSoft, 1)
+	local iconLabel = makeLabel({
+		Parent = icon,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Font = FONT_HEAD,
+		Text = def.icon,
+		TextColor3 = PAL.Muted,
+		TextSize = 9,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 7,
+	})
+	local label = makeLabel({
+		Parent = button,
+		Position = UDim2.fromOffset(48, 5),
+		Size = UDim2.fromOffset(122, 20),
+		Font = FONT_HEAD,
+		Text = def.label,
+		TextColor3 = PAL.Muted,
+		TextSize = 16,
+		ZIndex = 6,
+	})
+	local subLabel = makeLabel({
+		Parent = button,
+		Position = UDim2.fromOffset(49, 24),
+		Size = UDim2.fromOffset(122, 10),
+		Font = FONT_BOLD,
+		Text = def.sub,
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		ZIndex = 6,
+	})
+	local indexLabel = makeLabel({
+		Parent = button,
+		Position = UDim2.fromOffset(174, 17),
+		Size = UDim2.fromOffset(18, 12),
+		Font = FONT_HEAD,
+		Text = def.index,
+		TextColor3 = PAL.Dim,
+		TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 6,
+	})
+	attachPress(ctx, button)
+
+	local function apply()
+		local bg = PAL.SurfaceHi
+		local bgT = 1
+		local stC = PAL.Stroke
+		local stT = 1
+		local ibg = PAL.SurfaceHi
+		local istC = PAL.StrokeSoft
+		local iTxt = PAL.Muted
+		local lTxt = PAL.Muted
+		local sTxt = PAL.Dim
+		local nTxt = PAL.Dim
+		if active then
+			bg = Color3.fromRGB(62, 18, 28)
+			bgT = 0
+			stC = PAL.Accent
+			stT = 0
+			ibg = PAL.AccentTint
+			istC = PAL.AccentDeep
+			iTxt = PAL.AccentSoft
+			lTxt = PAL.Text
+			sTxt = PAL.AccentSoft
+			nTxt = PAL.AccentSoft
+		elseif hover then
+			bg = PAL.SurfaceHi
+			bgT = 0.25
+			stC = PAL.Stroke
+			stT = 0.4
+			ibg = PAL.SurfaceHi
+			istC = PAL.Stroke
+			iTxt = PAL.AccentSoft
+			lTxt = PAL.Text
+		end
+		TweenService:Create(button, TWEEN_NAV, { BackgroundColor3 = bg, BackgroundTransparency = bgT }):Play()
+		TweenService:Create(buttonStroke, TWEEN_NAV, { Color = stC, Transparency = stT }):Play()
+		TweenService:Create(icon, TWEEN_NAV, { BackgroundColor3 = ibg }):Play()
+		TweenService:Create(iconStroke, TWEEN_NAV, { Color = istC }):Play()
+		iconLabel.TextColor3 = iTxt
+		label.TextColor3 = lTxt
+		subLabel.TextColor3 = sTxt
+		indexLabel.TextColor3 = nTxt
+	end
+
+	track(ctx, button.MouseEnter, function()
+		hover = true
+		if not active then
+			apply()
+		end
+	end)
+	track(ctx, button.MouseLeave, function()
+		hover = false
+		if not active then
+			apply()
+		end
+	end)
+	track(ctx, button.Activated, function()
+		if ctx.showPage then
+			ctx.showPage(def.id)
+		end
+	end)
+	apply()
+
+	return {
+		id = def.id,
+		button = button,
+		setActive = function(value: boolean)
+			local nextActive = value == true
+			if nextActive == active then
+				return
+			end
+			active = nextActive
+			hover = false
+			apply()
+		end,
+	}
+end
+
+local function updateHud(ctx: any)
+	local hudGui = ctx.hudGui
+	if not hudGui then
+		return
+	end
+	local hudOn = ctx.options.hud == true
+	hudGui.Enabled = hudOn
+	if not hudOn then
+		return
+	end
+	local config = ctx.config
+	local fightOn = config.Fights.Enabled == true
+	local blockOn = config.AutoBlock.Enabled == true
+	local trainingOn = config.Brain.Training == true
+	local status = "STANDBY"
+	if fightOn then
+		status = trainingOn and "TRAINING" or "ARMED"
+	elseif blockOn then
+		status = "BLOCK ONLY"
+	end
+	local ms = pingMilliseconds()
+	local pingStr = pingText(ms)
+	if ctx.hudLabel then
+		ctx.hudLabel.Text = string.format("<font color=\"#ff3b4b\">*</font>  %s  <font color=\"#ff8288\">|  %s</font>", status, pingStr)
+	end
+	if ctx.hudShadow then
+		ctx.hudShadow.Text = "*  " .. status .. "  |  " .. pingStr
+	end
+end
+
+local function buildHud(ctx: any)
+	local hudGui = new("ScreenGui", {
+		Name = "SigmaAndSkibidiFightsHud",
+		DisplayOrder = 1000000,
+		IgnoreGuiInset = true,
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Enabled = false,
+	}, PlayerGui)
+	ctx.hudGui = hudGui
+	ctx.hudShadow = new("TextLabel", {
+		Name = "HudShadow",
+		AnchorPoint = Vector2.new(0.5, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Font = FONT_BOLD,
+		Position = UDim2.new(0.5, 0, 0, 41),
+		Size = UDim2.new(0, 0, 0, 28),
+		Text = "",
+		TextColor3 = Color3.fromRGB(0, 0, 0),
+		TextSize = 11,
+		TextTransparency = 0.45,
+		ZIndex = 1,
+	}, hudGui)
+	local pill = new("Frame", {
+		Name = "HudPill",
+		Active = false,
+		AnchorPoint = Vector2.new(0.5, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Position = UDim2.new(0.5, 0, 0, 40),
+		Size = UDim2.new(0, 0, 0, 28),
+		ZIndex = 2,
+	}, hudGui)
+	rounded(pill, 6)
+	local pillStroke = stroke(pill, Color3.fromRGB(78, 20, 30), 1)
+	paintGradient(pill, Color3.fromRGB(26, 29, 38), PAL.BaseDeep, 90)
+	padding(pill, 12, 12, 0, 0)
+	new("Frame", {
+		Name = "Gloss",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BackgroundTransparency = 0.85,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, 1, 0, 0),
+		Size = UDim2.new(1, -2, 0, 1),
+		ZIndex = 5,
+	}, pill)
+	local label = new("TextLabel", {
+		Name = "HudLabel",
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Font = FONT_BOLD,
+		Position = UDim2.new(0, 0, 0, 0),
+		RichText = true,
+		Size = UDim2.new(0, 0, 1, 0),
+		Text = "",
+		TextColor3 = PAL.Text,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
+	}, pill)
+	ctx.hudLabel = label
+	ctx.hudPill = pill
+	ctx.hudPillStroke = pillStroke
+end
+
+local function computeFitScale(ctx: any)
+	local size = ctx.screenGui.AbsoluteSize
+	local vx = size.X > 0 and size.X or 1280
+	local vy = size.Y > 0 and size.Y or 720
+	ctx.fitScale = math.clamp(math.min((vx - 16) / 920, (vy - 16) / 600), 0.4, 1)
+	return ctx.fitScale
+end
+
+local function viewportSize(ctx: any): (number, number)
+	local size = ctx.screenGui.AbsoluteSize
+	local vx = size.X > 0 and size.X or 1280
+	local vy = size.Y > 0 and size.Y or 720
+	return vx, vy
+end
+
+local function clampChipPosition(ctx: any, x: number, y: number): (number, number)
+	local vx, vy = viewportSize(ctx)
+	local chipW = 70
+	local chipH = 36
+	local maxX = math.max(8, vx - chipW - 8)
+	local maxY = math.max(8, vy - chipH - 8)
+	return math.clamp(x, 8, maxX), math.clamp(y, 8, maxY)
+end
+
+local function savedChipPosition(ctx: any): (number, number)
+	local saved = getgenv().sigmaandskibidifights_restore_pos
+	if type(saved) == "table" then
+		local sx = tonumber(saved.X)
+		local sy = tonumber(saved.Y)
+		if sx and sy then
+			return clampChipPosition(ctx, sx, sy)
+		end
+	end
+	return clampChipPosition(ctx, 18, 148)
+end
+
+local function placeRestoreChip(ctx: any)
+	local x, y = savedChipPosition(ctx)
+	ctx.restoreChip.Position = UDim2.fromOffset(x, y)
+	ctx.restoreChip.BackgroundTransparency = 0
+	ctx.restoreLabel.TextTransparency = 0
+	ctx.restoreStroke.Transparency = 0
+	ctx.chipScale.Scale = 0.78
+	ctx.restoreChip.Visible = true
+end
+
+local function openWindow(ctx: any)
+	if ctx.destroyed or ctx.gui == nil then
+		return
+	end
+	if ctx.gui.visible and not ctx.closing then
+		return
+	end
+	cancelCapture(ctx)
+	ctx.closing = false
+	ctx.gui.visible = true
+	ctx.transitionToken = ctx.transitionToken + 1
+	local token = ctx.transitionToken
+	computeFitScale(ctx)
+	ctx.windowScale.Scale = ctx.fitScale * 0.94
+	ctx.window.Visible = true
+	ctx.shade.Visible = true
+	ctx.shade.BackgroundTransparency = 0
+	TweenService:Create(ctx.shade, TweenInfo.new(0.30, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(ctx.windowScale, TweenInfo.new(0.36, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Scale = ctx.fitScale }):Play()
+	if ctx.restoreChip.Visible then
+		TweenService:Create(ctx.chipScale, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.8 }):Play()
+		TweenService:Create(ctx.restoreChip, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(ctx.restoreStroke, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 1 }):Play()
+		TweenService:Create(ctx.restoreLabel, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 1 }):Play()
+	end
+	task.delay(0.34, function()
+		if ctx.destroyed or token ~= ctx.transitionToken then
+			return
+		end
+		ctx.shade.Visible = false
+		ctx.shade.BackgroundTransparency = 1
+		if ctx.restoreChip.Visible then
+			ctx.restoreChip.Visible = false
+			ctx.chipScale.Scale = 1
+			ctx.restoreChip.BackgroundTransparency = 0
+			ctx.restoreLabel.TextTransparency = 0
+			ctx.restoreStroke.Transparency = 0
+		end
+	end)
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local function closeWindow(ctx: any)
+	if ctx.destroyed or ctx.gui == nil then
+		return
+	end
+	if not ctx.gui.visible or ctx.closing then
+		return
+	end
+	cancelCapture(ctx)
+	if ctx.toastLabel then
+		ctx.toastLabel.Visible = false
+		ctx.toastExpires = 0
+	end
+	ctx.closing = true
+	ctx.gui.visible = false
+	ctx.transitionToken = ctx.transitionToken + 1
+	local token = ctx.transitionToken
+	ctx.shade.Visible = true
+	ctx.shade.BackgroundTransparency = 1
+	placeRestoreChip(ctx)
+	TweenService:Create(ctx.shade, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+	TweenService:Create(ctx.windowScale, TweenInfo.new(0.30, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = ctx.fitScale * 0.94 }):Play()
+	TweenService:Create(ctx.chipScale, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	task.delay(0.30, function()
+		if ctx.destroyed or token ~= ctx.transitionToken then
+			return
+		end
+		ctx.window.Visible = false
+		ctx.shade.Visible = false
+		ctx.shade.BackgroundTransparency = 1
+		ctx.closing = false
+	end)
+end
+
+local function showNavPage(ctx: any, id: string)
+	if ctx.destroyed or ctx.currentPage == id or not ctx.pages[id] then
+		return
+	end
+	local previous = ctx.currentPage
+	local first = previous == nil
+	local fromRight = true
+	if previous ~= nil then
+		fromRight = (PAGE_ORDER[id] or 1) > (PAGE_ORDER[previous] or 0)
+	end
+	ctx.currentPage = id
+	for pageId, page in pairs(ctx.pages) do
+		local activeTween = ctx.pageTweens[pageId]
+		if activeTween then
+			pcall(function()
+				activeTween:Cancel()
+			end)
+			ctx.pageTweens[pageId] = nil
+		end
+		if pageId == id then
+			page.Visible = true
+			if first then
+				page.Position = UDim2.fromOffset(0, 0)
+			else
+				page.Position = UDim2.fromOffset(fromRight and 14 or -14, 0)
+				local tw = TweenService:Create(page, TWEEN_PAGE, { Position = UDim2.fromOffset(0, 0) })
+				ctx.pageTweens[pageId] = tw
+				tw:Play()
+			end
+		else
+			page.Visible = false
+			page.Position = UDim2.fromOffset(0, 0)
+		end
+	end
+	local indicatorY = (PAGE_Y[id] or 42) + 10
+	if first then
+		ctx.navIndicator.Position = UDim2.fromOffset(8, indicatorY)
+	else
+		TweenService:Create(ctx.navIndicator, TWEEN_NAV, { Position = UDim2.fromOffset(8, indicatorY) }):Play()
+	end
+	for navId, nav in pairs(ctx.navs) do
+		nav.setActive(navId == id)
+	end
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local function refreshAll(ctx: any)
+	if ctx.destroyed or ctx.gui == nil then
+		return
+	end
+	for index = 1, #ctx.refreshers do
+		local ok, err = pcall(ctx.refreshers[index])
+		if not ok then
+			ctx.refreshErrorCount = (ctx.refreshErrorCount or 0) + 1
+			if ctx.refreshErrorCount <= 3 then
+				warn("SigmaAndSkibidi Fights GUI refresh error: " .. tostring(err))
+			end
+		end
+	end
+end
+
+local function destroyGui(ctx: any)
+	if ctx.destroyed then
+		return
+	end
+	ctx.destroyed = true
+	ctx.transitionToken = ctx.transitionToken + 1
+	cancelCapture(ctx)
+	if ctx.gui then
+		ctx.gui.visible = false
+	end
+	for index = 1, #ctx.connections do
+		local connection = ctx.connections[index]
+		pcall(function()
+			connection:Disconnect()
+		end)
+	end
+	table.clear(ctx.connections)
+	for pageId, tw in pairs(ctx.pageTweens) do
+		pcall(function()
+			tw:Cancel()
+		end)
+		ctx.pageTweens[pageId] = nil
+	end
+	if ctx.hudGui then
+		pcall(function()
+			ctx.hudGui:Destroy()
+		end)
+		ctx.hudGui = nil
+	end
+	if ctx.screenGui then
+		pcall(function()
+			ctx.screenGui:Destroy()
+		end)
+		ctx.screenGui = nil
+	end
+	ctx.window = nil
+	ctx.content = nil
+	ctx.restoreChip = nil
+	ctx.toastLabel = nil
+end
+function Gui.build(api: any): any
+	if not PlayerGui then
+		error("SigmaAndSkibidi Fights GUI requires PlayerGui")
+	end
+	local oldGui = PlayerGui:FindFirstChild("SigmaAndSkibidiFightsGui")
+	if oldGui then
+		oldGui:Destroy()
+	end
+	local oldHud = PlayerGui:FindFirstChild("SigmaAndSkibidiFightsHud")
+	if oldHud then
+		oldHud:Destroy()
+	end
+
+	local ctx: any = {
+		api = api,
+		config = (api and api.config) or CONFIG,
+		defaults = SSF.Defaults,
+		options = { hud = false },
+		connections = {},
+		refreshers = {},
+		sheens = {},
+		pages = {},
+		pageTweens = {},
+		navs = {},
+		captureTarget = nil,
+		captureLockUntil = 0,
+		closing = false,
+		destroyed = false,
+		transitionToken = 0,
+		fitScale = 1,
+		currentPage = nil,
+		resetArmedUntil = 0,
+		unloadArmedUntil = 0,
+		toastExpires = 0,
+		nextRefresh = 0,
+		refreshErrorCount = 0,
+	}
+
+	local gui: any = {
+		visible = true,
+		options = ctx.options,
+		setVisible = function(value: any)
+			if value == true then
+				openWindow(ctx)
+			else
+				closeWindow(ctx)
+			end
+		end,
+		refresh = function()
+			refreshAll(ctx)
+		end,
+		destroy = function()
+			destroyGui(ctx)
+		end,
+		isCapturing = function(): boolean
+			return ctx.captureTarget ~= nil or os.clock() < ctx.captureLockUntil
+		end,
+	}
+	ctx.gui = gui
+	ctx.showPage = function(id: string)
+		showNavPage(ctx, id)
+	end
+	ctx.refreshAll = function()
+		refreshAll(ctx)
+	end
+	ctx.setHud = function(on: any)
+		ctx.options.hud = on == true
+		pcall(function()
+			getgenv().sigmaandskibidifights_hud = ctx.options.hud
+		end)
+		refreshAll(ctx)
+	end
+
+	local screenGui = new("ScreenGui", {
+		Name = "SigmaAndSkibidiFightsGui",
+		DisplayOrder = 50,
+		IgnoreGuiInset = true,
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, PlayerGui)
+	ctx.screenGui = screenGui
+
+	local shade = new("Frame", {
+		Name = "Shade",
+		Active = true,
+		BackgroundColor3 = PAL.BaseDeep,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		ZIndex = 60,
+	}, screenGui)
+	ctx.shade = shade
+
+	local window = new("Frame", {
+		Name = "Window",
+		Active = false,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(920, 600),
+		ZIndex = 2,
+	}, screenGui)
+	ctx.window = window
+	rounded(window, 10)
+	stroke(window, PAL.Stroke, 1)
+	paintGradient(window, Color3.fromRGB(12, 14, 20), PAL.BaseDeep, 90)
+	local windowScale = new("UIScale", { Scale = 1 }, window)
+	ctx.windowScale = windowScale
+
+	local titleBar = new("Frame", {
+		Name = "TitleBar",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(920, 52),
+		ZIndex = 4,
+	}, window)
+	paintGradient(titleBar, Color3.fromRGB(43, 49, 64), Color3.fromRGB(11, 13, 18), 90)
+	new("Frame", {
+		Name = "TopHairline",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(8, 0),
+		Size = UDim2.fromOffset(904, 1),
+		ZIndex = 7,
+	}, titleBar)
+	new("Frame", {
+		Name = "BottomBorder",
+		Active = false,
+		BackgroundColor3 = PAL.StrokeSoft,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 51),
+		Size = UDim2.fromOffset(920, 1),
+		ZIndex = 5,
+	}, titleBar)
+	local accentUnderline = new("Frame", {
+		Name = "AccentUnderline",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 51),
+		Size = UDim2.fromOffset(340, 1),
+		ZIndex = 6,
+	}, titleBar)
+	paintGradient(accentUnderline, PAL.AccentHover, PAL.AccentDeep, 0)
+	local titleSweep = new("Frame", {
+		Name = "TitleSweep",
+		Active = false,
+		BackgroundColor3 = PAL.AccentSoft,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(-180, 51),
+		Size = UDim2.fromOffset(180, 1),
+		ZIndex = 6,
+	}, titleBar)
+	new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, titleSweep)
+	ctx.titleSweep = titleSweep
+
+	local emblem = new("Frame", {
+		Name = "Emblem",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(16, 9),
+		Size = UDim2.fromOffset(34, 34),
+		ZIndex = 7,
+	}, titleBar)
+	rounded(emblem, 8)
+	stroke(emblem, PAL.AccentSoft, 1, 0.45)
+	paintGradient(emblem, PAL.AccentHover, PAL.AccentDeep, 90)
+	makeLabel({
+		Parent = emblem,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Font = FONT_HEAD,
+		Text = "S",
+		TextColor3 = PAL.Text,
+		TextSize = 21,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 8,
+	})
+	makeLabel({
+		Parent = titleBar,
+		Position = UDim2.fromOffset(58, 5),
+		Size = UDim2.fromOffset(300, 24),
+		Font = FONT_HEAD,
+		RichText = true,
+		Text = "SIGMA<font color=\"#ff5c66\">AND</font>SKIBIDI <font color=\"#ff8288\">FIGHTS</font>",
+		TextColor3 = PAL.Text,
+		TextSize = 20,
+		ZIndex = 7,
+	})
+	makeLabel({
+		Parent = titleBar,
+		Position = UDim2.fromOffset(59, 28),
+		Size = UDim2.fromOffset(260, 12),
+		Font = FONT_BOLD,
+		Text = "TSB AUTO FIGHT - v" .. SSF.Version,
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		ZIndex = 7,
+	})
+	local dragBar = makeButton({
+		Parent = titleBar,
+		Name = "DragBar",
+		Position = UDim2.fromOffset(252, 0),
+		Size = UDim2.fromOffset(300, 52),
+		Text = "",
+		ZIndex = 8,
+	})
+	ctx.dragBar = dragBar
+
+	local pingChip = new("Frame", {
+		Name = "PingChip",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(566, 13),
+		Size = UDim2.fromOffset(94, 26),
+		ZIndex = 10,
+	}, titleBar)
+	rounded(pingChip, 13)
+	stroke(pingChip, PAL.Stroke, 1)
+	paintGradient(pingChip, Color3.fromRGB(23, 26, 36), PAL.BaseDeep, 90)
+	local pingDot = new("Frame", {
+		Name = "PingDot",
+		Active = false,
+		BackgroundColor3 = PAL.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(11, 11),
+		Size = UDim2.fromOffset(5, 5),
+		ZIndex = 11,
+	}, pingChip)
+	rounded(pingDot, 3)
+	makeLabel({ Parent = pingChip, Position = UDim2.fromOffset(21, 8), Size = UDim2.fromOffset(32, 10), Font = FONT_BOLD, Text = "PING", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 11 })
+	local pingChipLabel = makeLabel({ Parent = pingChip, Position = UDim2.fromOffset(48, 3), Size = UDim2.fromOffset(38, 20), Font = FONT_HEAD, Text = "-- ms", TextColor3 = PAL.Dim, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 11 })
+	ctx.pingDot = pingDot
+	ctx.pingChipLabel = pingChipLabel
+
+	local keyChip = new("Frame", {
+		Name = "KeyChip",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(668, 13),
+		Size = UDim2.fromOffset(100, 26),
+		ZIndex = 10,
+	}, titleBar)
+	rounded(keyChip, 13)
+	stroke(keyChip, PAL.Stroke, 1)
+	paintGradient(keyChip, Color3.fromRGB(23, 26, 36), PAL.BaseDeep, 90)
+	makeLabel({ Parent = keyChip, Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(40, 10), Font = FONT_BOLD, Text = "TOGGLE", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 11 })
+	local keyBadge = new("Frame", {
+		Name = "Badge",
+		Active = false,
+		BackgroundColor3 = PAL.BaseDeep,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(50, 4),
+		Size = UDim2.fromOffset(42, 18),
+		ZIndex = 11,
+	}, keyChip)
+	rounded(keyBadge, 4)
+	stroke(keyBadge, PAL.StrokeSoft, 1)
+	local topKeyLabel = makeLabel({ Parent = keyBadge, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "E", TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 12 })
+	ctx.topKeyLabel = topKeyLabel
+
+	local hideButton = makeButton({
+		Parent = titleBar,
+		Name = "HideButton",
+		Position = UDim2.fromOffset(796, 12),
+		Size = UDim2.fromOffset(108, 28),
+		BackgroundColor3 = PAL.SurfaceHi,
+		BackgroundTransparency = 0,
+		Font = FONT_BOLD,
+		Text = "HIDE GUI",
+		TextColor3 = PAL.Muted,
+		TextSize = 9,
+		ZIndex = 10,
+	})
+	rounded(hideButton, 14)
+	local hideStroke = stroke(hideButton, PAL.Stroke, 1)
+	attachPress(ctx, hideButton)
+	track(ctx, hideButton.MouseEnter, function()
+		TweenService:Create(hideButton, TWEEN_FAST, { BackgroundColor3 = PAL.RaisedHover, BackgroundTransparency = 0 }):Play()
+		TweenService:Create(hideStroke, TWEEN_FAST, { Color = PAL.Muted }):Play()
+		hideButton.TextColor3 = PAL.Text
+	end)
+	track(ctx, hideButton.MouseLeave, function()
+		TweenService:Create(hideButton, TWEEN_FAST, { BackgroundColor3 = PAL.SurfaceHi, BackgroundTransparency = 0 }):Play()
+		TweenService:Create(hideStroke, TWEEN_FAST, { Color = PAL.Stroke }):Play()
+		hideButton.TextColor3 = PAL.Muted
+	end)
+	track(ctx, hideButton.Activated, function()
+		if ctx.gui then
+			ctx.gui.setVisible(false)
+		end
+	end)
+
+	local sidebar = new("Frame", {
+		Name = "Sidebar",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 52),
+		Size = UDim2.fromOffset(232, 548),
+		ZIndex = 4,
+	}, window)
+	paintGradient(sidebar, Color3.fromRGB(20, 23, 33), PAL.BaseDeep, 90)
+	new("Frame", {
+		Name = "Edge",
+		Active = false,
+		BackgroundColor3 = PAL.StrokeSoft,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(231, 0),
+		Size = UDim2.fromOffset(1, 548),
+		ZIndex = 5,
+	}, sidebar)
+	makeLabel({ Parent = sidebar, Position = UDim2.fromOffset(16, 18), Size = UDim2.fromOffset(200, 11), Font = FONT_BOLD, Text = "NAVIGATION", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	local navIndicator = new("Frame", {
+		Name = "NavIndicator",
+		Active = false,
+		BackgroundColor3 = PAL.White,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(8, 52),
+		Size = UDim2.fromOffset(3, 26),
+		ZIndex = 6,
+	}, sidebar)
+	rounded(navIndicator, 2)
+	paintGradient(navIndicator, PAL.AccentHover, PAL.AccentDeep, 90)
+	ctx.navIndicator = navIndicator
+
+	local navDefs = {
+		{ id = "home", index = "01", label = "HOME", sub = "OVERVIEW", icon = "HM" },
+		{ id = "fight", index = "02", label = "FIGHT", sub = "COMBAT", icon = "FT" },
+		{ id = "block", index = "03", label = "BLOCK", sub = "DEFENSE", icon = "BL" },
+		{ id = "brain", index = "04", label = "BRAIN", sub = "LEARNING", icon = "BR" },
+		{ id = "settings", index = "05", label = "SETTINGS", sub = "INPUTS", icon = "ST" },
+	}
+	for index, def in ipairs(navDefs) do
+		local navY = 42 + (index - 1) * 50
+		ctx.navs[def.id] = makeNav(ctx, sidebar, def, navY)
+	end
+
+	local statusCard = makePanel(ctx, sidebar, 14, 304, 204, 128, { radius = 8 })
+	local sideRing = new("Frame", {
+		Name = "StatusRing",
+		Active = false,
+		BackgroundColor3 = PAL.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(12, 12),
+		Size = UDim2.fromOffset(12, 12),
+		ZIndex = 6,
+	}, statusCard)
+	rounded(sideRing, 6)
+	local sideDot = new("Frame", {
+		Name = "StatusDot",
+		Active = false,
+		BackgroundColor3 = PAL.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(15, 15),
+		Size = UDim2.fromOffset(6, 6),
+		ZIndex = 7,
+	}, statusCard)
+	rounded(sideDot, 3)
+	ctx.sideRing = sideRing
+	ctx.sideDot = sideDot
+	makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(30, 12), Size = UDim2.fromOffset(150, 11), Font = FONT_BOLD, Text = "STATUS", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	ctx.sideStatusLabel = makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(14, 28), Size = UDim2.fromOffset(176, 26), Font = FONT_HEAD, Text = "STANDBY", TextColor3 = PAL.Dim, TextSize = 20, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 })
+	addDivider(statusCard, 14, 60, 176)
+	makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(14, 70), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "TOGGLE KEY", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	ctx.sideKeyLabel = makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(108, 66), Size = UDim2.fromOffset(82, 18), Font = FONT_HEAD, Text = "E", TextColor3 = PAL.AccentSoft, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+	addDivider(statusCard, 14, 88, 176)
+	makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(14, 98), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "PING", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	ctx.sidePingLabel = makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(108, 94), Size = UDim2.fromOffset(82, 18), Font = FONT_HEAD, Text = "-- ms", TextColor3 = PAL.Dim, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+
+	makeLabel({
+		Parent = sidebar,
+		Position = UDim2.fromOffset(14, 448),
+		Size = UDim2.fromOffset(204, 26),
+		Font = FONT_BOLD,
+		Text = "AUTO BLOCK: AYER (@ARISTOOEY)",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	})
+	makeLabel({ Parent = sidebar, Position = UDim2.fromOffset(14, 512), Size = UDim2.fromOffset(204, 14), Font = FONT_BOLD, Text = "v" .. SSF.Version .. " - TSB AUTO FIGHT", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 6 })
+
+	local content = new("Frame", {
+		Name = "Content",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(232, 52),
+		Size = UDim2.fromOffset(688, 548),
+		ZIndex = 3,
+	}, window)
+	ctx.content = content
+	local ambient = new("Frame", {
+		Name = "Ambient",
+		Active = false,
+		BackgroundColor3 = PAL.Accent,
+		BackgroundTransparency = 0.95,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(430, -130),
+		Rotation = 18,
+		Size = UDim2.fromOffset(320, 260),
+		ZIndex = 1,
+	}, content)
+	new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Rotation = 45,
+	}, ambient)
+
+	local restoreChip = makeButton({
+		Name = "RestoreChip",
+		Parent = screenGui,
+		Position = UDim2.fromOffset(18, 148),
+		Size = UDim2.fromOffset(70, 36),
+		BackgroundColor3 = PAL.SurfaceHi,
+		BackgroundTransparency = 0,
+		Visible = false,
+		ZIndex = 70,
+	})
+	rounded(restoreChip, 8)
+	local restoreStroke = stroke(restoreChip, PAL.AccentDeep, 1)
+	local restoreLabel = makeLabel({
+		Parent = restoreChip,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		Font = FONT_HEAD,
+		Text = "S&S",
+		TextColor3 = PAL.AccentSoft,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 72,
+	})
+	local chipScale = new("UIScale", { Scale = 1 }, restoreChip)
+	ctx.restoreChip = restoreChip
+	ctx.restoreStroke = restoreStroke
+	ctx.restoreLabel = restoreLabel
+	ctx.chipScale = chipScale
+
+	local toast = makeLabel({
+		Name = "Toast",
+		Parent = screenGui,
+		AnchorPoint = Vector2.new(0.5, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = PAL.BaseDeep,
+		BackgroundTransparency = 0.04,
+		BorderSizePixel = 0,
+		Font = FONT_BOLD,
+		Position = UDim2.new(0.5, 0, 0, 62),
+		Size = UDim2.new(0, 0, 0, 26),
+		Text = "",
+		TextColor3 = PAL.AccentSoft,
+		TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Visible = false,
+		ZIndex = 80,
+	})
+	rounded(toast, 6)
+	stroke(toast, PAL.AccentDeep, 1)
+	padding(toast, 14, 14, 0, 0)
+	ctx.toastLabel = toast
+
+	buildHud(ctx)
+
+	buildHome(ctx, makePage(ctx, "home"))
+	buildFight(ctx, makePage(ctx, "fight"))
+	buildBlock(ctx, makePage(ctx, "block"))
+	buildBrain(ctx, makePage(ctx, "brain"))
+	buildSettings(ctx, makePage(ctx, "settings"))
+
+	addRefresher(ctx, function()
+		local config = ctx.config
+		local ms = pingMilliseconds()
+		local pText = pingText(ms)
+		local pColor = pingColor(ms)
+		ctx.pingChipLabel.Text = pText
+		ctx.pingChipLabel.TextColor3 = pColor
+		ctx.pingDot.BackgroundColor3 = pColor
+		ctx.sidePingLabel.Text = pText
+		ctx.sidePingLabel.TextColor3 = pColor
+		ctx.topKeyLabel.Text = keyLabel(config.Keys.Toggle)
+		ctx.sideKeyLabel.Text = keyLabel(config.Keys.Toggle)
+
+		local fightOn = config.Fights.Enabled == true
+		local blockOn = config.AutoBlock.Enabled == true
+		local trainingOn = config.Brain.Training == true
+		local status = "STANDBY"
+		local color = PAL.Dim
+		if fightOn then
+			status = trainingOn and "TRAINING" or "ARMED"
+			color = trainingOn and PAL.Success or PAL.AccentSoft
+		elseif blockOn then
+			status = "BLOCK ONLY"
+			color = PAL.Ember
+		end
+		ctx.sideStatusLabel.Text = status
+		ctx.sideStatusLabel.TextColor3 = color
+		ctx.sideDot.BackgroundColor3 = color
+		ctx.sideRing.BackgroundColor3 = color
+		updateHud(ctx)
+	end)
+
+	local windowDragging = false
+	local dragStartMouse = Vector2.zero
+	local dragStartCenter = Vector2.zero
+	local chipDragging = false
+	local chipMoved = false
+	local chipStartMouse = Vector2.zero
+	local chipStartPos = Vector2.zero
+
+	track(ctx, dragBar.InputBegan, function(inputObject: any)
+		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
+			windowDragging = true
+			dragStartMouse = inputObject.Position
+			local absPos = ctx.window.AbsolutePosition
+			local absSize = ctx.window.AbsoluteSize
+			local basePos = ctx.screenGui.AbsolutePosition
+			dragStartCenter = Vector2.new(absPos.X - basePos.X + absSize.X / 2, absPos.Y - basePos.Y + absSize.Y / 2)
+		end
+	end)
+
+	track(ctx, restoreChip.InputBegan, function(inputObject: any)
+		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
+			chipDragging = true
+			chipMoved = false
+			chipStartMouse = inputObject.Position
+			local absPos = restoreChip.AbsolutePosition
+			local basePos = screenGui.AbsolutePosition
+			chipStartPos = Vector2.new(absPos.X - basePos.X, absPos.Y - basePos.Y)
+		end
+	end)
+
+	track(ctx, restoreChip.MouseEnter, function()
+		if not chipDragging then
+			TweenService:Create(restoreChip, TWEEN_FAST, { BackgroundColor3 = PAL.RaisedHover }):Play()
+			TweenService:Create(restoreStroke, TWEEN_FAST, { Color = PAL.AccentSoft }):Play()
+		end
+	end)
+	track(ctx, restoreChip.MouseLeave, function()
+		if not chipDragging then
+			TweenService:Create(restoreChip, TWEEN_FAST, { BackgroundColor3 = PAL.SurfaceHi }):Play()
+			TweenService:Create(restoreStroke, TWEEN_FAST, { Color = PAL.AccentDeep }):Play()
+		end
+	end)
+
+	track(ctx, UserInputService.InputChanged, function(inputObject: any)
+		local isMove = inputObject.UserInputType == Enum.UserInputType.MouseMovement or inputObject.UserInputType == Enum.UserInputType.Touch
+		if not isMove then
+			return
+		end
+		local delta = inputObject.Position - dragStartMouse
+		if windowDragging then
+			local vx, vy = viewportSize(ctx)
+			local absSize = ctx.window.AbsoluteSize
+			local ww = absSize.X > 0 and absSize.X or (920 * ctx.fitScale)
+			local wh = absSize.Y > 0 and absSize.Y or (600 * ctx.fitScale)
+			local minX = ww / 2 + 8
+			local maxX = math.max(minX, vx - ww / 2 - 8)
+			local minY = wh / 2 + 8
+			local maxY = math.max(minY, vy - wh / 2 - 8)
+			local cx = math.clamp(dragStartCenter.X + delta.X, minX, maxX)
+			local cy = math.clamp(dragStartCenter.Y + delta.Y, minY, maxY)
+			ctx.window.Position = UDim2.fromOffset(cx, cy)
+		end
+		if chipDragging then
+			local chipDelta = inputObject.Position - chipStartMouse
+			if chipDelta.Magnitude > 3 then
+				chipMoved = true
+			end
+			if chipMoved then
+				local x, y = clampChipPosition(ctx, chipStartPos.X + chipDelta.X, chipStartPos.Y + chipDelta.Y)
+				ctx.restoreChip.Position = UDim2.fromOffset(x, y)
+			end
+		end
+	end)
+
+	track(ctx, UserInputService.InputEnded, function(inputObject: any)
+		if inputObject.UserInputType ~= Enum.UserInputType.MouseButton1 and inputObject.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		if windowDragging then
+			windowDragging = false
+		end
+		if chipDragging then
+			chipDragging = false
+			if chipMoved then
+				local pos = ctx.restoreChip.Position
+				local x, y = clampChipPosition(ctx, pos.X.Offset, pos.Y.Offset)
+				ctx.restoreChip.Position = UDim2.fromOffset(x, y)
+				pcall(function()
+					getgenv().sigmaandskibidifights_restore_pos = { X = x, Y = y }
+				end)
+				TweenService:Create(ctx.restoreChip, TWEEN_FAST, { BackgroundColor3 = PAL.SurfaceHi }):Play()
+				TweenService:Create(ctx.restoreStroke, TWEEN_FAST, { Color = PAL.AccentDeep }):Play()
+			else
+				openWindow(ctx)
+			end
+			chipMoved = false
+		end
+	end)
+
+	track(ctx, screenGui:GetPropertyChangedSignal("AbsoluteSize"), function()
+		if ctx.destroyed then
+			return
+		end
+		computeFitScale(ctx)
+		if ctx.gui and ctx.gui.visible and not ctx.closing then
+			ctx.windowScale.Scale = ctx.fitScale
+		end
+		if ctx.restoreChip and ctx.restoreChip.Visible and not chipDragging then
+			local pos = ctx.restoreChip.Position
+			local x, y = clampChipPosition(ctx, pos.X.Offset, pos.Y.Offset)
+			ctx.restoreChip.Position = UDim2.fromOffset(x, y)
+		end
+	end)
+
+	track(ctx, UserInputService.InputBegan, function(inputObject: any, _gameProcessed: boolean)
+		handleCaptureInput(ctx, inputObject)
+	end)
+
+	track(ctx, RunService.RenderStepped, function()
+		if ctx.destroyed then
+			return
+		end
+		local now = os.clock()
+		if ctx.toastLabel and ctx.toastLabel.Visible and now >= (ctx.toastExpires or 0) then
+			ctx.toastLabel.Visible = false
+		end
+		if ctx.gui and ctx.gui.visible and not ctx.closing then
+			for index = 1, #ctx.sheens do
+				local sheenGradient = ctx.sheens[index]
+				if sheenGradient then
+					local phase = (now * 0.115 + index * 0.173) % 1
+					sheenGradient.Offset = Vector2.new(-0.9 + phase * 1.8, 0)
+				end
+			end
+			if ctx.titleSweep then
+				local cycle = now % 5.2
+				local p = math.min(1, cycle / 3.4)
+				local eased = p * p * (3 - 2 * p)
+				ctx.titleSweep.Position = UDim2.fromOffset(-180 + eased * 1100, 51)
+			end
+			if ctx.sideRing then
+				local pulse = 0.5 + 0.5 * math.sin(now * 2.6)
+				ctx.sideRing.BackgroundTransparency = 0.35 + pulse * 0.5
+			end
+		end
+		if now >= (ctx.nextRefresh or 0) then
+			ctx.nextRefresh = now + 0.2
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end
+	end)
+
+	computeFitScale(ctx)
+	ctx.windowScale.Scale = ctx.fitScale
+	ctx.showPage("home")
+	ctx.refreshAll()
+	return gui
+end
+
+SSF.Gui = Gui
+end
+
+-- module: main.luau
+-- Main wiring
+local active = true
+local hotkeyConnection = nil
+
+local previousUnload = getgenv().sigmaandskibidifights_unload
+if type(previousUnload) == "function" then
+	pcall(previousUnload)
+end
+local legacyBlock = getgenv().M1AutoBlock
+if type(legacyBlock) == "table" and type(legacyBlock.stop) == "function" then
+	pcall(legacyBlock.stop)
+end
+for _, guiName in ipairs({"SigmaAndSkibidiFightsGui", "SigmaAndSkibidiGui", "SigmaAndShibiGui", "SkibidiAndSigmaGui"}) do
+	local stale = PlayerGui:FindFirstChild(guiName)
+	if stale then
+		stale:Destroy()
+	end
+end
+
+local humanize = SSF.Humanize
+local world = SSF.World
+local input = SSF.Input
+local autoBlock = SSF.AutoBlock
+local brain = SSF.Brain
+local guiModule = SSF.Gui
+
+local keyByName = {}
+for _, item in ipairs(Enum.KeyCode:GetEnumItems()) do
+	keyByName[item.Name] = item
+end
+
+local function keyFor(bindingName)
+	local value = CONFIG.Keys[bindingName]
+	if type(value) == "string" then
+		return keyByName[value] or keyByName[value:upper()] or keyByName[value:lower()]
+	end
+	return nil
+end
+
+local api = {
+	version = SSF.Version,
+	name = SSF.Name,
+	config = CONFIG,
+	humanize = humanize,
+	world = world,
+	input = input,
+	autoblock = autoBlock,
+	brain = brain,
+	enabled = false,
+	gui = nil,
+}
+
+local function refreshGui()
+	if api.gui and type(api.gui.refresh) == "function" then
+		pcall(api.gui.refresh)
+	end
+end
+
+local function setEnabled(enabled)
+	enabled = enabled == true
+	api.enabled = enabled
+	CONFIG.Fights.Enabled = enabled
+	CONFIG.AutoBlock.Enabled = enabled
+	if brain and type(brain.setEnabled) == "function" then
+		pcall(brain.setEnabled, enabled)
+	end
+	if autoBlock and type(autoBlock.setEnabled) == "function" then
+		pcall(autoBlock.setEnabled, enabled)
+	end
+	if not enabled and input and type(input.stop) == "function" then
+		pcall(input.stop)
+	end
+	refreshGui()
+	return api.enabled
+end
+
+local function setAutoBlock(enabled)
+	enabled = enabled == true
+	CONFIG.AutoBlock.Enabled = enabled
+	if autoBlock and type(autoBlock.setEnabled) == "function" then
+		pcall(autoBlock.setEnabled, enabled)
+	end
+	refreshGui()
+	return enabled
+end
+
+local function setTraining(enabled)
+	enabled = enabled == true
+	if brain and type(brain.setTraining) == "function" then
+		pcall(brain.setTraining, enabled)
+	end
+	refreshGui()
+	return enabled
+end
+
+local function saveBrain()
+	if brain and type(brain.save) == "function" then
+		local ok, saved = pcall(brain.save)
+		return ok and saved == true
+	end
+	return false
+end
+
+local function resetBrain()
+	if brain and type(brain.resetLearning) == "function" then
+		pcall(brain.resetLearning)
+	end
+	refreshGui()
+	return true
+end
+
+local function unload()
+	if not active then
+		return true
+	end
+	active = false
+	if hotkeyConnection then
+		hotkeyConnection:Disconnect()
+		hotkeyConnection = nil
+	end
+	if brain then
+		if type(brain.setEnabled) == "function" then
+			pcall(brain.setEnabled, false)
+		end
+		if type(brain.stop) == "function" then
+			pcall(brain.stop)
+		end
+	end
+	if autoBlock then
+		if type(autoBlock.setEnabled) == "function" then
+			pcall(autoBlock.setEnabled, false)
+		end
+		if type(autoBlock.stop) == "function" then
+			pcall(autoBlock.stop)
+		end
+	end
+	if input then
+		if type(input.stop) == "function" then
+			pcall(input.stop)
+		end
+		if type(input.destroy) == "function" then
+			pcall(input.destroy)
+		end
+	end
+	if world and type(world.clear) == "function" then
+		pcall(world.clear)
+	end
+	if api.gui then
+		if type(api.gui.destroy) == "function" then
+			pcall(api.gui.destroy)
+		end
+		api.gui = nil
+	end
+	CONFIG.Fights.Enabled = false
+	CONFIG.AutoBlock.Enabled = false
+	if getgenv().sigmaandskibidifights == api then
+		getgenv().sigmaandskibidifights = nil
+	end
+	if getgenv().sigmaandskibidifights_unload == unload then
+		getgenv().sigmaandskibidifights_unload = nil
+	end
+	return true
+end
+
+api.setEnabled = setEnabled
+api.setAutoBlock = setAutoBlock
+api.setTraining = setTraining
+api.saveBrain = saveBrain
+api.resetBrain = resetBrain
+api.unload = unload
+api.toggle = function()
+	return setEnabled(not api.enabled)
+end
+api.toggleAutoBlock = function()
+	return setAutoBlock(not CONFIG.AutoBlock.Enabled)
+end
+
+getgenv().sigmaandskibidifights = api
+
+if brain and type(brain.start) == "function" then
+	pcall(brain.start)
+end
+if autoBlock and type(autoBlock.start) == "function" then
+	pcall(autoBlock.start)
+end
+CONFIG.Fights.Enabled = false
+CONFIG.AutoBlock.Enabled = false
+if brain and type(brain.setEnabled) == "function" then
+	pcall(brain.setEnabled, false)
+end
+if autoBlock and type(autoBlock.setEnabled) == "function" then
+	pcall(autoBlock.setEnabled, false)
+end
+api.enabled = false
+
+if guiModule and type(guiModule.build) == "function" then
+	local built, gui = pcall(guiModule.build, api)
+	if built and type(gui) == "table" then
+		api.gui = gui
+	else
+		warn("SigmaAndSkibidi Fights: GUI failed to build (" .. tostring(gui) .. ")")
+	end
+end
+
+hotkeyConnection = UserInputService.InputBegan:Connect(function(inputObject, gameProcessed)
+	if not active or gameProcessed then
+		return
+	end
+	if inputObject.UserInputType ~= Enum.UserInputType.Keyboard then
+		return
+	end
+	if UserInputService:GetFocusedTextBox() then
+		return
+	end
+	if api.gui and type(api.gui.isCapturing) == "function" and api.gui.isCapturing() then
+		return
+	end
+	local pressed = inputObject.KeyCode
+	if pressed == nil or pressed == Enum.KeyCode.Unknown then
+		return
+	end
+	if pressed == keyFor("Toggle") then
+		setEnabled(not api.enabled)
+	elseif pressed == keyFor("Gui") then
+		if api.gui and type(api.gui.setVisible) == "function" then
+			api.gui.setVisible(not api.gui.visible)
+		end
+	elseif pressed == keyFor("AutoBlock") then
+		setAutoBlock(not CONFIG.AutoBlock.Enabled)
+	end
+end)
+
+getgenv().sigmaandskibidifights_unload = unload
+
+SSF.Main = api
+return api
