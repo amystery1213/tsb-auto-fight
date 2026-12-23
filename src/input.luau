@@ -108,7 +108,7 @@ function Input.dash(dirKeyCode)
 	if dir and not dirWasDown then
 		Input.keyDown(dir, 0.45)
 		task.delay(Humanize.range(0.025, 0.06), function()
-			Input.tapKey(Enum.KeyCode.LeftShift, Humanize.holdTime(0.065, 0.125))
+			Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.065, 0.125))
 		end)
 		task.delay(Humanize.range(0.16, 0.24), function()
 			if not dirWasDown and heldKeys[dir] then
@@ -117,7 +117,7 @@ function Input.dash(dirKeyCode)
 		end)
 	else
 		task.delay(Humanize.range(0.025, 0.06), function()
-			Input.tapKey(Enum.KeyCode.LeftShift, Humanize.holdTime(0.065, 0.125))
+			Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.065, 0.125))
 		end)
 	end
 end

@@ -1,5 +1,5 @@
 local SSF = {}
-SSF.Version = "1.0.0"
+SSF.Version = "1.1.0"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -46,6 +46,9 @@ SSF.Config = {
 		UseDashes = true,
 		UseSideDashes = true,
 		AutoAim = true,
+		TargetMode = "Auto",
+		TargetKey = "",
+		TargetLabel = "",
 		Aggression = 0.55,
 		DashCooldown = 3.0,
 		SkillCooldown = 4.0,
@@ -73,6 +76,7 @@ SSF.Config = {
 		CounterDelayMax = 0.16,
 	},
 	Brain = {
+		Training = false,
 		LearningRate = 0.35,
 		Exploration = 0.08,
 		SaveEvery = 20,

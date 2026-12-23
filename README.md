@@ -64,22 +64,32 @@ Runs and trains indefinitely while enabled. There is no run, turn, or time limit
 - Persistence to `SigmaAndSkibidiFights/brain_v1.json` when the executor exposes `writefile` / `readfile`; safe no-op when file access is unavailable
 - Live stats: fights, wins, losses, kills, deaths, damage dealt, average reward, context count, last plan, and a sorted plan score table (plays, mean, UCB, eligible dot)
 
+### Targeting
+
+- **Auto** (default): the brain fights whichever enemy is nearest, sticks to that target until it is down or gone, and uses `Q` for TSB dashes. Far-away enemies are chased on foot or with an engage dash before combat plans fire.
+- **Target Selector**: a modal roster listing every other player currently in the server plus any non-player dummy (such as the training dummy). The local player is shown as `(you)` and cannot be selected.
+- Selecting a roster row locks the brain onto that single player or dummy, ignores everyone else, and waits while the locked target is dead or missing. Selecting a target turns Auto off.
+- Pressing the **Auto** button returns to nearest-enemy targeting and clears the lock. Auto and Target are mutually exclusive through `Fights.TargetMode`.
+- The Main tab shows the live target, current mode chip, enemy count, active plan, and target status card in read-only form.
+
 ### Interface
 
 Blackflash-style dark panel (920 x 600) with a 232 px sidebar and five tabs, built only with Roblox instances, `UDim2`, `Color3` and `TweenService`:
 
-- **Home** - brand banner, live engine status, server player count, ping, fight brain card, auto block card, attribution credits
-- **Fight** - master switch, style tiles, capability toggles, tuning sliders
+- **Home** - original blackflash Home layout: IN SERVER count, BLACK FLASH hero/profile banner with live auto block metrics (`REACTION`, `SLOW EXTRA`, `M1 DELAY`) and ping, SERVER CONTROL card with Rejoin Server and Server Hop, LIVE STATUS card, and CONTRIBUTORS credits card including the exact Ayer attribution row
+- **Main** - one Auto Fight master switch, Target Selector button and Auto button, a read-only target status card, and a short usage note
 - **Block** - master switch, block triggers, behavior toggles, rotation method, humanization switch and sliders, reset defaults
 - **Brain** - training switch, learning sliders, live stats, plan scores scroll list, save brain, reset learning (two-click confirm)
 - **Settings** - keybind capture rows, status HUD overlay switch, license and credits card, save brain, unload script (two-click confirm)
 
 The window is draggable, scales down on small viewports, and the hidden `S&S` chip is draggable and remembers its saved position in `getgenv().sigmaandskibidifights_restore_pos`.
 
+The SERVER CONTROL shortcuts use the executor HTTP API when present (`request`, `http_request`, or `game:HttpGet`) to look up a same-region server through RoValra with a Roblox public servers fallback, then teleport with `TeleportService:TeleportToPlaceInstance`. When HTTP or teleporting is unavailable they report a failure notice instead of erroring.
+
 ## Re-running and Unloading
 
 - Re-running the script calls the previous `getgenv().sigmaandskibidifights_unload` first, stops any legacy `M1AutoBlock`, removes stale GUI instances, then builds fresh
-- Public API is exposed at `getgenv().sigmaandskibidifights` (`version`, `name`, `config`, `humanize`, `world`, `input`, `autoblock`, `brain`, `gui`, `setEnabled`, `setAutoBlock`, `setTraining`, `saveBrain`, `resetBrain`, `toggle`, `toggleAutoBlock`, `unload`)
+- Public API is exposed at `getgenv().sigmaandskibidifights` (`version`, `name`, `config`, `humanize`, `world`, `input`, `autoblock`, `brain`, `gui`, `setEnabled`, `setAutoBlock`, `setTraining`, `setTargetMode`, `setAutoTarget`, `saveBrain`, `resetBrain`, `toggle`, `toggleAutoBlock`, `unload`)
 - Unload stops every module, disconnects all GUI connections, releases all inputs, removes GUI and HUD, and clears the public globals
 
 ## Repository Layout

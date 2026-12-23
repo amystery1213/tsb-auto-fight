@@ -93,6 +93,24 @@ local function setTraining(enabled)
 	return enabled
 end
 
+local function setTargetMode(mode, key, label)
+	local targetMode = mode == "Target" and "Target" or "Auto"
+	if brain and type(brain.setTargetMode) == "function" then
+		pcall(brain.setTargetMode, targetMode, key, label)
+	else
+		CONFIG.Fights.TargetMode = targetMode
+		if targetMode == "Target" then
+			CONFIG.Fights.TargetKey = tostring(key or "")
+			CONFIG.Fights.TargetLabel = tostring(label or "")
+		else
+			CONFIG.Fights.TargetKey = ""
+			CONFIG.Fights.TargetLabel = ""
+		end
+	end
+	refreshGui()
+	return targetMode
+end
+
 local function saveBrain()
 	if brain and type(brain.save) == "function" then
 		local ok, saved = pcall(brain.save)
@@ -165,6 +183,10 @@ end
 api.setEnabled = setEnabled
 api.setAutoBlock = setAutoBlock
 api.setTraining = setTraining
+api.setTargetMode = setTargetMode
+api.setAutoTarget = function()
+	return setTargetMode("Auto")
+end
 api.saveBrain = saveBrain
 api.resetBrain = resetBrain
 api.unload = unload

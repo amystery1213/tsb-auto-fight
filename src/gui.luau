@@ -37,8 +37,8 @@ local TWEEN_MED = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection
 local TWEEN_PAGE = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 local TWEEN_NAV = TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 
-local PAGE_ORDER = { home = 1, fight = 2, block = 3, brain = 4, settings = 5 }
-local PAGE_Y = { home = 42, fight = 92, block = 142, brain = 192, settings = 242 }
+local PAGE_ORDER = { home = 1, main = 2, block = 3, brain = 4, settings = 5 }
+local PAGE_Y = { home = 42, main = 92, block = 142, brain = 192, settings = 242 }
 
 local KEY_LABELS = {
 	MouseButton1 = "LMB",
@@ -769,104 +769,6 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 	}
 end
 
-local function makeStyleTile(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, title: string, subText: string, getActive: any, onClick: any): any
-	local hover = false
-	local button = makeButton({
-		Parent = parent,
-		Position = UDim2.fromOffset(x, y),
-		Size = UDim2.fromOffset(w, h),
-		BackgroundColor3 = PAL.White,
-		BackgroundTransparency = 0,
-		ZIndex = 5,
-		Text = "",
-	})
-	rounded(button, 6)
-	local buttonStroke = stroke(button, PAL.Stroke, 1)
-	local buttonGradient = paintGradient(button, Color3.fromRGB(30, 34, 44), Color3.fromRGB(12, 14, 19), 90)
-	local titleLabel = makeLabel({
-		Parent = button,
-		Position = UDim2.fromOffset(10, 6),
-		Size = UDim2.fromOffset(w - 20, 18),
-		Font = FONT_HEAD,
-		Text = title,
-		TextColor3 = PAL.Muted,
-		TextSize = 15,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		ZIndex = 7,
-	})
-	local subLabel = makeLabel({
-		Parent = button,
-		Position = UDim2.fromOffset(10, 25),
-		Size = UDim2.fromOffset(w - 20, 24),
-		Font = FONT_BODY,
-		Text = subText,
-		TextColor3 = PAL.Dim,
-		TextSize = 8,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		ZIndex = 7,
-	})
-	local dot = new("Frame", {
-		Name = "Dot",
-		Active = false,
-		BackgroundColor3 = PAL.Dim,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(w - 14, 12),
-		Size = UDim2.fromOffset(5, 5),
-		ZIndex = 8,
-	}, button)
-	rounded(dot, 3)
-	attachPress(ctx, button)
-
-	local function paint()
-		local active = getActive() == true
-		local bgA = Color3.fromRGB(30, 34, 44)
-		local bgB = Color3.fromRGB(12, 14, 19)
-		local strokeColor = PAL.Stroke
-		local titleColor = PAL.Muted
-		local subColor = PAL.Dim
-		local dotColor = PAL.Dim
-		if active then
-			bgA = Color3.fromRGB(58, 18, 27)
-			bgB = Color3.fromRGB(18, 10, 13)
-			strokeColor = PAL.Accent
-			titleColor = PAL.Text
-			subColor = PAL.AccentSoft
-			dotColor = PAL.Accent
-		elseif hover then
-			bgA = Color3.fromRGB(38, 42, 54)
-			bgB = Color3.fromRGB(16, 18, 25)
-			strokeColor = PAL.Muted
-			titleColor = PAL.Text
-			subColor = PAL.Muted
-			dotColor = PAL.Dim
-		end
-		buttonGradient.Color = ColorSequence.new(bgA, bgB)
-		buttonStroke.Color = strokeColor
-		titleLabel.TextColor3 = titleColor
-		subLabel.TextColor3 = subColor
-		dot.BackgroundColor3 = dotColor
-	end
-	paint()
-
-	track(ctx, button.MouseEnter, function()
-		hover = true
-		paint()
-	end)
-	track(ctx, button.MouseLeave, function()
-		hover = false
-		paint()
-	end)
-	track(ctx, button.Activated, function()
-		if onClick then
-			onClick()
-		end
-		paint()
-	end)
-	addRefresher(ctx, paint)
-	return { button = button, refresh = paint }
-end
-
 local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, getActive: any, onClick: any): any
 	local hover = false
 	local button = makeButton({
@@ -1255,16 +1157,6 @@ local function readBrainStats(ctx: any): any
 	return {}
 end
 
-local function readBlockStats(ctx: any): any
-	if ctx.api and ctx.api.autoblock and type(ctx.api.autoblock.getStats) == "function" then
-		local ok, res = pcall(ctx.api.autoblock.getStats)
-		if ok and type(res) == "table" then
-			return res
-		end
-	end
-	return {}
-end
-
 local function makeStatRow(parent: Instance, y: number, text: string, valueX: number, valueW: number, valueSize: number?, captionX: number?, captionW: number?): any
 	makeLabel({
 		Parent = parent,
@@ -1291,14 +1183,258 @@ local function makeStatRow(parent: Instance, y: number, text: string, valueX: nu
 	})
 end
 
+local function executorGlobal(name: string): any
+	local globalTable: any = _G
+	local direct = globalTable[name]
+	if direct ~= nil then
+		return direct
+	end
+	local sharedTable: any = shared
+	local sharedValue = sharedTable[name]
+	if sharedValue ~= nil then
+		return sharedValue
+	end
+	local getgenvRaw = rawget(_G, "getgenv")
+	if type(getgenvRaw) == "function" then
+		local ok, env = pcall(getgenvRaw)
+		if ok and type(env) == "table" then
+			local envTable: any = env
+			if envTable[name] ~= nil then
+				return envTable[name]
+			end
+		end
+	end
+	return nil
+end
+
+local function encodeQueryValue(text: any): string
+	local ok, encoded = pcall(function()
+		return HttpService:UrlEncode(tostring(text))
+	end)
+	if ok and type(encoded) == "string" then
+		return encoded
+	end
+	return tostring(text)
+end
+
+local function httpGetText(url: string): string?
+	local requestFn = executorGlobal("request")
+	if type(requestFn) == "function" then
+		local ok, response = pcall(requestFn, { Url = url, Method = "GET" })
+		if ok and type(response) == "table" then
+			local data: any = response
+			local body = data.Body or data.body
+			if type(body) == "string" and #body > 0 then
+				return body
+			end
+		end
+	end
+	local httpRequestFn = executorGlobal("http_request")
+	if type(httpRequestFn) == "function" then
+		local ok, response = pcall(httpRequestFn, { Url = url, Method = "GET" })
+		if ok and type(response) == "table" then
+			local data: any = response
+			local body = data.Body or data.body
+			if type(body) == "string" and #body > 0 then
+				return body
+			end
+		end
+	end
+	local okGame, bodyGame = pcall(function()
+		local gameAny: any = game
+		return gameAny:HttpGet(url)
+	end)
+	if okGame and type(bodyGame) == "string" and #bodyGame > 0 then
+		return bodyGame
+	end
+	return nil
+end
+
+local function decodeJsonText(text: string?): any
+	if type(text) ~= "string" or #text == 0 then
+		return nil
+	end
+	local ok, decoded = pcall(function()
+		return HttpService:JSONDecode(text)
+	end)
+	if ok then
+		return decoded
+	end
+	return nil
+end
+
+local function serverListFromText(decoded: any): any
+	if type(decoded) ~= "table" then
+		return nil
+	end
+	local data: any = decoded
+	if type(data.servers) == "table" then
+		return data.servers
+	end
+	if type(data.data) == "table" then
+		local inner: any = data.data
+		if type(inner.servers) == "table" then
+			return inner.servers
+		end
+		if #inner > 0 then
+			return inner
+		end
+	end
+	if #data > 0 then
+		return data
+	end
+	return nil
+end
+
+local function regionFromServerEntry(entry: any): (string?, string?)
+	if type(entry) ~= "table" then
+		return nil, nil
+	end
+	local data: any = entry
+	local city = data.city
+	local countryCode = data.region_code or data.country_code
+	if (type(city) ~= "string" or #city == 0) and type(data.server) == "table" then
+		local inner: any = data.server
+		if type(city) ~= "string" or #city == 0 then
+			city = inner.city
+		end
+		countryCode = countryCode or inner.region_code or inner.country_code
+	end
+	if type(city) == "string" and #city > 0 then
+		if type(countryCode) == "string" and #countryCode == 2 then
+			return city, string.upper(countryCode)
+		end
+		return city, nil
+	end
+	return nil, nil
+end
+
+local function jobIdFromEntry(entry: any): string?
+	if type(entry) == "string" then
+		if #entry > 8 then
+			return entry
+		end
+		return nil
+	end
+	if type(entry) ~= "table" then
+		return nil
+	end
+	local data: any = entry
+	for _, key in ipairs({"id", "job_id", "jobId", "server_id", "serverId", "guid"}) do
+		local value = data[key]
+		if type(value) == "string" and #value > 8 then
+			return value
+		end
+	end
+	if type(data.server) == "table" then
+		return jobIdFromEntry(data.server)
+	end
+	return nil
+end
+
+local function findHopCandidate(): (string?, string?)
+	local placeId = tostring(game.PlaceId)
+	local currentJob = game.JobId
+	if type(currentJob) ~= "string" or #currentJob == 0 then
+		return nil, "No live server"
+	end
+	local detailsUrl = "https://apis.rovalra.com/v1/servers/details?place_id=" .. placeId .. "&server_ids=" .. encodeQueryValue(currentJob)
+	local details = decodeJsonText(httpGetText(detailsUrl))
+	local detailsList = serverListFromText(details)
+	local city: string? = nil
+	local countryCode: string? = nil
+	if type(detailsList) == "table" then
+		local list: any = detailsList
+		for _, entry in ipairs(list) do
+			local foundCity, foundCountryCode = regionFromServerEntry(entry)
+			if foundCity ~= nil then
+				city = foundCity
+				countryCode = foundCountryCode
+				break
+			end
+		end
+	end
+	local candidates: {string} = {}
+	local seen: {[string]: boolean} = {[currentJob] = true}
+	if city ~= nil and #city > 0 then
+		local regionUrl = "https://apis.rovalra.com/v1/servers/region?place_id=" .. placeId .. "&limit=100&city=" .. encodeQueryValue(city)
+		if countryCode ~= nil and #countryCode == 2 then
+			regionUrl = regionUrl .. "&country=" .. encodeQueryValue(countryCode)
+		end
+		regionUrl = regionUrl .. "&cursor=0"
+		local regionList = serverListFromText(decodeJsonText(httpGetText(regionUrl)))
+		if type(regionList) == "table" then
+			local list: any = regionList
+			for _, entry in ipairs(list) do
+				local id = jobIdFromEntry(entry)
+				if id ~= nil and not seen[id] then
+					seen[id] = true
+					table.insert(candidates, id)
+				end
+			end
+		end
+	end
+	if #candidates > 0 then
+		return candidates[math.random(1, #candidates)], city
+	end
+	local publicUrl = "https://games.roblox.com/v1/games/" .. placeId .. "/servers/Public?limit=100&sortOrder=Asc&excludeFullGames=true"
+	local publicList = serverListFromText(decodeJsonText(httpGetText(publicUrl)))
+	if type(publicList) == "table" then
+		local list: any = publicList
+		for _, entry in ipairs(list) do
+			local id = jobIdFromEntry(entry)
+			if id ~= nil and not seen[id] then
+				seen[id] = true
+				table.insert(candidates, id)
+			end
+		end
+	end
+	if #candidates == 0 then
+		return nil, "No servers found"
+	end
+	return candidates[math.random(1, #candidates)], city and ("region " .. city) or "public"
+end
+
+local function rejoinCurrentServer(): (boolean, string)
+	local jobId = game.JobId
+	if type(jobId) ~= "string" or #jobId == 0 then
+		return false, "No live server"
+	end
+	local ok = pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LocalPlayer)
+	end)
+	if not ok then
+		return false, "Rejoin failed"
+	end
+	return true, "Rejoining current server"
+end
+
+local function hopToFreshServer(): (boolean, string)
+	local okFind, candidate, info = pcall(findHopCandidate)
+	if not okFind then
+		return false, "Region lookup failed"
+	end
+	if type(candidate) ~= "string" or #candidate == 0 then
+		return false, tostring(info or "No servers found")
+	end
+	local regionText = type(info) == "string" and info or "public"
+	local okTeleport = pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, candidate, LocalPlayer)
+	end)
+	if not okTeleport then
+		return false, "Hop failed"
+	end
+	return true, "Hopping to " .. regionText
+end
+
 local function buildHome(ctx: any, page: any)
 	local config = ctx.config
 	pageHeader(ctx, page, "01", "HOME", "OVERVIEW")
 
 	makeLabel({
 		Parent = page,
-		Position = UDim2.fromOffset(478, 12),
-		Size = UDim2.fromOffset(186, 12),
+		Position = UDim2.fromOffset(478, 13),
+		Size = UDim2.fromOffset(186, 11),
 		Font = FONT_BOLD,
 		Text = "IN SERVER",
 		TextColor3 = PAL.Dim,
@@ -1308,27 +1444,28 @@ local function buildHome(ctx: any, page: any)
 	})
 	local playerCountLabel = makeLabel({
 		Parent = page,
-		Position = UDim2.fromOffset(478, 24),
+		Position = UDim2.fromOffset(478, 25),
 		Size = UDim2.fromOffset(186, 30),
 		Font = FONT_HEAD,
 		RichText = true,
 		Text = "0 / 15",
 		TextColor3 = PAL.Text,
-		TextSize = 24,
+		TextSize = 26,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 5,
 	})
 
-	local banner = makePanel(ctx, page, 24, 82, 640, 152, { tinted = true, radius = 9 })
-	addRail(banner, 152)
+	local banner = makePanel(ctx, page, 24, 82, 640, 150, { tinted = true, radius = 9 })
+	addRail(banner, 150)
+
 	local eyebrow = new("Frame", {
 		Name = "Eyebrow",
 		Active = false,
 		BackgroundColor3 = PAL.AccentTint,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(20, 14),
-		Size = UDim2.fromOffset(150, 18),
-		ZIndex = 5,
+		Size = UDim2.fromOffset(128, 18),
+		ZIndex = 4,
 	}, banner)
 	rounded(eyebrow, 4)
 	stroke(eyebrow, PAL.AccentDeep, 1)
@@ -1337,65 +1474,162 @@ local function buildHome(ctx: any, page: any)
 		Position = UDim2.fromOffset(0, 0),
 		Size = UDim2.fromScale(1, 1),
 		Font = FONT_BOLD,
-		Text = "AUTONOMOUS FIGHT",
+		Text = "AUTO BLACK FLASH",
 		TextColor3 = PAL.AccentSoft,
 		TextSize = 8,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
-		ZIndex = 6,
+		ZIndex = 5,
 	})
 	makeLabel({
 		Parent = banner,
-		Position = UDim2.fromOffset(180, 17),
-		Size = UDim2.fromOffset(100, 12),
+		Position = UDim2.fromOffset(158, 17),
+		Size = UDim2.fromOffset(120, 11),
 		Font = FONT_BOLD,
 		Text = "TSB NATIVE",
 		TextColor3 = PAL.Dim,
 		TextSize = 8,
-		ZIndex = 5,
+		ZIndex = 4,
 	})
+	addDivider(banner, 436, 14, 1).Size = UDim2.fromOffset(1, 120)
+
 	makeLabel({
 		Parent = banner,
-		Position = UDim2.fromOffset(20, 38),
-		Size = UDim2.fromOffset(334, 32),
-		Font = FONT_HEAD,
-		RichText = true,
-		Text = "SIGMA <font color=\"#ff5c66\">AND</font> SKIBIDI",
-		TextColor3 = PAL.Text,
-		TextSize = 25,
-		ZIndex = 5,
-	})
-	makeLabel({
-		Parent = banner,
-		Position = UDim2.fromOffset(21, 70),
-		Size = UDim2.fromOffset(330, 12),
+		Position = UDim2.fromOffset(452, 16),
+		Size = UDim2.fromOffset(168, 11),
 		Font = FONT_BOLD,
-		Text = "AUTONOMOUS TSB FIGHTS",
-		TextColor3 = PAL.AccentSoft,
-		TextSize = 9,
-		ZIndex = 5,
+		Text = "PROFILE",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 4,
 	})
+	local metricDefs = {
+		{ label = "REACTION", get = function(): string
+			return string.format("%.2fs", tonumber(config.AutoBlock.ReactionMax) or 0)
+		end },
+		{ label = "SLOW EXTRA", get = function(): string
+			return string.format("%.2fs", tonumber(config.AutoBlock.SlowExtraMax) or 0)
+		end },
+		{ label = "M1 DELAY", get = function(): string
+			return string.format("%.2fs", tonumber(config.AutoBlock.CounterDelayMax) or 0)
+		end },
+	}
+	local metricValues = {}
+	for metricIndex, metric in ipairs(metricDefs) do
+		local metricY = 34 + (metricIndex - 1) * 28
+		makeLabel({
+			Parent = banner,
+			Position = UDim2.fromOffset(452, metricY + 3),
+			Size = UDim2.fromOffset(90, 12),
+			Font = FONT_BOLD,
+			Text = metric.label,
+			TextColor3 = PAL.Dim,
+			TextSize = 8,
+			ZIndex = 4,
+		})
+		metricValues[metricIndex] = makeLabel({
+			Parent = banner,
+			Position = UDim2.fromOffset(542, metricY - 1),
+			Size = UDim2.fromOffset(78, 18),
+			Font = FONT_HEAD,
+			Text = metric.get(),
+			TextColor3 = PAL.AccentSoft,
+			TextSize = 15,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 4,
+		})
+		if metricIndex < 3 then
+			addDivider(banner, 452, metricY + 21, 168)
+		end
+	end
+	addDivider(banner, 452, 111, 168)
 	makeLabel({
 		Parent = banner,
-		Position = UDim2.fromOffset(21, 86),
-		Size = UDim2.fromOffset(322, 30),
-		Font = FONT_BODY,
-		Text = "Humanized auto block plus a self-learning fight brain that dashes, combos, blocks and trains on its own.",
-		TextColor3 = PAL.Muted,
-		TextSize = 10,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		ZIndex = 5,
+		Position = UDim2.fromOffset(452, 121),
+		Size = UDim2.fromOffset(90, 12),
+		Font = FONT_BOLD,
+		Text = "PING",
+		TextColor3 = PAL.Dim,
+		TextSize = 8,
+		ZIndex = 4,
+	})
+	local profilePingLabel = makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(542, 117),
+		Size = UDim2.fromOffset(78, 18),
+		Font = FONT_HEAD,
+		Text = "-- ms",
+		TextColor3 = PAL.Dim,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 4,
 	})
 
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(24, 40),
+		Size = UDim2.fromOffset(420, 54),
+		Font = FONT_HEAD,
+		Text = "BLACK FLASH",
+		TextColor3 = PAL.Accent,
+		TextSize = 46,
+		TextTransparency = 0.58,
+		ZIndex = 3,
+	})
+	local heroTitle = makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(20, 36),
+		Size = UDim2.fromOffset(420, 54),
+		Font = FONT_HEAD,
+		Text = "BLACK FLASH",
+		TextColor3 = PAL.Text,
+		TextSize = 46,
+		ZIndex = 4,
+	})
+	new("UIGradient", {
+		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 170, 179)),
+		Rotation = 90,
+	}, heroTitle)
+	local flashRule = new("Frame", {
+		Name = "FlashRule",
+		Active = false,
+		BackgroundColor3 = PAL.Accent,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(22, 96),
+		Size = UDim2.fromOffset(26, 2),
+		ZIndex = 4,
+	}, banner)
+	rounded(flashRule, 1)
+	paintGradient(flashRule, PAL.AccentHover, PAL.AccentDeep, 0)
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(56, 90),
+		Size = UDim2.fromOffset(280, 11),
+		Font = FONT_BOLD,
+		Text = "THE STRONGEST BATTLEGROUNDS",
+		TextColor3 = PAL.Muted,
+		TextSize = 8,
+		ZIndex = 4,
+	})
+	makeLabel({
+		Parent = banner,
+		Position = UDim2.fromOffset(22, 108),
+		Size = UDim2.fromOffset(340, 13),
+		Font = FONT_BODY,
+		Text = "Humanized auto block with a self-learning fight brain",
+		TextColor3 = PAL.Muted,
+		TextSize = 10,
+		ZIndex = 4,
+	})
 	local stateChip = new("Frame", {
 		Name = "StateChip",
 		Active = false,
 		BackgroundColor3 = PAL.BaseDeep,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(20, 121),
-		Size = UDim2.fromOffset(204, 21),
-		ZIndex = 5,
+		Position = UDim2.fromOffset(20, 124),
+		Size = UDim2.fromOffset(216, 20),
+		ZIndex = 4,
 	}, banner)
 	rounded(stateChip, 5)
 	local stateChipStroke = stroke(stateChip, PAL.StrokeSoft, 1)
@@ -1406,95 +1640,181 @@ local function buildHome(ctx: any, page: any)
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(9, 7),
 		Size = UDim2.fromOffset(6, 6),
-		ZIndex = 6,
+		ZIndex = 5,
 	}, stateChip)
 	rounded(stateDot, 3)
 	local stateLabel = makeLabel({
 		Parent = stateChip,
 		Position = UDim2.fromOffset(22, 4),
-		Size = UDim2.fromOffset(176, 13),
+		Size = UDim2.fromOffset(188, 12),
 		Font = FONT_BOLD,
-		Text = "ENGINE : OFF",
+		Text = "AUTO FIGHT : OFF",
 		TextColor3 = PAL.Muted,
 		TextSize = 9,
-		ZIndex = 6,
-	})
-
-	addDivider(banner, 360, 14, 1, PAL.StrokeSoft).Size = UDim2.fromOffset(1, 124)
-	makeLabel({
-		Parent = banner,
-		Position = UDim2.fromOffset(378, 15),
-		Size = UDim2.fromOffset(100, 12),
-		Font = FONT_BOLD,
-		Text = "LIVE STATUS",
-		TextColor3 = PAL.Dim,
-		TextSize = 8,
 		ZIndex = 5,
 	})
-	local statusValue = makeLabel({
-		Parent = banner,
-		Position = UDim2.fromOffset(466, 11),
-		Size = UDim2.fromOffset(158, 24),
+
+	local serverCard = makePanel(ctx, page, 24, 248, 392, 126, { radius = 8 })
+	makeLabel({ Parent = serverCard, Position = UDim2.fromOffset(16, 13), Size = UDim2.fromOffset(20, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = serverCard, Position = UDim2.fromOffset(39, 9), Size = UDim2.fromOffset(200, 22), Font = FONT_HEAD, Text = "SERVER CONTROL", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	makeLabel({ Parent = serverCard, Position = UDim2.fromOffset(286, 15), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "SHORTCUTS", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(serverCard, 16, 38, 360)
+
+	local function makeCommandRow(x: number, y: number, w: number, title: string, sub: string, onClick: any): any
+		local button = makeButton({
+			Parent = serverCard,
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(w, 34),
+			BackgroundColor3 = PAL.Raised,
+			BackgroundTransparency = 0,
+			ZIndex = 5,
+		})
+		rounded(button, 6)
+		local buttonStroke = stroke(button, PAL.StrokeSoft, 1)
+		makeLabel({ Parent = button, Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(260, 13), Font = FONT_BOLD, Text = title, TextColor3 = PAL.Text, TextSize = 10, ZIndex = 6 })
+		makeLabel({ Parent = button, Position = UDim2.fromOffset(14, 17), Size = UDim2.fromOffset(260, 12), Font = FONT_BODY, Text = sub, TextColor3 = PAL.Dim, TextSize = 9, ZIndex = 6 })
+		local arrow = makeLabel({ Parent = button, Position = UDim2.fromOffset(w - 28, 7), Size = UDim2.fromOffset(16, 18), Font = FONT_HEAD, Text = ">", TextColor3 = PAL.Dim, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+		attachPress(ctx, button)
+		track(ctx, button.MouseEnter, function()
+			TweenService:Create(button, TWEEN_FAST, { BackgroundColor3 = PAL.RaisedHover }):Play()
+			TweenService:Create(buttonStroke, TWEEN_FAST, { Color = PAL.Stroke }):Play()
+			TweenService:Create(arrow, TWEEN_FAST, { TextColor3 = PAL.AccentSoft, Position = UDim2.fromOffset(w - 25, 7) }):Play()
+		end)
+		track(ctx, button.MouseLeave, function()
+			TweenService:Create(button, TWEEN_FAST, { BackgroundColor3 = PAL.Raised }):Play()
+			TweenService:Create(buttonStroke, TWEEN_FAST, { Color = PAL.StrokeSoft }):Play()
+			TweenService:Create(arrow, TWEEN_FAST, { TextColor3 = PAL.Dim, Position = UDim2.fromOffset(w - 28, 7) }):Play()
+		end)
+		track(ctx, button.Activated, function()
+			if onClick then
+				onClick()
+			end
+		end)
+		return button
+	end
+
+	local rejoinButton = makeCommandRow(16, 46, 360, "REJOIN SERVER", "Reset session state", function()
+		local ok, message = rejoinCurrentServer()
+		if ok then
+			notify(ctx, message, PAL.AccentSoft)
+		else
+			notify(ctx, message, PAL.Ember)
+		end
+	end)
+	local hopButton = makeCommandRow(16, 84, 360, "SERVER HOP", "Move to a fresh server", function()
+		notify(ctx, "Finding a fresh server...", PAL.AccentSoft)
+		task.spawn(function()
+			local ok, message = hopToFreshServer()
+			if ok then
+				notify(ctx, message, PAL.Success)
+			else
+				notify(ctx, message, PAL.Ember)
+			end
+		end)
+	end)
+	rejoinButton.Name = "RejoinButton"
+	hopButton.Name = "HopButton"
+
+	local liveCard = makePanel(ctx, page, 432, 248, 232, 126, { radius = 8 })
+	local liveRing = new("Frame", {
+		Name = "LiveRing",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(13, 50),
+		Size = UDim2.fromOffset(13, 13),
+		ZIndex = 5,
+	}, liveCard)
+	rounded(liveRing, 7)
+	local liveRingStroke = stroke(liveRing, PAL.AccentDeep, 1, 0.45)
+	makeLabel({ Parent = liveCard, Position = UDim2.fromOffset(14, 13), Size = UDim2.fromOffset(20, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = liveCard, Position = UDim2.fromOffset(38, 10), Size = UDim2.fromOffset(170, 20), Font = FONT_HEAD, Text = "LIVE STATUS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	addDivider(liveCard, 14, 38, 204)
+	local liveDot = new("Frame", {
+		Name = "LiveDot",
+		Active = false,
+		BackgroundColor3 = PAL.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(16, 53),
+		Size = UDim2.fromOffset(7, 7),
+		ZIndex = 5,
+	}, liveCard)
+	rounded(liveDot, 4)
+	local liveStatusLabel = makeLabel({
+		Parent = liveCard,
+		Position = UDim2.fromOffset(30, 44),
+		Size = UDim2.fromOffset(188, 24),
 		Font = FONT_HEAD,
-		Text = "STANDBY",
-		TextColor3 = PAL.Dim,
+		Text = "Ready",
+		TextColor3 = PAL.Text,
 		TextSize = 19,
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 5,
 	})
-	local targetValue = makeStatRow(banner, 42, "TARGET", 470, 154, 12, 378, 78)
-	local enemiesValue = makeStatRow(banner, 64, "ENEMIES", 470, 154, 12, 378, 78)
-	local planValue = makeStatRow(banner, 86, "ACTIVE PLAN", 470, 154, 12, 378, 78)
-	local pingValue = makeStatRow(banner, 108, "PING", 470, 154, 12, 378, 78)
+	makeLabel({ Parent = liveCard, Position = UDim2.fromOffset(16, 78), Size = UDim2.fromOffset(120, 11), Font = FONT_BOLD, Text = "CHAIN", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	local liveEcho = makeLabel({
+		Parent = liveCard,
+		Position = UDim2.fromOffset(16, 92),
+		Size = UDim2.fromOffset(200, 12),
+		Font = FONT_BOLD,
+		Text = "chain idle",
+		TextColor3 = PAL.Muted,
+		TextSize = 9,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 5,
+	})
+	ctx.homeLiveRing = liveRing
 
-	local fightCard = makePanel(ctx, page, 24, 242, 312, 148, { radius = 8 })
-	makeLabel({ Parent = fightCard, Position = UDim2.fromOffset(16, 11), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
-	makeLabel({ Parent = fightCard, Position = UDim2.fromOffset(40, 7), Size = UDim2.fromOffset(170, 22), Font = FONT_HEAD, Text = "FIGHT BRAIN", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
-	local fightState = makeLabel({ Parent = fightCard, Position = UDim2.fromOffset(196, 14), Size = UDim2.fromOffset(100, 12), Font = FONT_BOLD, Text = "OFFLINE", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(fightCard, 16, 36, 280)
-	local recordValue = makeStatRow(fightCard, 44, "RECORD", 132, 164)
-	local kdValue = makeStatRow(fightCard, 68, "K / D", 132, 164)
-	local rewardValue = makeStatRow(fightCard, 92, "AVG REWARD", 132, 164)
-	local contextValue = makeStatRow(fightCard, 116, "CONTEXTS", 132, 164)
+	local creditsCard = makePanel(ctx, page, 24, 386, 640, 146, { radius = 8 })
+	makeLabel({ Parent = creditsCard, Position = UDim2.fromOffset(16, 12), Size = UDim2.fromOffset(20, 16), Font = FONT_HEAD, Text = "03", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = creditsCard, Position = UDim2.fromOffset(38, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "CREDITS", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	makeLabel({ Parent = creditsCard, Position = UDim2.fromOffset(400, 15), Size = UDim2.fromOffset(224, 12), Font = FONT_BOLD, Text = "CONTRIBUTORS", TextColor3 = PAL.Dim, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(creditsCard, 16, 36, 608)
 
-	local blockCard = makePanel(ctx, page, 352, 242, 312, 148, { radius = 8 })
-	makeLabel({ Parent = blockCard, Position = UDim2.fromOffset(16, 11), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
-	makeLabel({ Parent = blockCard, Position = UDim2.fromOffset(40, 7), Size = UDim2.fromOffset(170, 22), Font = FONT_HEAD, Text = "AUTO BLOCK", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
-	local blockState = makeLabel({ Parent = blockCard, Position = UDim2.fromOffset(196, 14), Size = UDim2.fromOffset(100, 12), Font = FONT_BOLD, Text = "OFFLINE", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(blockCard, 16, 36, 280)
-	local blocksValue = makeStatRow(blockCard, 44, "BLOCKS", 132, 164)
-	local reactionsValue = makeStatRow(blockCard, 68, "REACTIONS", 132, 164)
-	local lastReactionValue = makeStatRow(blockCard, 92, "LAST REACTION", 108, 188)
-	local humanizeValue = makeStatRow(blockCard, 116, "HUMANIZE", 132, 164)
-
-	local credits = makePanel(ctx, page, 24, 398, 640, 132, { radius = 8 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(16, 11), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "03", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(40, 7), Size = UDim2.fromOffset(160, 22), Font = FONT_HEAD, Text = "CREDITS", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(500, 14), Size = UDim2.fromOffset(124, 12), Font = FONT_BOLD, Text = "ATTRIBUTION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(credits, 16, 36, 608)
-
-	local badgeAB = new("Frame", { Name = "CreditsAB", Active = false, BackgroundColor3 = PAL.AccentTint, BorderSizePixel = 0, Position = UDim2.fromOffset(16, 44), Size = UDim2.fromOffset(34, 34), ZIndex = 5 }, credits)
-	rounded(badgeAB, 7)
-	stroke(badgeAB, PAL.AccentDeep, 1)
-	makeLabel({ Parent = badgeAB, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "AB", TextColor3 = PAL.AccentSoft, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 6 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 42), Size = UDim2.fromOffset(380, 11), Font = FONT_BOLD, Text = "AUTO BLOCK - ORIGINAL WORK", TextColor3 = PAL.AccentSoft, TextSize = 8, ZIndex = 5 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 55), Size = UDim2.fromOffset(420, 16), Font = FONT_BOLD, Text = "Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.Text, TextSize = 11, ZIndex = 5 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(500, 48), Size = UDim2.fromOffset(124, 24), Font = FONT_BODY, Text = "MIT License with Attribution Requirement", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-
-	local badgeSS = new("Frame", { Name = "CreditsSS", Active = false, BackgroundColor3 = PAL.SurfaceHi, BorderSizePixel = 0, Position = UDim2.fromOffset(16, 86), Size = UDim2.fromOffset(34, 34), ZIndex = 5 }, credits)
-	rounded(badgeSS, 7)
-	stroke(badgeSS, PAL.StrokeSoft, 1)
-	makeLabel({ Parent = badgeSS, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "SS", TextColor3 = PAL.Muted, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 6 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 84), Size = UDim2.fromOffset(380, 11), Font = FONT_BOLD, Text = "SIGMA AND SKIBIDI FIGHTS", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(60, 97), Size = UDim2.fromOffset(430, 15), Font = FONT_BOLD, Text = "Autonomous TSB fight brain with a blackflash control panel", TextColor3 = PAL.Text, TextSize = 10, ZIndex = 5 })
-	makeLabel({ Parent = credits, Position = UDim2.fromOffset(520, 96), Size = UDim2.fromOffset(104, 16), Font = FONT_HEAD, Text = "v" .. SSF.Version, TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local credits = {
+		{ role = "OWNER", name = "@amysteryman765", sub = "Creator", initial = "A", tint = Color3.fromRGB(255, 70, 86) },
+		{ role = "HELPER", name = "DeepSeek V4.1", sub = "Script helper", initial = "D", tint = Color3.fromRGB(108, 132, 244) },
+		{ role = "TESTER", name = "@drunkborne", sub = "Testing", initial = "T", tint = Color3.fromRGB(224, 158, 82) },
+		{ role = "MIT", name = "Ayer @aristooey", sub = "Auto Block: Original work by Ayer (@aristooey)", initial = "M", tint = Color3.fromRGB(70, 184, 154) },
+	}
+	for creditIndex, info in ipairs(credits) do
+		local column = (creditIndex - 1) % 2
+		local row = math.floor((creditIndex - 1) / 2)
+		local x = 16 + column * 308
+		local y = 44 + row * 46
+		local avatar = new("Frame", {
+			Name = "Avatar",
+			Active = false,
+			BackgroundColor3 = PAL.SurfaceHi,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(38, 38),
+			ZIndex = 5,
+		}, creditsCard)
+		rounded(avatar, 19)
+		stroke(avatar, info.tint, 1.5)
+		makeLabel({
+			Parent = avatar,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromScale(1, 1),
+			Font = FONT_HEAD,
+			Text = info.initial,
+			TextColor3 = PAL.Text,
+			TextSize = 17,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			ZIndex = 6,
+		})
+		makeLabel({ Parent = creditsCard, Position = UDim2.fromOffset(x + 46, y - 3), Size = UDim2.fromOffset(200, 11), Font = FONT_BOLD, Text = info.role, TextColor3 = PAL.AccentSoft, TextSize = 9, ZIndex = 5 })
+		makeLabel({ Parent = creditsCard, Position = UDim2.fromOffset(x + 46, y + 9), Size = UDim2.fromOffset(240, 17), Font = FONT_BOLD, Text = info.name, TextColor3 = PAL.Text, TextSize = 13, ZIndex = 5 })
+		makeLabel({ Parent = creditsCard, Position = UDim2.fromOffset(x + 46, y + 27), Size = UDim2.fromOffset(236, 12), Font = FONT_BODY, Text = info.sub, TextColor3 = PAL.Dim, TextSize = 9, ZIndex = 5 })
+	end
 
 	addRefresher(ctx, function()
 		local fightOn = config.Fights.Enabled == true
 		local blockOn = config.AutoBlock.Enabled == true
 		local trainingOn = config.Brain.Training == true
 		local brain = readBrainStats(ctx)
-		local blockStats = readBlockStats(ctx)
 
 		local playerCount = 0
 		local okPlayers, list = pcall(function()
@@ -1509,93 +1829,70 @@ local function buildHome(ctx: any, page: any)
 		end
 		playerCountLabel.Text = string.format("<font color=\"rgb(242,239,235)\">%d</font><font color=\"rgb(118,122,138)\"> / %d</font>", playerCount, maxPlayers)
 
-		local statusText = "STANDBY"
-		local statusColor = PAL.Dim
+		for metricIndex, metric in ipairs(metricDefs) do
+			metricValues[metricIndex].Text = metric.get()
+		end
+		local ms = pingMilliseconds()
+		profilePingLabel.Text = pingText(ms)
+		profilePingLabel.TextColor3 = pingColor(ms)
+
+		stateLabel.Text = fightOn and "AUTO FIGHT : ON" or "AUTO FIGHT : OFF"
+		stateLabel.TextColor3 = fightOn and PAL.Text or PAL.Muted
+		stateDot.BackgroundColor3 = fightOn and PAL.Accent or PAL.Dim
+		stateChipStroke.Color = fightOn and Color3.fromRGB(120, 34, 46) or PAL.StrokeSoft
+
+		local targetMode = config.Fights.TargetMode == "Target" and "Target" or "Auto"
+		local statusText = "Ready"
+		local statusColor = PAL.Text
 		if fightOn then
 			if trainingOn then
-				statusText = "TRAINING"
+				statusText = "Training"
 				statusColor = PAL.Success
+			elseif targetMode == "Target" then
+				statusText = "Locked On"
+				statusColor = PAL.AccentSoft
 			else
-				statusText = "ARMED"
+				statusText = "Fighting"
 				statusColor = PAL.AccentSoft
 			end
 		elseif blockOn then
-			statusText = "BLOCK ONLY"
+			statusText = "Block Only"
 			statusColor = PAL.Ember
 		end
-		statusValue.Text = statusText
-		statusValue.TextColor3 = statusColor
-
-		stateLabel.Text = fightOn and "ENGINE : ON" or "ENGINE : OFF"
-		stateLabel.TextColor3 = fightOn and PAL.Text or PAL.Muted
-		stateDot.BackgroundColor3 = fightOn and PAL.Accent or (blockOn and PAL.Ember or PAL.Dim)
-		stateChipStroke.Color = fightOn and PAL.AccentDeep or PAL.StrokeSoft
+		liveStatusLabel.Text = statusText
+		liveStatusLabel.TextColor3 = statusColor
+		liveDot.BackgroundColor3 = statusColor
+		liveRingStroke.Color = fightOn and PAL.AccentDeep or PAL.StrokeSoft
+		liveRingStroke.Transparency = fightOn and 0.25 or 0.85
 
 		local targetNameText = tostring(brain.target or "none")
-		if targetNameText == "" or targetNameText == "none" then
-			targetValue.Text = "--"
-			targetValue.TextColor3 = PAL.Dim
-		else
-			targetValue.Text = targetNameText
-			targetValue.TextColor3 = PAL.Text
-		end
-		enemiesValue.Text = tostring(tonumber(brain.enemies) or 0)
-		enemiesValue.TextColor3 = (tonumber(brain.enemies) or 0) > 0 and PAL.Text or PAL.Dim
 		local planText = tostring(brain.activePlan or "none")
-		if planText == "" or planText == "none" then
-			planValue.Text = "--"
-			planValue.TextColor3 = PAL.Dim
-		else
-			planValue.Text = planText
-			planValue.TextColor3 = PAL.AccentSoft
-		end
-		local ms = pingMilliseconds()
-		pingValue.Text = pingText(ms)
-		pingValue.TextColor3 = pingColor(ms)
-
-		fightState.Text = fightOn and (trainingOn and "LEARNING" or "RUNNING") or "OFFLINE"
-		fightState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
-		local wins = tonumber(brain.wins) or 0
-		local losses = tonumber(brain.losses) or 0
-		local kills = tonumber(brain.kills) or 0
-		local deaths = tonumber(brain.deaths) or 0
-		recordValue.Text = string.format("%dW / %dL", roundValue(wins), roundValue(losses))
-		recordValue.TextColor3 = fightOn and PAL.Text or PAL.Muted
-		kdValue.Text = string.format("%d / %d", roundValue(kills), roundValue(deaths))
-		kdValue.TextColor3 = fightOn and PAL.Text or PAL.Muted
-		local avg = tonumber(brain.avgReward) or 0
-		rewardValue.Text = formatReward(avg)
-		rewardValue.TextColor3 = avg > 0 and PAL.Success or (avg < 0 and PAL.AccentSoft or PAL.Muted)
-		contextValue.Text = tostring(roundValue(tonumber(brain.contextCount) or 0))
-		contextValue.TextColor3 = fightOn and PAL.Text or PAL.Muted
-
-		blockState.Text = blockOn and "ACTIVE" or "OFFLINE"
-		blockState.TextColor3 = blockOn and PAL.AccentSoft or PAL.Dim
-		blocksValue.Text = formatCount(blockStats.blocks or 0)
-		blocksValue.TextColor3 = blockOn and PAL.Text or PAL.Muted
-		reactionsValue.Text = formatCount(blockStats.reactions or 0)
-		reactionsValue.TextColor3 = blockOn and PAL.Text or PAL.Muted
-		local lastMs = tonumber(blockStats.lastReactionMs) or 0
-		local lastKind = tostring(blockStats.lastKind or "none")
-		if lastMs > 0 then
-			if lastKind ~= "" and lastKind ~= "none" then
-				lastReactionValue.Text = string.format("%d ms - %s", roundValue(lastMs), truncate(lastKind, 10))
+		if fightOn then
+			if targetNameText ~= "none" and targetNameText ~= "" then
+				if planText ~= "none" and planText ~= "" then
+					liveEcho.Text = targetNameText .. "  -  " .. planText
+				else
+					liveEcho.Text = targetNameText
+				end
+			elseif targetMode == "Target" and tostring(config.Fights.TargetLabel or "") ~= "" then
+				liveEcho.Text = "Waiting for " .. tostring(config.Fights.TargetLabel)
 			else
-				lastReactionValue.Text = string.format("%d ms", roundValue(lastMs))
+				liveEcho.Text = "Scanning for targets"
 			end
-			lastReactionValue.TextColor3 = PAL.AccentSoft
+			liveEcho.TextColor3 = PAL.Muted
+		elseif blockOn then
+			liveEcho.Text = "Block reactions armed"
+			liveEcho.TextColor3 = PAL.Ember
 		else
-			lastReactionValue.Text = "--"
-			lastReactionValue.TextColor3 = PAL.Dim
+			liveEcho.Text = "chain idle"
+			liveEcho.TextColor3 = PAL.Muted
 		end
-		humanizeValue.Text = config.AutoBlock.Humanize == true and "ON" or "OFF"
-		humanizeValue.TextColor3 = config.AutoBlock.Humanize == true and PAL.Success or PAL.Muted
 	end)
 end
 
-local function buildFight(ctx: any, page: any)
+local function buildMain(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "02", "FIGHT", "AUTONOMOUS COMBAT")
+	pageHeader(ctx, page, "02", "MAIN", "AUTO FIGHT")
 
 	makeLabel({
 		Parent = page,
@@ -1623,8 +1920,8 @@ local function buildFight(ctx: any, page: any)
 	local masterCard = makePanel(ctx, page, 24, 82, 640, 74, { tinted = true, radius = 9 })
 	addRail(masterCard, 74)
 	makeIcon(masterCard, 16, 17, 40, "AF", true, 8)
-	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 8), Size = UDim2.fromOffset(300, 26), Font = FONT_HEAD, Text = "AUTO FIGHT MASTER", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
-	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(310, 14), Font = FONT_BODY, Text = "Runs the fight brain and humanized auto block together.", TextColor3 = PAL.Muted, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 8), Size = UDim2.fromOffset(220, 26), Font = FONT_HEAD, Text = "AUTO FIGHT", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
+	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(320, 14), Font = FONT_BODY, Text = "Runs the fight brain and humanized auto block together.", TextColor3 = PAL.Muted, TextSize = 9, ZIndex = 5 })
 	makeLabel({ Parent = masterCard, Position = UDim2.fromOffset(386, 31), Size = UDim2.fromOffset(42, 11), Font = FONT_BOLD, Text = "HOTKEY", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
 	local keyBadge = new("Frame", { Name = "KeyBadge", Active = false, BackgroundColor3 = PAL.BaseDeep, BorderSizePixel = 0, Position = UDim2.fromOffset(430, 24), Size = UDim2.fromOffset(46, 22), ZIndex = 5 }, masterCard)
 	rounded(keyBadge, 4)
@@ -1642,124 +1939,369 @@ local function buildFight(ctx: any, page: any)
 			end
 		end,
 	})
+
+	local openSelector = function() end
+	local closeSelector = function() end
+	local selectTarget = function(_key: string, _label: string) end
+
+	local targetCard = makePanel(ctx, page, 24, 164, 640, 180, { radius = 8 })
+	makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(240, 22), Font = FONT_HEAD, Text = "TARGET SELECTOR", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
+	makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(440, 15), Size = UDim2.fromOffset(184, 11), Font = FONT_BOLD, Text = "AUTO OR LOCKED", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(targetCard, 16, 36, 608)
+
+	makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(16, 45), Size = UDim2.fromOffset(140, 11), Font = FONT_BOLD, Text = "CURRENT TARGET", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	local modeChip = new("Frame", {
+		Name = "ModeChip",
+		Active = false,
+		BackgroundColor3 = PAL.AccentTint,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(500, 45),
+		Size = UDim2.fromOffset(124, 22),
+		ZIndex = 5,
+	}, targetCard)
+	rounded(modeChip, 5)
+	local modeChipStroke = stroke(modeChip, PAL.AccentDeep, 1)
+	local modeChipLabel = makeLabel({ Parent = modeChip, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_BOLD, Text = "AUTO", TextColor3 = PAL.AccentSoft, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 6 })
+	local currentTargetLabel = makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(16, 58), Size = UDim2.fromOffset(470, 26), Font = FONT_HEAD, Text = "Nearest Enemy", TextColor3 = PAL.Text, TextSize = 19, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+	local currentTargetSub = makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(16, 86), Size = UDim2.fromOffset(608, 13), Font = FONT_BODY, Text = "", TextColor3 = PAL.Muted, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(16, 108), Size = UDim2.fromOffset(300, 11), Font = FONT_BOLD, Text = "SELECT A TARGET", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+
+	local selectorButton = makeActionButton(ctx, targetCard, 16, 124, 300, 42, "TARGET SELECTOR", "accent", function()
+		openSelector()
+	end, { fontSize = 11 })
+	local autoButton = makeActionButton(ctx, targetCard, 328, 124, 296, 42, "AUTO", "default", function()
+		if type(ctx.api.setTargetMode) == "function" then
+			pcall(ctx.api.setTargetMode, "Auto")
+		end
+		closeSelector()
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end, { fontSize = 11 })
+
+	local statusCard = makePanel(ctx, page, 24, 358, 640, 92, { radius = 8 })
+	makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 20), Font = FONT_HEAD, Text = "TARGET STATUS", TextColor3 = PAL.Text, TextSize = 15, ZIndex = 5 })
+	makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(480, 14), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "READ ONLY", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(statusCard, 16, 34, 608)
+	local statusModeValue = makeStatRow(statusCard, 44, "MODE", 104, 140, 11, 16, 80)
+	local statusEnemiesValue = makeStatRow(statusCard, 66, "ENEMIES", 104, 140, 11, 16, 80)
+	local statusTargetValue = makeStatRow(statusCard, 44, "TARGET", 370, 254, 11, 264, 96)
+	local statusPlanValue = makeStatRow(statusCard, 66, "ACTIVE PLAN", 370, 254, 11, 264, 96)
+
+	makeLabel({
+		Parent = page,
+		Position = UDim2.fromOffset(24, 462),
+		Size = UDim2.fromOffset(640, 40),
+		Font = FONT_BODY,
+		Text = "AUTO picks the nearest enemy and keeps fighting it until it is down. TARGET SELECTOR locks one player or the dummy and ignores everyone else. Auto and Target cannot be active together.",
+		TextColor3 = PAL.Dim,
+		TextSize = 9,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 5,
+	})
+
+	local modal = new("Frame", {
+		Name = "TargetModal",
+		Active = true,
+		BackgroundColor3 = PAL.BaseDeep,
+		BackgroundTransparency = 0.18,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(688, 548),
+		Visible = false,
+		ZIndex = 40,
+	}, page)
+	local modalPanel = new("Frame", {
+		Name = "Panel",
+		Active = false,
+		BackgroundColor3 = PAL.Surface,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(64, 48),
+		Size = UDim2.fromOffset(560, 452),
+		ZIndex = 41,
+	}, modal)
+	rounded(modalPanel, 10)
+	stroke(modalPanel, PAL.Edge, 1)
+	paintGradient(modalPanel, Color3.fromRGB(35, 39, 52), Color3.fromRGB(13, 15, 21), 90)
+	makeLabel({ Parent = modalPanel, Position = UDim2.fromOffset(20, 12), Size = UDim2.fromOffset(300, 24), Font = FONT_HEAD, Text = "TARGET SELECTOR", TextColor3 = PAL.Text, TextSize = 19, ZIndex = 44 })
+	makeLabel({ Parent = modalPanel, Position = UDim2.fromOffset(20, 38), Size = UDim2.fromOffset(320, 11), Font = FONT_BOLD, Text = "PLAYERS IN SERVER + DUMMY", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 44 })
+	makeActionButton(ctx, modalPanel, 468, 14, 76, 26, "CLOSE", "ghost", function()
+		closeSelector()
+	end, { fontSize = 8 })
+	addDivider(modalPanel, 16, 66, 528)
+
+	local listFrame = new("ScrollingFrame", {
+		Name = "TargetList",
+		Active = true,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(16, 74),
+		Size = UDim2.fromOffset(528, 350),
+		CanvasSize = UDim2.fromOffset(0, 0),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = PAL.AccentDeep,
+		ElasticBehavior = Enum.ElasticBehavior.Never,
+		ClipsDescendants = true,
+		ZIndex = 44,
+	}, modalPanel)
+	local emptyLabel = makeLabel({
+		Parent = listFrame,
+		Position = UDim2.fromOffset(8, 16),
+		Size = UDim2.fromOffset(480, 24),
+		Font = FONT_BODY,
+		Text = "No other players or dummy found in this server.",
+		TextColor3 = PAL.Muted,
+		TextSize = 10,
+		Visible = false,
+		ZIndex = 45,
+	})
+	makeLabel({ Parent = modalPanel, Position = UDim2.fromOffset(16, 432), Size = UDim2.fromOffset(528, 12), Font = FONT_BOLD, Text = "Selecting a target turns Auto off. AUTO turns the lock off.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 44 })
+
+	local selectorOpen = false
+	local rowCache = {}
+
+	local function paintRow(row: any, hover: boolean)
+		if row.active then
+			row.button.BackgroundColor3 = PAL.AccentTint
+			row.buttonStroke.Color = PAL.AccentDeep
+			row.nameLabel.TextColor3 = PAL.Text
+			row.tagLabel.TextColor3 = PAL.AccentSoft
+		elseif not row.selectable then
+			row.button.BackgroundColor3 = PAL.Surface
+			row.buttonStroke.Color = PAL.StrokeSoft
+			row.nameLabel.TextColor3 = PAL.Muted
+			row.tagLabel.TextColor3 = PAL.Dim
+		elseif hover then
+			row.button.BackgroundColor3 = PAL.RaisedHover
+			row.buttonStroke.Color = PAL.AccentSoft
+			row.nameLabel.TextColor3 = PAL.Text
+			row.tagLabel.TextColor3 = PAL.AccentSoft
+		else
+			row.button.BackgroundColor3 = PAL.Raised
+			row.buttonStroke.Color = PAL.StrokeSoft
+			row.nameLabel.TextColor3 = PAL.Text
+			row.tagLabel.TextColor3 = PAL.Muted
+		end
+	end
+
+	local function makeRow(key: string)
+		local button = makeButton({
+			Parent = listFrame,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(512, 48),
+			BackgroundColor3 = PAL.Raised,
+			BackgroundTransparency = 0,
+			ZIndex = 45,
+		})
+		rounded(button, 6)
+		local buttonStroke = stroke(button, PAL.StrokeSoft, 1)
+		local avatar = new("Frame", {
+			Name = "Badge",
+			Active = false,
+			BackgroundColor3 = PAL.White,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(10, 8),
+			Size = UDim2.fromOffset(32, 32),
+			ZIndex = 46,
+		}, button)
+		rounded(avatar, 8)
+		stroke(avatar, PAL.AccentDeep, 1)
+		paintGradient(avatar, Color3.fromRGB(58, 18, 26), PAL.BaseDeep, 90)
+		local initialLabel = makeLabel({ Parent = avatar, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), Font = FONT_HEAD, Text = "?", TextColor3 = PAL.AccentSoft, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 47 })
+		local nameLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(52, 7), Size = UDim2.fromOffset(330, 18), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Text, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 46 })
+		local subLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(52, 26), Size = UDim2.fromOffset(380, 13), Font = FONT_BODY, Text = "", TextColor3 = PAL.Muted, TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 46 })
+		local tagLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(420, 16), Size = UDim2.fromOffset(78, 14), Font = FONT_HEAD, Text = "", TextColor3 = PAL.Muted, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 46 })
+		local row: any = {
+			key = key,
+			button = button,
+			buttonStroke = buttonStroke,
+			initialLabel = initialLabel,
+			nameLabel = nameLabel,
+			subLabel = subLabel,
+			tagLabel = tagLabel,
+			active = false,
+			selectable = true,
+			hover = false,
+			dataKey = "",
+			dataLabel = "",
+		}
+		attachPress(ctx, button)
+		track(ctx, button.MouseEnter, function()
+			row.hover = true
+			paintRow(row, true)
+		end)
+		track(ctx, button.MouseLeave, function()
+			row.hover = false
+			paintRow(row, false)
+		end)
+		track(ctx, button.Activated, function()
+			if row.selectable and row.dataKey ~= "" then
+				selectTarget(row.dataKey, row.dataLabel)
+			end
+		end)
+		return row
+	end
+
+	openSelector = function()
+		selectorOpen = true
+		modal.Visible = true
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end
+	closeSelector = function()
+		selectorOpen = false
+		modal.Visible = false
+	end
+	selectTarget = function(key: string, label: string)
+		if type(ctx.api.setTargetMode) == "function" then
+			pcall(ctx.api.setTargetMode, "Target", key, label)
+		end
+		closeSelector()
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end
+
 	addRefresher(ctx, function()
 		local fightOn = config.Fights.Enabled == true
 		local trainingOn = config.Brain.Training == true
+		local locked = config.Fights.TargetMode == "Target"
+		local brain = readBrainStats(ctx)
+
 		masterSwitch.set(fightOn, false)
 		masterState.Text = fightOn and "ON" or "OFF"
 		masterState.TextColor3 = fightOn and PAL.AccentSoft or PAL.Muted
 		keyBadgeLabel.Text = keyLabel(config.Keys.Toggle)
-		headerState.Text = fightOn and (trainingOn and "TRAINING" or "ARMED") or "OFFLINE"
+		headerState.Text = fightOn and (trainingOn and "TRAINING" or (locked and "LOCKED" or "ARMED")) or "OFFLINE"
 		headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
-	end)
 
-	local styleCard = makePanel(ctx, page, 24, 164, 640, 112, { radius = 8 })
-	makeLabel({ Parent = styleCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "FIGHT STYLE", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	makeLabel({ Parent = styleCard, Position = UDim2.fromOffset(480, 15), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "BRAIN BIAS", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(styleCard, 16, 34, 608)
-	local styles = {
-		{ id = "Normal", title = "NORMAL", sub = "Balanced fundamentals" },
-		{ id = "Adaptive", title = "ADAPTIVE", sub = "Reads the fight" },
-		{ id = "Defensive", title = "DEFENSIVE", sub = "Guards and counters" },
-		{ id = "Aggressive", title = "AGGRESSIVE", sub = "Presses the advantage" },
-	}
-	for index, item in ipairs(styles) do
-		local styleId: string = item.id
-		local tileX = 16 + (index - 1) * 154
-		makeStyleTile(ctx, styleCard, tileX, 46, 146, 54, item.title, item.sub, function()
-			return config.Fights.Style == styleId
-		end, function()
-			config.Fights.Style = styleId
-			if ctx.refreshAll then
-				ctx.refreshAll()
+		if locked then
+			local label = tostring(config.Fights.TargetLabel or "")
+			if label == "" then
+				label = tostring(config.Fights.TargetKey or "Selected Target")
 			end
-		end)
-	end
+			currentTargetLabel.Text = label
+			currentTargetSub.Text = "Locked to one target. Waits if it dies or respawns and ignores everyone else."
+			modeChipLabel.Text = "LOCKED"
+			modeChipLabel.TextColor3 = PAL.Text
+			modeChip.BackgroundColor3 = PAL.AccentDeep
+			modeChipStroke.Color = PAL.Accent
+			selectorButton.setText("TARGET SELECTOR  [ACTIVE]")
+			autoButton.setText("AUTO")
+		else
+			local liveTarget = tostring(brain.target or "none")
+			if liveTarget ~= "" and liveTarget ~= "none" then
+				currentTargetLabel.Text = liveTarget
+			else
+				currentTargetLabel.Text = "Nearest Enemy"
+			end
+			currentTargetSub.Text = "Fights the nearest enemy and sticks to it until it is down."
+			modeChipLabel.Text = "AUTO"
+			modeChipLabel.TextColor3 = PAL.AccentSoft
+			modeChip.BackgroundColor3 = PAL.AccentTint
+			modeChipStroke.Color = PAL.AccentDeep
+			selectorButton.setText("TARGET SELECTOR")
+			autoButton.setText("AUTO  [ACTIVE]")
+		end
 
-	local capsCard = makePanel(ctx, page, 24, 284, 640, 112, { radius = 8 })
-	makeLabel({ Parent = capsCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "CAPABILITIES", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	makeLabel({ Parent = capsCard, Position = UDim2.fromOffset(440, 15), Size = UDim2.fromOffset(184, 11), Font = FONT_BOLD, Text = "FEATURE TOGGLES", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(capsCard, 16, 34, 608)
-	local capabilities = {
-		{ field = "UseSkills", label = "SKILLS", sub = "1-4 and ultimate R" },
-		{ field = "UseCombos", label = "COMBOS", sub = "Chained move strings" },
-		{ field = "UseTechs", label = "TECHS", sub = "Dash and cancel techs" },
-		{ field = "UseDashes", label = "DASHES", sub = "Forward and back Q" },
-		{ field = "UseSideDashes", label = "SIDE DASHES", sub = "A and D evasive Q" },
-		{ field = "AutoAim", label = "AUTO AIM", sub = "Faces target while acting" },
-	}
-	for index, item in ipairs(capabilities) do
-		local fieldName: string = item.field
-		local column = (index - 1) % 3
-		local row = math.floor((index - 1) / 3)
-		local cellX = 16 + column * 204
-		local cellY = 42 + row * 31
-		makeMiniToggle(ctx, capsCard, cellX, cellY, 192, item.label, item.sub, function()
-			return config.Fights[fieldName] == true
-		end, function(on: boolean)
-			config.Fights[fieldName] = on == true
-		end)
-	end
+		statusModeValue.Text = locked and "TARGET" or "AUTO"
+		statusModeValue.TextColor3 = locked and PAL.AccentSoft or PAL.Text
+		local enemies = tonumber(brain.enemies) or 0
+		statusEnemiesValue.Text = enemies == 1 and "1 enemy" or string.format("%d enemies", enemies)
+		statusEnemiesValue.TextColor3 = enemies > 0 and PAL.Text or PAL.Dim
+		local shownTarget = tostring(brain.target or "none")
+		if shownTarget == "" or shownTarget == "none" then
+			if locked and tostring(config.Fights.TargetLabel or "") ~= "" then
+				shownTarget = "waiting for " .. tostring(config.Fights.TargetLabel)
+			else
+				shownTarget = "--"
+			end
+		end
+		statusTargetValue.Text = shownTarget
+		statusTargetValue.TextColor3 = shownTarget == "--" and PAL.Dim or PAL.Text
+		local planText = tostring(brain.activePlan or "none")
+		if planText == "" or planText == "none" then
+			statusPlanValue.Text = "--"
+			statusPlanValue.TextColor3 = PAL.Dim
+		else
+			statusPlanValue.Text = planText
+			statusPlanValue.TextColor3 = PAL.AccentSoft
+		end
 
-	local tuneCard = makePanel(ctx, page, 24, 404, 640, 126, { radius = 8 })
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "TUNING", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(480, 15), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "LIVE VALUES", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(tuneCard, 16, 34, 608)
-
-	makeSlider(ctx, tuneCard, 16, 44, 192, {
-		label = "AGGRESSION",
-		min = 0,
-		max = 1,
-		step = 0.05,
-		value = config.Fights.Aggression,
-		format = function(v: number): string
-			return string.format("%d%%", math.floor(v * 100 + 0.5))
-		end,
-		get = function()
-			return config.Fights.Aggression
-		end,
-		onChanged = function(v: number)
-			config.Fights.Aggression = v
-		end,
-	})
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 82), Size = UDim2.fromOffset(192, 12), Font = FONT_BODY, Text = "0% passive - 100% pressure", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
-
-	makeSlider(ctx, tuneCard, 224, 44, 192, {
-		label = "DASH COOLDOWN",
-		min = 0.5,
-		max = 8,
-		step = 0.1,
-		value = config.Fights.DashCooldown,
-		format = function(v: number): string
-			return string.format("%.1fs", v)
-		end,
-		get = function()
-			return config.Fights.DashCooldown
-		end,
-		onChanged = function(v: number)
-			config.Fights.DashCooldown = v
-		end,
-	})
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(224, 82), Size = UDim2.fromOffset(192, 12), Font = FONT_BODY, Text = "Minimum gap between dashes", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
-
-	makeSlider(ctx, tuneCard, 432, 44, 192, {
-		label = "SKILL COOLDOWN",
-		min = 0.5,
-		max = 10,
-		step = 0.1,
-		value = config.Fights.SkillCooldown,
-		format = function(v: number): string
-			return string.format("%.1fs", v)
-		end,
-		get = function()
-			return config.Fights.SkillCooldown
-		end,
-		onChanged = function(v: number)
-			config.Fights.SkillCooldown = v
-		end,
-	})
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(432, 82), Size = UDim2.fromOffset(192, 12), Font = FONT_BODY, Text = "Minimum gap between skills", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+		modal.Visible = selectorOpen
+		if selectorOpen then
+			local roster = {}
+			if ctx.api and ctx.api.world and type(ctx.api.world.roster) == "function" then
+				local okRoster, result = pcall(ctx.api.world.roster)
+				if okRoster and type(result) == "table" then
+					roster = result
+				end
+			end
+			local seenKeys = {}
+			local selectableCount = 0
+			local index = 0
+			for _, entry in ipairs(roster) do
+				local entryType = type(entry)
+				if entryType == "table" then
+					local key = tostring(entry.key or "")
+					if key ~= "" and not seenKeys[key] then
+						seenKeys[key] = true
+						local row = rowCache[key]
+						if row == nil then
+							row = makeRow(key)
+							rowCache[key] = row
+						end
+						local kind = tostring(entry.kind or "player")
+						local label = tostring(entry.label or "Unknown")
+						local selectable = kind ~= "self"
+						local active = locked and tostring(config.Fights.TargetKey or "") == key
+						local alive = entry.alive == true
+						local health = tonumber(entry.health) or 0
+						local maxHealth = tonumber(entry.maxHealth) or 0
+						local distance = tonumber(entry.distance) or 0
+						row.dataKey = key
+						row.dataLabel = label
+						row.selectable = selectable
+						row.active = active
+						row.nameLabel.Text = label
+						row.initialLabel.Text = string.upper(string.sub(label, 1, 1))
+						if row.initialLabel.Text == "" then
+							row.initialLabel.Text = "?"
+						end
+						if not selectable then
+							row.subLabel.Text = "Local player - cannot be targeted"
+							row.tagLabel.Text = "YOU"
+						elseif not alive then
+							row.subLabel.Text = "DOWN - waiting for respawn"
+							row.tagLabel.Text = active and "TARGET" or (kind == "dummy" and "DUMMY" or "PLAYER")
+							selectableCount += 1
+						else
+							row.subLabel.Text = string.format("%d / %d HP  -  %.0f studs away", roundValue(health), roundValue(maxHealth), distance)
+							row.tagLabel.Text = active and "TARGET" or (kind == "dummy" and "DUMMY" or "PLAYER")
+							selectableCount += 1
+						end
+						row.button.Position = UDim2.fromOffset(0, index * 54)
+						row.button.LayoutOrder = index
+						paintRow(row, row.hover)
+						index += 1
+					end
+				end
+			end
+			for key, row in pairs(rowCache) do
+				if not seenKeys[key] then
+					row.button:Destroy()
+					rowCache[key] = nil
+				end
+			end
+			listFrame.CanvasSize = UDim2.fromOffset(0, math.max(1, index) * 54)
+			emptyLabel.Visible = selectableCount == 0
+		end
+	end)
 end
+
 local function saveBrainFromGui(ctx: any)
 	local saved = false
 	if ctx.api and type(ctx.api.saveBrain) == "function" then
@@ -3302,7 +3844,7 @@ function Gui.build(api: any): any
 
 	local navDefs = {
 		{ id = "home", index = "01", label = "HOME", sub = "OVERVIEW", icon = "HM" },
-		{ id = "fight", index = "02", label = "FIGHT", sub = "COMBAT", icon = "FT" },
+		{ id = "main", index = "02", label = "MAIN", sub = "AUTO FIGHT", icon = "MN" },
 		{ id = "block", index = "03", label = "BLOCK", sub = "DEFENSE", icon = "BL" },
 		{ id = "brain", index = "04", label = "BRAIN", sub = "LEARNING", icon = "BR" },
 		{ id = "settings", index = "05", label = "SETTINGS", sub = "INPUTS", icon = "ST" },
@@ -3446,7 +3988,7 @@ function Gui.build(api: any): any
 	buildHud(ctx)
 
 	buildHome(ctx, makePage(ctx, "home"))
-	buildFight(ctx, makePage(ctx, "fight"))
+	buildMain(ctx, makePage(ctx, "main"))
 	buildBlock(ctx, makePage(ctx, "block"))
 	buildBrain(ctx, makePage(ctx, "brain"))
 	buildSettings(ctx, makePage(ctx, "settings"))

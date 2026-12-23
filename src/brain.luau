@@ -301,6 +301,9 @@ local rt = {
 	tracked = {},
 	enemies = {},
 	lastTargetName = "none",
+	lockCharacter = nil,
+	stickyCharacter = nil,
+	targetSignature = "",
 }
 
 local function resetSession()
@@ -313,6 +316,9 @@ local function resetSession()
 	rt.lastSelfHealth = nil
 	rt.wasAlive = false
 	rt.lastTargetName = "none"
+	rt.lockCharacter = nil
+	rt.stickyCharacter = nil
+	rt.targetSignature = ""
 	rt.dashReadyAt = 0
 	rt.skillReadyAt = 0
 	rt.decideAcc = 0
@@ -334,6 +340,7 @@ state.training = CONFIG.Brain.Training == true
 local dirty = false
 local updatesSinceSave = 0
 local heartbeatConn = nil
+local renderConn = nil
 local apm = nil
 local lastApmLimit = nil
 
@@ -907,6 +914,9 @@ local function planEligible(plan, now)
 end
 
 local function planRangeEligible(plan, ctx)
+	if ctx.bucket == "F" and plan.role ~= "approach" and plan.role ~= "dash_engage" then
+		return false
+	end
 	return ctx.distance <= plan.maxRange
 end
 
@@ -1140,7 +1150,7 @@ local function selectPlan(ctx, now)
 	end
 	if #eligible == 0 then
 		for _, plan in ipairs(PLANS) do
-			if planEligible(plan, now) then
+			if planEligible(plan, now) and planRangeEligible(plan, ctx) then
 				eligible[#eligible + 1] = plan
 			end
 		end
@@ -1196,20 +1206,50 @@ local function safeEnemies()
 	return {}
 end
 
-local function tryBestTarget(prefer)
-	local ok, target = pcall(World.bestTarget, prefer)
-	if ok and type(target) == "table" then
-		return target
+local function targetMode()
+	if CONFIG.Fights ~= nil and CONFIG.Fights.TargetMode == "Target" then
+		return "Target"
 	end
-	return nil
+	return "Auto"
+end
+
+local function targetKey()
+	if CONFIG.Fights ~= nil then
+		return tostring(CONFIG.Fights.TargetKey or "")
+	end
+	return ""
+end
+
+local function resolveTargetInfo(preferStunned)
+	local mode = targetMode()
+	local key = mode == "Target" and targetKey() or ""
+	if mode == "Target" then
+		if key == "" then
+			return nil, mode, key
+		end
+		local ok, target = pcall(World.findByKey, key)
+		if ok and type(target) == "table" and target.alive == true then
+			return target, mode, key
+		end
+		return nil, mode, key
+	end
+	local sticky = rt.stickyCharacter
+	local ok, target = pcall(World.bestTarget, preferStunned ~= false, sticky)
+	if ok and type(target) == "table" then
+		return target, mode, key
+	end
+	if preferStunned ~= false then
+		local ok2, fallback = pcall(World.bestTarget, false, sticky)
+		if ok2 and type(fallback) == "table" then
+			return fallback, mode, key
+		end
+	end
+	return nil, mode, key
 end
 
 local function currentContext()
 	local me = safeMe()
-	local target = tryBestTarget(true)
-	if target == nil then
-		target = tryBestTarget(false)
-	end
+	local target = resolveTargetInfo(true)
 	local enemies = safeEnemies()
 	return buildContext(me, target, enemies)
 end
@@ -1218,25 +1258,56 @@ local function decide(now)
 	local me = safeMe()
 	if me == nil or me.alive ~= true then
 		rt.lastTargetName = "none"
+		rt.lockCharacter = nil
+		if rt.runner ~= nil then
+			cancelPlan(now, true)
+		end
 		return nil, nil
 	end
-	local target = tryBestTarget(true)
-	if target == nil then
-		target = tryBestTarget(false)
-	end
-	if target == nil then
-		for _, e in ipairs(rt.enemies) do
-			if e ~= nil and e.character ~= me.character then
-				target = e
-				break
-			end
+	local target, mode, key = resolveTargetInfo(true)
+	local signature = mode .. "|" .. (mode == "Target" and key or "")
+	if signature ~= rt.targetSignature then
+		rt.targetSignature = signature
+		rt.lockCharacter = nil
+		if mode == "Auto" then
+			rt.stickyCharacter = nil
+		end
+		if rt.runner ~= nil then
+			cancelPlan(now, true)
 		end
 	end
-	if target == nil then
+	local character = nil
+	if target ~= nil then
+		character = target.character
+	end
+	if character ~= rt.lockCharacter then
+		if rt.runner ~= nil then
+			cancelPlan(now, true)
+		end
+		rt.lockCharacter = character
+		if mode == "Auto" then
+			rt.stickyCharacter = character
+		else
+			rt.stickyCharacter = nil
+		end
+	end
+	if target == nil or character == nil then
 		rt.lastTargetName = "none"
+		rt.lockCharacter = nil
+		if mode == "Auto" then
+			rt.stickyCharacter = nil
+		end
+		if rt.runner ~= nil then
+			cancelPlan(now, true)
+		end
 		return nil, nil
 	end
-	rt.lastTargetName = tostring(target.name or "enemy")
+	if mode == "Auto" then
+		rt.stickyCharacter = character
+	else
+		rt.stickyCharacter = nil
+	end
+	rt.lastTargetName = tostring(target.label or target.name or "enemy")
 	local ctx = buildContext(me, target, rt.enemies)
 	local plan = selectPlan(ctx, now)
 	if plan == nil then
@@ -1483,6 +1554,63 @@ local function onHeartbeat(dt)
 	end
 end
 
+local function aimTick(dt)
+	if not state.started then
+		return
+	end
+	local fightCfg = CONFIG.Fights
+	if fightCfg == nil or fightCfg.Enabled ~= true then
+		return
+	end
+	if fightCfg.AutoAim == false then
+		return
+	end
+	local target = rt.lockCharacter
+	if target == nil or target.Parent == nil then
+		return
+	end
+	local targetRoot = target:FindFirstChild("HumanoidRootPart")
+	if targetRoot == nil then
+		return
+	end
+	local targetHumanoid = target:FindFirstChildOfClass("Humanoid")
+	if targetHumanoid ~= nil and targetHumanoid.Health <= 0 then
+		return
+	end
+	local step = tonumber(dt) or 0.016
+	if step < 0.004 then
+		step = 0.004
+	elseif step > 0.05 then
+		step = 0.05
+	end
+	local targetPos = targetRoot.Position
+	local camera = Workspace.CurrentCamera
+	if camera ~= nil then
+		pcall(World.rotateCameraToward, camera, targetPos, 15 * step)
+	end
+	local myChar = LocalPlayer.Character
+	if myChar == nil then
+		return
+	end
+	local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+	local myHumanoid = myChar:FindFirstChildOfClass("Humanoid")
+	if myRoot == nil or myHumanoid == nil or myHumanoid.Health <= 0 then
+		return
+	end
+	local blockCfg = CONFIG.AutoBlock
+	if blockCfg ~= nil and blockCfg.Enabled == true and blockCfg.rotate ~= false then
+		return
+	end
+	local dist = World.flat(targetPos - myRoot.Position).Magnitude
+	if dist > 16 then
+		return
+	end
+	if World.isStunned(myChar) then
+		return
+	end
+	pcall(World.rotateRootToward, myChar, targetPos, 22 * step)
+end
+
 function Brain.start()
 	if state.started then
 		return
@@ -1496,6 +1624,7 @@ function Brain.start()
 	Brain.load()
 	rt.uiAcc = 0
 	heartbeatConn = RunService.Heartbeat:Connect(onHeartbeat)
+	renderConn = RunService.RenderStepped:Connect(aimTick)
 end
 
 function Brain.stop()
@@ -1503,6 +1632,10 @@ function Brain.stop()
 	if heartbeatConn ~= nil then
 		heartbeatConn:Disconnect()
 		heartbeatConn = nil
+	end
+	if renderConn ~= nil then
+		renderConn:Disconnect()
+		renderConn = nil
 	end
 	state.started = false
 	if CONFIG.Fights ~= nil then
@@ -1549,6 +1682,30 @@ end
 
 function Brain.isTraining()
 	return state.training == true
+end
+
+function Brain.setTargetMode(mode, key, label)
+	local targetModeValue = "Auto"
+	if mode == "Target" then
+		targetModeValue = "Target"
+	end
+	if CONFIG.Fights ~= nil then
+		CONFIG.Fights.TargetMode = targetModeValue
+		if targetModeValue == "Target" then
+			CONFIG.Fights.TargetKey = tostring(key or "")
+			CONFIG.Fights.TargetLabel = tostring(label or "")
+		else
+			CONFIG.Fights.TargetKey = ""
+			CONFIG.Fights.TargetLabel = ""
+		end
+	end
+	local now = nowFn()
+	cancelPlan(now, true)
+	rt.lockCharacter = nil
+	rt.stickyCharacter = nil
+	rt.targetSignature = targetModeValue .. "|" .. (targetModeValue == "Target" and tostring(key or "") or "")
+	rt.lastTargetName = "none"
+	return targetModeValue
 end
 
 function Brain.resetLearning()
@@ -1636,6 +1793,9 @@ function Brain.getStats()
 		training = state.training == true,
 		activePlan = rt.active ~= nil and rt.active.id or "none",
 		target = rt.lastTargetName,
+		targetMode = targetMode(),
+		targetKey = targetKey(),
+		targetLabel = tostring((CONFIG.Fights ~= nil and CONFIG.Fights.TargetLabel) or ""),
 		enemies = #rt.enemies,
 	}
 end
