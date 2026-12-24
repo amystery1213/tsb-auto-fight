@@ -1,10 +1,10 @@
 local Humanize: any = {}
 
 Humanize.profile = {
-	ReactionMin = 0.14,
-	ReactionMax = 0.24,
-	SlowChance = 0.08,
-	SlowExtraMax = 0.12,
+	ReactionMin = 0.04,
+	ReactionMax = 0.07,
+	SlowChance = 0.02,
+	SlowExtraMax = 0.05,
 	Rescale = 1.0,
 }
 
@@ -92,23 +92,23 @@ function Humanize.reactionDelay(minSeconds: any, maxSeconds: any, opts: any)
 	if high < low then
 		low, high = high, low
 	end
-	low = math.max(0.02, low * scale)
+	low = math.max(0.01, low * scale)
 	high = math.max(low, high * scale)
-	local skew = rng:NextNumber() ^ 1.35
+	local skew = rng:NextNumber() ^ 1.6
 	local delay = low + (high - low) * skew
 	if slowChance and slowChance > 0 and rng:NextNumber() < slowChance then
-		delay += Humanize.range(0.05, math.max(0.05, slowExtra))
+		delay += Humanize.range(0.02, math.max(0.02, slowExtra))
 	end
-	return math.clamp(delay, 0.02, 1.5)
+	return math.clamp(delay, 0.01, 1.5)
 end
 
 function Humanize.holdTime(minSeconds: any, maxSeconds: any)
-	local low = minSeconds or 0.07
-	local high = maxSeconds or 0.13
+	local low = minSeconds or 0.04
+	local high = maxSeconds or 0.075
 	if high < low then
 		low, high = high, low
 	end
-	return math.max(0.02, Humanize.range(low, high))
+	return math.max(0.015, Humanize.range(low, high))
 end
 
 Humanize.apm = {}

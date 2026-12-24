@@ -18,7 +18,14 @@ local SHARE_PATH = FOLDER .. "/brain_shared_v1.json"
 local REPLAY_PATH = FOLDER .. "/replay_v1.json"
 local TELEMETRY_PATH = FOLDER .. "/telemetry_v1.json"
 local MAX_ADAPT_PROFILES = 24
-local CONFIG_VERSION = 1
+local CONFIG_VERSION = 2
+local LEGACY_TIMING_FIELDS = {
+	AutoBlock = {
+		"ReactionMin", "ReactionMax", "SlowChance", "SlowExtraMax",
+		"MissChance", "HoldJitter", "CounterDelayMin", "CounterDelayMax",
+	},
+	Brain = { "APMLimit" },
+}
 
 local PRACTICE_LIST = {
 	{ id = "m1_chain_3", label = "M1 x3" },
@@ -110,8 +117,11 @@ local PROFILE_OVERRIDES = {
 			SideDashCooldown = 1.4,
 			SkillCooldowns = { NormalPunch = 16.0, ConsecutivePunches = 12.0, Shove = 8.0, Uppercut = 16.0 },
 		},
-		AutoBlock = { ReactionMin = 0.1, ReactionMax = 0.18, SlowChance = 0.04, MissChance = 0.015 },
-		Brain = { LearningRate = 0.45, Exploration = 0.1, APMLimit = 420 },
+		AutoBlock = {
+			ReactionMin = 0.04, ReactionMax = 0.06, SlowChance = 0.01, SlowExtraMax = 0.03,
+			MissChance = 0.0, HoldJitter = 0.015, CounterDelayMin = 0.025, CounterDelayMax = 0.05,
+		},
+		Brain = { LearningRate = 0.45, Exploration = 0.1, APMLimit = 520 },
 		Extras = { AdaptStrength = 0.24, AutoWake = true },
 	},
 	turtle = {
@@ -124,8 +134,11 @@ local PROFILE_OVERRIDES = {
 			ForwardDashCooldown = 6.0,
 			SideDashCooldown = 2.4,
 		},
-		AutoBlock = { ReactionMin = 0.12, ReactionMax = 0.2, MissChance = 0.01, SlowChance = 0.05 },
-		Brain = { LearningRate = 0.28, Exploration = 0.04, APMLimit = 260 },
+		AutoBlock = {
+			ReactionMin = 0.05, ReactionMax = 0.085, SlowChance = 0.03, SlowExtraMax = 0.06,
+			MissChance = 0.0, HoldJitter = 0.025, CounterDelayMin = 0.04, CounterDelayMax = 0.09,
+		},
+		Brain = { LearningRate = 0.28, Exploration = 0.04, APMLimit = 340 },
 		Extras = { AdaptStrength = 0.22 },
 	},
 	techlab = {
@@ -136,7 +149,11 @@ local PROFILE_OVERRIDES = {
 			SideDashCooldown = 1.4,
 			SkillCooldowns = { NormalPunch = 14.0, ConsecutivePunches = 10.0, Shove = 7.0, Uppercut = 14.0 },
 		},
-		Brain = { LearningRate = 0.5, Exploration = 0.14, APMLimit = 480, LearnEverything = true },
+		AutoBlock = {
+			ReactionMin = 0.04, ReactionMax = 0.065, SlowChance = 0.015, SlowExtraMax = 0.04,
+			MissChance = 0.0, HoldJitter = 0.02, CounterDelayMin = 0.03, CounterDelayMax = 0.065,
+		},
+		Brain = { LearningRate = 0.5, Exploration = 0.14, APMLimit = 540, LearnEverything = true },
 		Extras = { AdaptStrength = 0.24, AutoWake = true },
 	},
 	chaos = {
@@ -150,8 +167,8 @@ local PROFILE_OVERRIDES = {
 			SkillCooldowns = { NormalPunch = 10.0, ConsecutivePunches = 7.0, Shove = 5.0, Uppercut = 10.0 },
 		},
 		AutoBlock = {
-			ReactionMin = 0.07, ReactionMax = 0.13, SlowChance = 0.02, MissChance = 0.01,
-			CounterDelayMin = 0.04, CounterDelayMax = 0.09,
+			ReactionMin = 0.04, ReactionMax = 0.06, SlowChance = 0.01, SlowExtraMax = 0.03,
+			MissChance = 0.0, HoldJitter = 0.015, CounterDelayMin = 0.02, CounterDelayMax = 0.04,
 		},
 		Brain = { LearningRate = 0.65, Exploration = 0.22, APMLimit = 600, LearnEverything = true },
 		Extras = {
@@ -801,11 +818,41 @@ function Extras.saveConfig(): boolean
 	return false
 end
 
+local migratePreferences: any
+
+migratePreferences = function(raw: any, version: any): any
+	if type(raw) ~= "table" then
+		return raw
+	end
+	if version ~= nil and version >= CONFIG_VERSION then
+		return raw
+	end
+	local out = {}
+	for section, values in pairs(raw) do
+		out[section] = values
+	end
+	for section, fields in pairs(LEGACY_TIMING_FIELDS) do
+		local src = raw[section]
+		if type(src) == "table" then
+			local copy = {}
+			for key, value in pairs(src) do
+				copy[key] = value
+			end
+			for _, field in ipairs(fields) do
+				copy[field] = nil
+			end
+			out[section] = copy
+		end
+	end
+	return out
+end
+
 function Extras.loadConfig(): boolean
 	local decoded = readJsonFile(CONFIG_PATH)
 	local loaded = false
 	if type(decoded) == "table" and type(decoded.preferences) == "table" then
-		applyPreferences(decoded.preferences)
+		local version = tonumber(decoded.version) or 0
+		applyPreferences(migratePreferences(decoded.preferences, version))
 		loaded = true
 		configSavedAt = tonumber(decoded.savedAt) or 0
 	end

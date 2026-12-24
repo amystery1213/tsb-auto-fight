@@ -3,7 +3,7 @@
 Single-file deliverable: `sigmaandskibidifights.lua` (bundled from `src/` modules by `tools/build_ssf.py`).
 Target repo: `amystery1213/tsb-auto-fight` (public, `main`).
 Game: Roblox - The Strongest Battlegrounds (TSB).
-Version: `1.6.1` (`SSF.Version`).
+Version: `1.7.0` (`SSF.Version`).
 
 ## Hard constraints for the bundled script
 
@@ -56,13 +56,13 @@ SSF.Config = {
     facingCheck = true, autoM1 = true, rotate = true, rotateMethod = "BodyGyro",
     rescale = 1.0,            -- reaction scale (1 = human normal)
     Humanize = true,
-    ReactionMin = 0.14, ReactionMax = 0.24, SlowChance = 0.08, SlowExtraMax = 0.12,
-    MissChance = 0.03, HoldJitter = 0.035, CounterDelayMin = 0.08, CounterDelayMax = 0.16,
+    ReactionMin = 0.04, ReactionMax = 0.07, SlowChance = 0.02, SlowExtraMax = 0.05,
+    MissChance = 0.0, HoldJitter = 0.02, CounterDelayMin = 0.03, CounterDelayMax = 0.07,
   },
   Brain = {
     Training = false,
     LearningRate = 0.35, Exploration = 0.06, SaveEvery = 20,
-    Humanize = true, APMLimit = 320, AimStyle = "Human", LearnFromMe = false, PatternWeight = 0.45,
+    Humanize = true, APMLimit = 480, AimStyle = "Human", LearnFromMe = false, PatternWeight = 0.45,
     LearnEverything = true,      -- true = train every category
     TrainTypes = {               -- all true by default; used when LearnEverything is false
       sideDashes = true, dashes = true, combos = true, normalPunch = true,
@@ -168,7 +168,7 @@ Design requirements:
 - Extras hooks: `Extras.adaptBias(planId, ctx)` adds a bounded bonus in plan selection when opponent adaptation is ON; `Extras.practiceTarget()` takes precedence over Training Focus and forces the selected combo target whenever it is eligible, falling back to a utility plan when it is not; `notePlanLaunched` / `notePlanSettled` feed practice counters.
 - Persistence to `SigmaAndSkibidiFights/brain_v2.json`, loading legacy `brain_v1.json` when v2 is absent (pcall-safe).
 - Training Focus: when `CONFIG.Brain.LearnEverything == false` and Training is ON (and Combo Practice target is not active), `selectPlan` only considers plans whose `PLAN_CATEGORIES` entry is enabled in `CONFIG.Brain.TrainTypes` and falls back to utility plans only when no focused plan is eligible; `getPlanScores` follows the same practice and focus filter. `Brain.resetLearning()` settles pending trail entries, clears contexts/stats, and returns the boolean result of `Brain.save()`.
-- Speed and timing: per-heartbeat plan decisions whenever no runner is active (APM governor cost 1 per decision), dash lead and hold windows with success verification, quick M1 gap waits and hit-confirmed strikes, M1 chains step toward the target between hits, approach plans align camera/root toward the enemy.
+- Speed and timing: `stepFight(now)` runs on both Heartbeat and RenderStepped, resumes newly launched plans immediately, and chains up to `PLAN_LAUNCHES_PER_TICK = 3` zero-wait plans per tick (APM governor cost 1 per decision); dash lead and hold windows with success verification; non-blocking `Input.tapKey` presses for skills and dashes; strike gap 0.37-0.42 s (`STRIKE_GAP_MIN/MAX`), `STRIKE_RETRIES = 2`, `STEP_IN_DIST = 3.35`, `closeIntoRange` before strikes/skills, `pollDamage` default 0.011 s poll (min 0.006), M1 chains land-tolerant (keep going while any hit lands, step-in and retry after a whiff), combo runners use `ex.closeTo` and tight waits without between-step yields; aim reacts in 4-12 ms with root rate 24/38 focused, camera rate 18, accel 60; world cache 0.016 s, roster 0.05 s, dummy 0.15 s; sticky target kept only within bestScore + 6.0.
 - Learn From Me timings (used when `CONFIG.Brain.LearnFromMe` is true or `CONFIG.Recorder.Enabled` is true): median `m1Gap`, `jumpToM1`, `cpToM1`, `cpToUpper`, `upperNormal`, `shoveToM1`, `downslamCp`, `upperCatch`.
 - The Strongest Hero plans: `guard_approach`, `approach`, `strafe_guard`, `retreat_guard`, `bait_guard`, `forward_dash`, `side_catch`, `side_evade`, `m1_chain_3`, `m1_four`, `m1_3_normal` (3M1 > Normal Punch), `m1_2_cp_m1_np` (2M1 > CP > M1 > Normal Punch), `cp_uppercut_normal` (CP > Uppercut > Normal Punch), `uppercut_normal` (Uppercut > Normal Punch), `m1_3_shove` (3M1 > Shove > M1), `m1_3_cp` (3M1 > Consecutive Punches), `downslam_cp` (3M1 > Downslam > Consecutive Punches), `uppercut_catch_shove` (Uppercut > side dash catch > Shove), `shove_poke` (Shove > M1), `normal_punch_poke`, `consecutive_punches`. Guard is only raised under real pressure (enemy dash, closing speed, recent damage, or close facing).
 
@@ -208,8 +208,8 @@ Extras.setAutoRecover(bool), Extras.setRecoverRejoin(bool), Extras.setAutoWake(b
 Extras.wakeNow() -> boolean
 ```
 Behavior:
-- **Persistent config**: `SigmaAndSkibidiFights/config_v1.json` (`format="ssf-config"`, `version=1`). Preferences cover fight options, auto block tuning, brain tuning/training focus, recorder limits, keybinds and extras options; never master toggles. Auto-save is debounced and fingerprinted; `forceMastersOff` runs after load and profile apply. Keybind enforcement on load, reset and profile apply only runs when `KeybindGuard` is ON.
-- **Profiles**: `balanced`, `rush`, `turtle`, `techlab`, `chaos` override tuning; applying one resets to the preset while preserving current keybinds (validated when `KeybindGuard` is ON) and leaves Fights/AutoBlock/Training/LearnFromMe/Recorder off. Reset Preferences restores `SSF.Defaults` and sets `ActiveProfile = "custom"`.
+- **Persistent config**: `SigmaAndSkibidiFights/config_v1.json` (`format="ssf-config"`, `version=2`, `CONFIG_VERSION = 2`). Preferences cover fight options, auto block tuning, brain tuning/training focus, recorder limits, keybinds and extras options; never master toggles. Loading a config whose version is missing or below 2 runs `migratePreferences`, which drops the v1 auto block timing fields (`ReactionMin`, `ReactionMax`, `SlowChance`, `SlowExtraMax`, `MissChance`, `HoldJitter`, `CounterDelayMin`, `CounterDelayMax`) and `Brain.APMLimit` so the v1.7.0 defaults apply while all other preferences, keybinds and the active profile survive. Auto-save is debounced and fingerprinted; `forceMastersOff` runs after load and profile apply. Keybind enforcement on load, reset and profile apply only runs when `KeybindGuard` is ON.
+- **Profiles**: `balanced`, `rush`, `turtle`, `techlab`, `chaos` override tuning; applying one resets to the preset while preserving current keybinds (validated when `KeybindGuard` is ON) and leaves Fights/AutoBlock/Training/LearnFromMe/Recorder off. Profile auto block timings and APM limits are retuned for v1.7.0 (rush 0.04-0.06 s / 520, turtle 0.05-0.085 s / 340, techlab 0.04-0.065 s / 540, chaos 0.04-0.06 s / 600, all within GUI slider bounds). Reset Preferences restores `SSF.Defaults` and sets `ActiveProfile = "custom"`.
 - **Opponent adaptation**: while Fights are armed, samples the resolved target (locked Target-mode key or sticky nearest Auto target) every 0.45 s into per-name EMA profiles (`samples`, `blockRate`, `dashRate`, `pressureRate`, `closeRate`, `stunRate`, tag `neutral|turtle|rush|pressure`), capped at 24 profiles, persisted to `SigmaAndSkibidiFights/adapt_v1.json` every ~5 s when dirty; pressure uses distance, dashing and computed closing speed. Current sample clears when adaptation is OFF, Fights are OFF, or no target resolves. `adaptBias` returns plan bias scaled by `AdaptStrength` (0..0.6), clamped to +/-0.55.
 - **Combo practice**: 13 targets (`m1_chain_3`, `m1_four`, `m1_3_normal`, `m1_2_cp_m1_np`, `cp_uppercut_normal`, `uppercut_normal`, `m1_3_shove`, `m1_3_cp`, `downslam_cp`, `uppercut_catch_shove`, `shove_poke`, `normal_punch_poke`, `consecutive_punches`), reps counted on launch and landed on dealt > 0; reset on target change. Practice selection takes precedence over Training Focus.
 - **Brain sharing**: exports `ssf-brain-policy` payload to `brain_shared_v1.json` and clipboard; import tries the file and, when it is missing or fails validation, tries clipboard JSON, preferring `mode` merge (count-weighted mean per plan, context cap) or replace; sanitizes contexts and values and leaves existing data untouched when both candidates fail.

@@ -24,14 +24,14 @@ local lastHealth = {}
 local lastSeen = {}
 local cached: { any }? = nil
 local cachedAt = -1
-local CACHE_LIFETIME = 0.04
+local CACHE_LIFETIME = 0.016
 
 local rosterCache = nil
 local rosterCacheAt = -1
-local ROSTER_LIFETIME = 0.1
+local ROSTER_LIFETIME = 0.05
 local dummyCache = nil
 local dummyCacheAt = -1
-local DUMMY_LIFETIME = 0.25
+local DUMMY_LIFETIME = 0.15
 local MAX_SCAN_VISITS = 6000
 local MAX_SCAN_DEPTH = 8
 
@@ -119,9 +119,7 @@ function World.isStunned(character: any)
 		if humanoid.PlatformStand then
 			return true
 		end
-		local ok, state = pcall(function()
-			return humanoid:GetState()
-		end)
+		local ok, state = pcall(humanoid.GetState, humanoid)
 		if ok and STUN_STATES[state] then
 			return true
 		end
@@ -320,7 +318,9 @@ describe = function(character: any, mineRoot: any, now: any)
 	lastHealth[character] = {health = health, lastDamageAt = lastDamageAt}
 	lastSeen[character] = now
 	local style = World.charStyle(character)
-	local dashing = character:GetAttribute("JustForwardDashed") == true or velocity.Magnitude >= 42
+	local dashAtt = character:GetAttribute("JustForwardDashed")
+	local dashFlag = dashAtt == true or (type(dashAtt) == "number" and dashAtt ~= 0)
+	local dashing = dashFlag or velocity.Magnitude >= 42
 	local maxHealth = humanoid.MaxHealth
 	local key, kind, label = characterKey(character)
 	local player = Players:GetPlayerFromCharacter(character)
@@ -417,13 +417,6 @@ function World.bestTarget(preferStunned: any, stickyCharacter: any): any
 	if #list == 0 then
 		return nil
 	end
-	if stickyCharacter ~= nil then
-		for _, info in ipairs(list) do
-			if info.character == stickyCharacter then
-				return info
-			end
-		end
-	end
 	local best = nil
 	local bestScore = math.huge
 	for _, info in ipairs(list) do
@@ -437,6 +430,13 @@ function World.bestTarget(preferStunned: any, stickyCharacter: any): any
 		if score < bestScore then
 			bestScore = score
 			best = info
+		end
+	end
+	if stickyCharacter ~= nil then
+		for _, info in ipairs(list) do
+			if info.character == stickyCharacter and info.flatDistance <= bestScore + 6.0 then
+				return info
+			end
 		end
 	end
 	return best
@@ -673,9 +673,7 @@ function World.me()
 	end
 	local state = nil
 	if humanoid then
-		local ok, result = pcall(function()
-			return humanoid:GetState()
-		end)
+		local ok, result = pcall(humanoid.GetState, humanoid)
 		if ok then
 			state = result
 		end

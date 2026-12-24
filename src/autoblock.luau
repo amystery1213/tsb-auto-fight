@@ -1412,7 +1412,7 @@ function autoM1.react()
             warn("AutoBlock: counter rotation failed (" .. tostring(failure) .. ")")
         end
         remote:FireServer({Tick = 1, Goal = "LeftClick", MousePos = Mouse.Hit})
-        local hold = cc.Humanize and Human.range(0.06, 0.12) or 0.08
+        local hold = cc.Humanize and Human.range(0.035, 0.075) or 0.05
         task.delay(hold, function()
             if token ~= generation or not running then
                 return
@@ -1592,9 +1592,9 @@ applyReaction = function(record: any)
     local holdSeconds = record.endsAt - now
     if c.Humanize then
         local jitterAmount = math.max(tonumber(c.HoldJitter) or 0, 0)
-        holdSeconds += Human.jitter(jitterAmount) + Human.range(0.01, 0.05)
+        holdSeconds += Human.jitter(jitterAmount) + Human.range(0.005, 0.025)
     end
-    holdSeconds = math.max(0.05, holdSeconds)
+    holdSeconds = math.max(0.04, holdSeconds)
     local move = record.move
     local held = block.hold(holdSeconds)
     stats.reactions += 1

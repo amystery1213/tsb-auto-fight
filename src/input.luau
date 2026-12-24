@@ -99,7 +99,7 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 	if not keyCode then
 		return
 	end
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.04, 0.085), 0.02, 1.5)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.03, 0.055), 0.015, 1.5)
 	local token = (tapToken[keyCode] or 0) + 1
 	tapToken[keyCode] = token
 	Input.keyDown(keyCode, hold + 0.3)
@@ -111,7 +111,7 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 end
 
 function Input.click(holdSeconds: any)
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.06, 0.105), 0.02, 2)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.035, 0.06), 0.015, 2)
 	mouseToken += 1
 	local token = mouseToken
 	if mouseDown then
@@ -142,11 +142,11 @@ function Input.dash(dirKeyCode: any)
 	if temp then
 		Input.keyDown(dir, 0.4)
 	end
-	task.delay(Humanize.range(0.012, 0.03), function()
-		Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.04, 0.075))
+	task.delay(Humanize.range(0.008, 0.016), function()
+		Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.03, 0.05))
 	end)
 	if temp then
-		task.delay(Humanize.range(0.11, 0.17), function()
+		task.delay(Humanize.range(0.09, 0.13), function()
 			if heldKeys[dir] and temp then
 				Input.keyUp(dir)
 			end
