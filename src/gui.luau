@@ -2913,8 +2913,6 @@ buildBlock = function(ctx: any, page: any)
 		{ field = "blockM1", label = "M1 PUNCHES" },
 		{ field = "blockDash", label = "DASH ATTACKS" },
 		{ field = "blockConsecutivePunches", label = "CONSECUTIVE PUNCHES" },
-		{ field = "blockLethalWhirlwindStream", label = "WHIRLWIND STREAM" },
-		{ field = "blockBindingCloth", label = "BINDING CLOTH" },
 	}
 	for index, item in ipairs(triggers) do
 		local fieldName: string = item.field
@@ -2979,7 +2977,7 @@ buildBlock = function(ctx: any, page: any)
 		humanSwitch.set(config.AutoBlock.Humanize == true, false)
 	end)
 end
-local BRAIN_FOCUS_CATS = { "sideDashes", "dashes", "combos", "twistedTech", "kyotoTech", "reverseKyotoTech", "otherGarou" }
+local BRAIN_FOCUS_CATS = { "sideDashes", "dashes", "combos", "normalPunch", "consecutivePunches", "shove", "uppercut" }
 
 local brainLearnAll: any
 
@@ -3288,25 +3286,25 @@ buildBrain = function(ctx: any, page: any)
 	end, function()
 		brainToggleFocusCategory(ctx, config, "combos")
 	end)
-	makeChoiceChip(ctx, focusCard, 16, 58, 146, 21, "TWISTED TECH", function(): boolean
-		return brainCategoryActive(config, "twistedTech")
+	makeChoiceChip(ctx, focusCard, 16, 58, 146, 21, "NORMAL PUNCH", function(): boolean
+		return brainCategoryActive(config, "normalPunch")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "twistedTech")
+		brainToggleFocusCategory(ctx, config, "normalPunch")
 	end)
-	makeChoiceChip(ctx, focusCard, 170, 58, 134, 21, "KYOTO TECH", function(): boolean
-		return brainCategoryActive(config, "kyotoTech")
+	makeChoiceChip(ctx, focusCard, 170, 58, 134, 21, "CONSEC. PUNCHES", function(): boolean
+		return brainCategoryActive(config, "consecutivePunches")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "kyotoTech")
+		brainToggleFocusCategory(ctx, config, "consecutivePunches")
 	end)
-	makeChoiceChip(ctx, focusCard, 312, 58, 158, 21, "REVERSE KYOTO", function(): boolean
-		return brainCategoryActive(config, "reverseKyotoTech")
+	makeChoiceChip(ctx, focusCard, 312, 58, 158, 21, "SHOVE", function(): boolean
+		return brainCategoryActive(config, "shove")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "reverseKyotoTech")
+		brainToggleFocusCategory(ctx, config, "shove")
 	end)
-	makeChoiceChip(ctx, focusCard, 478, 58, 146, 21, "OTHER GAROU", function(): boolean
-		return brainCategoryActive(config, "otherGarou")
+	makeChoiceChip(ctx, focusCard, 478, 58, 146, 21, "UPPERCUT", function(): boolean
+		return brainCategoryActive(config, "uppercut")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "otherGarou")
+		brainToggleFocusCategory(ctx, config, "uppercut")
 	end)
 
 	local tuneCard = makePanel(ctx, page, 24, 250, 640, 92, { radius = 8 })

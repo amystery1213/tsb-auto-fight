@@ -97,41 +97,17 @@ local moveData = {
         cap = 2.0,
     },
 
-    lethalWhirlwindStream = {
-        animation = "rbxassetid://12296882427",
-        followUp = "rbxassetid://12296113986",
-        length = 0.683,
-        windup = 0.450,
-        forward = 9.0,
-        side = 4.6,
-        settle = 0.2,
-        cap = 2.8,
-    },
-
-    bindingCloth = {
-        animation = "rbxassetid://125955606488863",
-        followUp = "rbxassetid://95034083206292",
-        length = 1.133,
-        windup = 0.400,
-        forward = 11.3,
-        side = 4.95,
-        settle = 0.2,
-        cap = 1.3,
-    },
     dashAssist = {window = 0.6, close = 28},
 
     closeSnap = {extra = 6, angle = 135},
 
     dashAnimations = {["rbxassetid://10479335397"] = true},
 
-    sameMovesAs = {Monster = "Hunter"},
-
     boxes = {
         forward = 7.5,
         side = 4.42,
         characters = {
             Bald = {back = 1.48},
-            Hunter = {back = 1.46},
             Cyborg = {back = 1.18, forwardByNumber = {[4] = 15.0}},
             Ninja = {back = 2.01},
             Batter = {back = 2.5},
@@ -153,12 +129,6 @@ local moveData = {
             {animation = "rbxassetid://10469630950", length = 0.413, windup = 0.150},
             {animation = "rbxassetid://10469639222", length = 0.493, windup = 0.233},
             {animation = "rbxassetid://10469643643", length = 0.433, windup = 0.183},
-        },
-        Hunter = {
-            {animation = "rbxassetid://13532562418", length = 0.533, windup = 0.182},
-            {animation = "rbxassetid://13532600125", length = 0.456, windup = 0.166},
-            {animation = "rbxassetid://13532604085", length = 0.678, windup = 0.216},
-            {animation = "rbxassetid://13294471966", length = 0.911, windup = 0.280},
         },
         Cyborg = {
             {animation = "rbxassetid://13491635433", length = 0.456, windup = 0.184},
@@ -306,34 +276,6 @@ addMove({
         side = moveData.consecutivePunches.side,
     },
     barrage = moveData.consecutivePunches,
-})
-
-addMove({
-    kind = "lethalWhirlwindStream",
-    character = "Hunter",
-    animation = moveData.lethalWhirlwindStream.animation,
-    windup = moveData.lethalWhirlwindStream.windup,
-    hold = moveData.lethalWhirlwindStream.cap,
-    box = {
-        forward = moveData.lethalWhirlwindStream.forward,
-        back = moveData.boxes.characters.Hunter.back,
-        side = moveData.lethalWhirlwindStream.side,
-    },
-    stream = moveData.lethalWhirlwindStream,
-})
-
-addMove({
-    kind = "bindingCloth",
-    character = "Monster",
-    animation = moveData.bindingCloth.animation,
-    windup = moveData.bindingCloth.windup,
-    hold = moveData.bindingCloth.cap,
-    box = {
-        forward = moveData.bindingCloth.forward,
-        back = moveData.boxes.characters.Hunter.back,
-        side = moveData.bindingCloth.side,
-    },
-    cloth = moveData.bindingCloth,
 })
 
 function moves.find(animation: any)
@@ -799,8 +741,6 @@ local KIND_FLAGS = {
     m1 = "blockM1",
     dash = "blockDash",
     consecutivePunches = "blockConsecutivePunches",
-    lethalWhirlwindStream = "blockLethalWhirlwindStream",
-    bindingCloth = "blockBindingCloth",
 }
 
 local openDecision: any
@@ -1622,160 +1562,11 @@ function consecutivePunches.stop()
 end
 
 
-local lethalWhirlwindStream = {}
-local streamFollowers = {}
-
-function lethalWhirlwindStream.unfollow(character: any)
-    local connections = streamFollowers[character]
-    if not connections then
-        return
-    end
-    streamFollowers[character] = nil
-    for _, connection in connections do
-        connection:Disconnect()
-    end
-end
-
-function lethalWhirlwindStream.follow(character: any, stream: any, track: any, lifetime: any)
-    lethalWhirlwindStream.unfollow(character)
-    local connections = {}
-    streamFollowers[character] = connections
-    local gen = generation
-    local started = false
-    local finish: any
-    finish = function()
-        if gen ~= generation or streamFollowers[character] ~= connections then
-            return
-        end
-        lethalWhirlwindStream.unfollow(character)
-        rotate.release(character)
-        block.release()
-    end
-    local followUp: any
-    followUp = function(sequel: any)
-        started = true
-        table.insert(connections, sequel.Stopped:Once(function()
-            task.delay(stream.settle, finish)
-        end))
-    end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-    if animator then
-        for _, playing in animator:GetPlayingAnimationTracks() do
-            if playing.Animation.AnimationId == stream.followUp then
-                followUp(playing)
-            end
-        end
-        table.insert(connections, animator.AnimationPlayed:Connect(function(played: any)
-            if played.Animation.AnimationId == stream.followUp then
-                followUp(played)
-            end
-        end))
-    end
-    table.insert(connections, track.Stopped:Once(function()
-        task.delay(stream.settle, function()
-            if not started then
-                finish()
-            end
-        end)
-    end))
-    task.delay(lifetime + HOLD_PADDING, function()
-        if gen == generation and streamFollowers[character] == connections then
-            lethalWhirlwindStream.unfollow(character)
-        end
-    end)
-end
-
-function lethalWhirlwindStream.stop()
-    for character in streamFollowers do
-        rotate.release(character)
-        lethalWhirlwindStream.unfollow(character)
-    end
-end
-
-
-local bindingCloth = {}
-local clothFollowers = {}
-
-function bindingCloth.unfollow(character: any)
-    local connections = clothFollowers[character]
-    if not connections then
-        return
-    end
-    clothFollowers[character] = nil
-    for _, connection in connections do
-        connection:Disconnect()
-    end
-end
-
-function bindingCloth.follow(character: any, cloth: any, track: any, lifetime: any)
-    bindingCloth.unfollow(character)
-    local connections = {}
-    clothFollowers[character] = connections
-    local gen = generation
-    local grabbed = false
-    local finish: any
-    finish = function(counter: any)
-        if gen ~= generation or clothFollowers[character] ~= connections then
-            return
-        end
-        bindingCloth.unfollow(character)
-        rotate.release(character)
-        if counter then
-            block.release()
-        else
-            block.cancel()
-        end
-    end
-    local onGrab: any
-    onGrab = function()
-        grabbed = true
-        finish(false)
-    end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-    if animator then
-        for _, playing in animator:GetPlayingAnimationTracks() do
-            if playing.Animation.AnimationId == cloth.followUp then
-                onGrab()
-                return
-            end
-        end
-        table.insert(connections, animator.AnimationPlayed:Connect(function(played: any)
-            if played.Animation.AnimationId == cloth.followUp then
-                onGrab()
-            end
-        end))
-    end
-    table.insert(connections, track.Stopped:Once(function()
-        task.delay(cloth.settle, function()
-            if not grabbed then
-                finish(true)
-            end
-        end)
-    end))
-    task.delay(lifetime + HOLD_PADDING, function()
-        if gen == generation and clothFollowers[character] == connections then
-            bindingCloth.unfollow(character)
-        end
-    end)
-end
-
-function bindingCloth.stop()
-    for character in clothFollowers do
-        rotate.release(character)
-        bindingCloth.unfollow(character)
-    end
-end
-
-
 local stopFollowers: any
 
 
 stopFollowers = function()
     consecutivePunches.stop()
-    lethalWhirlwindStream.stop()
-    bindingCloth.stop()
 end
 
 local applyReaction: any
@@ -1816,13 +1607,7 @@ applyReaction = function(record: any)
     if move.barrage then
         consecutivePunches.follow(character, move.barrage, record.track, now + move.barrage.minimum, record.endsAt - now)
     end
-    if move.stream then
-        lethalWhirlwindStream.follow(character, move.stream, record.track, record.endsAt - now)
-    end
-    if move.cloth then
-        bindingCloth.follow(character, move.cloth, record.track, record.endsAt - now)
-    end
-    if not (move.barrage or move.stream or move.cloth) then
+    if not move.barrage then
         interrupts.watch(record.track, record.endsAt)
     end
     local hook = AutoBlock.onBlocked
@@ -1845,7 +1630,7 @@ onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: a
     if not block.canBlock(me) then
         return
     end
-    local turned, failure = pcall(rotate.face, character, (move.dash or move.barrage or move.stream or move.cloth) and endsAt or hitAt + HOLD_PADDING)
+    local turned, failure = pcall(rotate.face, character, (move.dash or move.barrage) and endsAt or hitAt + HOLD_PADDING)
     if not turned then
         warn("AutoBlock: rotation failed (" .. tostring(failure) .. ")")
     end
@@ -1908,8 +1693,6 @@ onReaction = function()
     if consecutivePunches.active() then
         return
     end
-    lethalWhirlwindStream.stop()
-    bindingCloth.stop()
     block.release()
 end
 

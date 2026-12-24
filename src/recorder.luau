@@ -50,20 +50,24 @@ isValidKeyCode = function(code: any): boolean
 end
 
 local PATTERN_IDS = {
-	"uppercut_1", "uppercut_2", "upper_1_2", "downslam_3",
-	"m1_3_1", "m1_2_2", "m1_3_grasp", "m1_chain_3", "m1_four",
-	"ker_dash", "hook_dash", "side_evade", "counter_prey",
-	"twisted_tech", "kyoto_tech", "kyoto_shiftlock", "reverse_kyoto_tech",
+	"m1_chain_3", "m1_four", "m1_3_normal", "m1_2_cp_m1_np",
+	"cp_uppercut_normal", "uppercut_normal", "m1_3_shove", "m1_3_cp",
+	"downslam_cp", "uppercut_catch_shove", "shove_poke", "normal_punch_poke",
+	"consecutive_punches", "forward_dash", "side_catch", "side_evade",
 }
 
 local FOCUS_CATEGORIES = {
-	sideDashes = { "hook_dash", "side_evade" },
-	dashes = { "ker_dash", "hook_dash" },
-	combos = { "m1_chain_3", "m1_four", "m1_3_1", "m1_2_2", "m1_3_grasp" },
-	twistedTech = { "twisted_tech" },
-	kyotoTech = { "kyoto_tech", "kyoto_shiftlock" },
-	reverseKyotoTech = { "reverse_kyoto_tech" },
-	otherGarou = { "uppercut_1", "uppercut_2", "upper_1_2", "downslam_3", "counter_prey" },
+	sideDashes = { "side_catch", "side_evade" },
+	dashes = { "forward_dash", "side_catch" },
+	combos = {
+		"m1_chain_3", "m1_four", "m1_3_normal", "m1_2_cp_m1_np",
+		"cp_uppercut_normal", "uppercut_normal", "m1_3_shove", "m1_3_cp",
+		"downslam_cp", "uppercut_catch_shove",
+	},
+	normalPunch = { "m1_3_normal", "m1_2_cp_m1_np", "cp_uppercut_normal", "uppercut_normal", "normal_punch_poke" },
+	consecutivePunches = { "m1_2_cp_m1_np", "cp_uppercut_normal", "m1_3_cp", "downslam_cp", "consecutive_punches" },
+	shove = { "m1_3_shove", "uppercut_catch_shove", "shove_poke" },
+	uppercut = { "cp_uppercut_normal", "uppercut_normal", "uppercut_catch_shove" },
 }
 
 local allowedByFocus: any
@@ -389,12 +393,12 @@ newCounter = function()
 	local timings = {
 		m1Gap = {},
 		jumpToM1 = {},
-		upperS1 = {},
-		upperS2 = {},
-		downslamS3 = {},
-		twistedDashDelay = {},
-		kyotoCancel = {},
-		reverseKyotoWait = {},
+		cpToM1 = {},
+		cpToUpper = {},
+		upperNormal = {},
+		shoveToM1 = {},
+		downslamCp = {},
+		upperCatch = {},
 	}
 	return counts, timings
 end
@@ -412,21 +416,6 @@ nextEventAfter = function(source: any, startIndex: any, accepted: any, maxGap: a
 				return item
 			end
 		elseif type(accepted) == "table" and accepted[item.k] then
-			return item
-		end
-	end
-	return nil
-end
-
-local nextEventOfKey: any
-
-nextEventOfKey = function(source: any, startIndex: any, key: any, maxGap: any)
-	for i = startIndex + 1, #source do
-		local item = source[i]
-		if item.t - source[startIndex].t > maxGap then
-			break
-		end
-		if item.k == key then
 			return item
 		end
 	end
@@ -453,31 +442,6 @@ heldAt = function(source: any, key: any, at: any, window: any)
 		end
 	end
 	return false
-end
-
-local HELD_WINDOW = 5.1
-
-local directionHeld: any
-
-directionHeld = function(source: any, at: any): any
-	return heldAt(source, "W", at, HELD_WINDOW) or heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
-end
-
-local sideOrBackHeld: any
-
-sideOrBackHeld = function(source: any, at: any): any
-	return heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
-end
-
-local firstEventInWindow: any
-
-firstEventInWindow = function(source: any, key: any, minT: any, maxT: any): any
-	for _, item in ipairs(source) do
-		if item.k == key and item.t >= minT and item.t <= maxT then
-			return item
-		end
-	end
-	return nil
 end
 
 local spacePressFor: any
@@ -510,215 +474,263 @@ analyze = function()
 	end
 	local counts, timings = newCounter()
 	local minSamples = minSamplesValue()
-	local m1Events = {}
 	local eventIndex = {}
+	local m1List = {}
 	for i, item in ipairs(events) do
 		eventIndex[item] = i
 		if item.k == "M1" then
-			m1Events[#m1Events + 1] = item
+			m1List[#m1List + 1] = item
 		end
 	end
-	for i = 2, #m1Events do
-		local gap = m1Events[i].t - m1Events[i - 1].t
+	local M1_GAP = 0.9
+	local ACTION_GAP = 1.0
+	local isSkill: any
+	isSkill = function(x: any): boolean
+		return x.k == "1" or x.k == "2" or x.k == "3" or x.k == "4"
+	end
+	for i = 2, #m1List do
+		local gap = m1List[i].t - m1List[i - 1].t
 		if gap >= 0.06 and gap <= 0.7 then
 			timings.m1Gap[#timings.m1Gap + 1] = gap
 		end
 	end
-	local runs = {}
-	local current = nil
-	for _, item in ipairs(m1Events) do
-		if current == nil or item.t - current[#current].t > 0.78 then
-			current = {}
-			runs[#runs + 1] = current
-		end
-		current[#current + 1] = item
-	end
-	local exact = {
-		s1 = function(x: any) return x.k == "1" end,
-		s2 = function(x: any) return x.k == "2" end,
-		s3 = function(x: any) return x.k == "3" end,
-		anySkill = function(x: any) return x.k == "1" or x.k == "2" or x.k == "3" or x.k == "4" end,
-	}
-	for _, run in ipairs(runs) do
-		local special = {}
-		local specialDown = {}
-		local plainCount = 0
-		for index, m1 in ipairs(run) do
-			local startIdx = eventIndex[m1]
-			local sp = startIdx and spacePressFor(events, m1) or nil
-			local isFourth = index >= 4
-			if isFourth and sp ~= nil then
-				special[index] = true
-				local sHeld = heldAt(events, "S", m1.t)
-				local jumpDelay = m1.t - sp.t
-				if jumpDelay >= 0.015 and jumpDelay <= 0.2 then
-					timings.jumpToM1[#timings.jumpToM1 + 1] = jumpDelay
+	local specialM1 = {}
+	local chains = {}
+	local currentChain = nil
+	local prevM1 = nil
+	local prevM1Index = 0
+	for _, m1 in ipairs(m1List) do
+		local m1Index = eventIndex[m1]
+		local newChain = false
+		if currentChain == nil or m1.t - prevM1.t > M1_GAP then
+			newChain = true
+		else
+			for j = prevM1Index + 1, m1Index - 1 do
+				local k = events[j].k
+				if k == "1" or k == "2" or k == "3" or k == "4" or k == "Q" then
+					newChain = true
+					break
 				end
-				local nextSkill = startIdx and nextEventAfter(events, startIdx, exact.anySkill, 1.0) or nil
-				local next3 = startIdx and nextEventOfKey(events, startIdx, "3", 1.0) or nil
-				local isDown = sHeld or (nextSkill ~= nil and nextSkill.k == "3")
-				if isDown then
-					specialDown[index] = true
-					if next3 ~= nil then
-						counts.downslam_3 = (counts.downslam_3 or 0) + 1
-						timings.downslamS3[#timings.downslamS3 + 1] = next3.t - m1.t
-					end
-				else
-					local s1 = nextEventOfKey(events, startIdx, "1", 0.95)
-					local s2 = nextEventOfKey(events, startIdx, "2", 0.95)
-					if s1 ~= nil then
-						if s2 == nil or s2.t >= s1.t then
-							counts.uppercut_1 = (counts.uppercut_1 or 0) + 1
-							timings.upperS1[#timings.upperS1 + 1] = s1.t - m1.t
-							local s2Later = nextEventOfKey(events, startIdx, "2", 1.75)
-							if s2Later ~= nil and s2Later.t > s1.t + 0.08 then
-								counts.upper_1_2 = (counts.upper_1_2 or 0) + 1
-							end
-						end
-					elseif s2 ~= nil then
-						counts.uppercut_2 = (counts.uppercut_2 or 0) + 1
-						timings.upperS2[#timings.upperS2 + 1] = s2.t - m1.t
+			end
+		end
+		if newChain then
+			currentChain = {}
+			chains[#chains + 1] = currentChain
+		end
+		currentChain[#currentChain + 1] = m1
+		prevM1 = m1
+		prevM1Index = m1Index
+		if #currentChain % 4 == 0 then
+			local sp = spacePressFor(events, m1)
+			if sp ~= nil then
+				local hold = tonumber(sp.hold) or 0
+				local sHeld = heldAt(events, "S", m1.t, 0.5)
+				if hold <= 0.25 and not sHeld then
+					specialM1[m1] = true
+					local jumpDelay = m1.t - sp.t
+					if jumpDelay >= 0.015 and jumpDelay <= 0.2 then
+						timings.jumpToM1[#timings.jumpToM1 + 1] = jumpDelay
 					end
 				end
-			elseif not special[index] then
-				plainCount += 1
-			end
-		end
-		for index, m1 in ipairs(run) do
-			if special[index] or specialDown[index] then
-				continue
-			end
-			local startIdx = eventIndex[m1]
-			if startIdx == nil then
-				continue
-			end
-			local nextSkill = nextEventAfter(events, startIdx, exact.anySkill, 0.75)
-			if nextSkill ~= nil and run[index + 1] == nil then
-				if nextSkill.k == "1" and plainCount >= 3 then
-					counts.m1_3_1 = (counts.m1_3_1 or 0) + 1
-				elseif nextSkill.k == "3" and plainCount >= 3 then
-					counts.m1_3_grasp = (counts.m1_3_grasp or 0) + 1
-				elseif nextSkill.k == "2" and plainCount >= 2 then
-					counts.m1_2_2 = (counts.m1_2_2 or 0) + 1
-				end
-			end
-		end
-		local hasSpecial = false
-		for _ in pairs(special) do
-			hasSpecial = true
-			break
-		end
-		if plainCount >= 4 then
-			counts.m1_four = (counts.m1_four or 0) + math.floor(plainCount / 4)
-		elseif plainCount == 3 and not hasSpecial then
-			local last = run[#run]
-			local nextSkill = nil
-			local lastIdx = eventIndex[last]
-			if lastIdx ~= nil then
-				nextSkill = nextEventAfter(events, lastIdx, exact.anySkill, 0.75)
-			end
-			if nextSkill == nil then
-				counts.m1_chain_3 = (counts.m1_chain_3 or 0) + 1
 			end
 		end
 	end
-	for runIndex, run in ipairs(runs) do
-		if #run >= 4 then
-			local m4 = run[4]
-			local nextRun = runs[runIndex + 1]
-			local limit = nextRun ~= nil and nextRun[1].t or math.huge
-			local chosenQ = nil
-			for _, item in ipairs(events) do
-				if item.k == "Q" and item.t >= m4.t + 0.02 and item.t <= math.min(m4.t + 0.55, limit) then
-					if heldAt(events, "W", item.t, HELD_WINDOW) or not directionHeld(events, item.t) then
-						if chosenQ == nil or item.t < chosenQ.t then
-							chosenQ = item
-						end
-					end
-				end
-			end
-			if chosenQ ~= nil then
-				counts.twisted_tech = (counts.twisted_tech or 0) + 1
-				timings.twistedDashDelay[#timings.twistedDashDelay + 1] = chosenQ.t - m4.t
+	local classifyPlain: any
+	classifyPlain = function(seq: any)
+		local n = #seq
+		if n == 0 then
+			return
+		end
+		if n >= 4 then
+			counts.m1_four = (counts.m1_four or 0) + math.floor(n / 4)
+			return
+		end
+		if n ~= 3 then
+			return
+		end
+		local li = eventIndex[seq[3]]
+		if li == nil then
+			return
+		end
+		local followed = false
+		local nextM1 = nextEventAfter(events, li, function(x: any) return x.k == "M1" end, M1_GAP)
+		if nextM1 ~= nil and specialM1[nextM1] then
+			followed = true
+		end
+		if not followed then
+			local nextSkill = nextEventAfter(events, li, isSkill, 0.95)
+			if nextSkill ~= nil then
+				followed = true
 			end
 		end
+		if not followed then
+			counts.m1_chain_3 = (counts.m1_chain_3 or 0) + 1
+		end
 	end
-	for runIndex, run in ipairs(runs) do
-		if #run >= 3 then
-			local nextRun = runs[runIndex + 1]
-			local limit = math.huge
-			if nextRun ~= nil then
-				limit = nextRun[1].t
+	for _, chain in ipairs(chains) do
+		local seq = {}
+		for _, m1 in ipairs(chain) do
+			if specialM1[m1] then
+				classifyPlain(seq)
+				seq = {}
+			else
+				seq[#seq + 1] = m1
 			end
-			local lastHit = run[#run]
-			local one = firstEventInWindow(events, "1", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
-			if one ~= nil then
-				local two = firstEventInWindow(events, "2", one.t + 0.35, math.min(one.t + 2.9, limit))
-				if two ~= nil then
-					local techQ = nil
-					local techDist = nil
-					local shiftQ = nil
-					local shiftDist = nil
-					for _, item in ipairs(events) do
-						if item.k == "Q" then
-							if item.t >= one.t + 0.25 and item.t <= math.min(two.t + 0.25, limit) and sideOrBackHeld(events, item.t) then
-								local dist = math.abs(item.t - two.t)
-								if techDist == nil or dist < techDist then
-									techQ = item
-									techDist = dist
-								end
-							end
-							if item.t >= one.t and item.t <= limit and math.abs(item.t - two.t) <= 0.22 and not directionHeld(events, item.t) then
-								local dist = math.abs(item.t - two.t)
-								if shiftDist == nil or dist < shiftDist then
-									shiftQ = item
-									shiftDist = dist
-								end
-							end
-						end
+		end
+		classifyPlain(seq)
+	end
+	local contextBefore: any
+	contextBefore = function(skillIndex: any)
+		local count = 0
+		local first = true
+		local prevT = events[skillIndex].t
+		local j = skillIndex - 1
+		while j >= 1 do
+			local item = events[j]
+			local gapLimit = first and ACTION_GAP or M1_GAP
+			if prevT - item.t > gapLimit then
+				break
+			end
+			if item.k == "M1" then
+				if specialM1[item] then
+					if count == 0 then
+						return 0, item
 					end
-					if techQ ~= nil then
-						counts.kyoto_tech = (counts.kyoto_tech or 0) + 1
-						timings.kyotoCancel[#timings.kyotoCancel + 1] = two.t - one.t
+					break
+				end
+				count += 1
+				first = false
+				prevT = item.t
+			elseif item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Q" then
+				break
+			end
+			j -= 1
+		end
+		return count, nil
+	end
+	local findNext: any
+	findNext = function(startIndex: any, maxGap: any, accept: any, stopAtSkill: any)
+		local baseT = events[startIndex].t
+		for i = startIndex + 1, #events do
+			local item = events[i]
+			if item.t - baseT > maxGap then
+				break
+			end
+			if accept(item) then
+				return item
+			end
+			if stopAtSkill and isSkill(item) then
+				break
+			end
+		end
+		return nil
+	end
+	local findPrevSkill: any
+	findPrevSkill = function(startIndex: any, key: any, maxGap: any)
+		local baseT = events[startIndex].t
+		for i = startIndex - 1, 1, -1 do
+			local item = events[i]
+			if baseT - item.t > maxGap then
+				break
+			end
+			if item.k == key then
+				return item
+			end
+			if isSkill(item) or item.k == "Q" or item.k == "M1" then
+				break
+			end
+		end
+		return nil
+	end
+	for si, item in ipairs(events) do
+		local k = item.k
+		if k == "1" then
+			counts.normal_punch_poke = (counts.normal_punch_poke or 0) + 1
+			local plain, down = contextBefore(si)
+			if down == nil and plain == 3 then
+				counts.m1_3_normal = (counts.m1_3_normal or 0) + 1
+			end
+		elseif k == "2" then
+			counts.consecutive_punches = (counts.consecutive_punches or 0) + 1
+			local plain, down = contextBefore(si)
+			if down ~= nil then
+				counts.downslam_cp = (counts.downslam_cp or 0) + 1
+				timings.downslamCp[#timings.downslamCp + 1] = item.t - down.t
+			elseif plain == 3 then
+				counts.m1_3_cp = (counts.m1_3_cp or 0) + 1
+			elseif plain == 2 then
+				local nextM1 = findNext(si, 1.8, function(x: any) return x.k == "M1" end, true)
+				if nextM1 ~= nil and not specialM1[nextM1] then
+					local nextIdx = eventIndex[nextM1]
+					local nextNP = nil
+					if nextIdx ~= nil then
+						nextNP = findNext(nextIdx, 0.72, function(x: any) return x.k == "1" end, true)
 					end
-					if shiftQ ~= nil then
-						counts.kyoto_shiftlock = (counts.kyoto_shiftlock or 0) + 1
+					if nextNP ~= nil then
+						counts.m1_2_cp_m1_np = (counts.m1_2_cp_m1_np or 0) + 1
+						timings.cpToM1[#timings.cpToM1 + 1] = nextM1.t - item.t
 					end
 				end
 			end
-			local two = firstEventInWindow(events, "2", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
-			if two ~= nil then
-				local reverseOne = firstEventInWindow(events, "1", two.t + 0.4, math.min(two.t + 2.9, limit))
-				if reverseOne ~= nil then
-					counts.reverse_kyoto_tech = (counts.reverse_kyoto_tech or 0) + 1
-					timings.reverseKyotoWait[#timings.reverseKyotoWait + 1] = reverseOne.t - two.t
+		elseif k == "3" then
+			local plain, down = contextBefore(si)
+			local nextM1 = findNext(si, 0.8, function(x: any) return x.k == "M1" end, true)
+			if down == nil and plain == 3 then
+				counts.m1_3_shove = (counts.m1_3_shove or 0) + 1
+				if nextM1 ~= nil then
+					timings.shoveToM1[#timings.shoveToM1 + 1] = nextM1.t - item.t
+				end
+			elseif down == nil and plain ~= 3 and nextM1 ~= nil then
+				counts.shove_poke = (counts.shove_poke or 0) + 1
+				timings.shoveToM1[#timings.shoveToM1 + 1] = nextM1.t - item.t
+			end
+		elseif k == "4" then
+			local nextNP = findNext(si, 0.7, function(x: any) return x.k == "1" end, true)
+			local prevCP = findPrevSkill(si, "2", 1.3)
+			if prevCP ~= nil and nextNP ~= nil then
+				counts.cp_uppercut_normal = (counts.cp_uppercut_normal or 0) + 1
+				timings.cpToUpper[#timings.cpToUpper + 1] = item.t - prevCP.t
+				timings.upperNormal[#timings.upperNormal + 1] = nextNP.t - item.t
+			elseif nextNP ~= nil then
+				counts.uppercut_normal = (counts.uppercut_normal or 0) + 1
+				timings.upperNormal[#timings.upperNormal + 1] = nextNP.t - item.t
+			end
+			local sideQ = findNext(si, 1.25, function(x: any)
+				if x.k ~= "Q" then
+					return false
+				end
+				if heldAt(events, "W", x.t, 0.5) then
+					return false
+				end
+				return heldAt(events, "A", x.t, 0.5) or heldAt(events, "D", x.t, 0.5) or heldAt(events, "S", x.t, 0.5)
+			end, true)
+			if sideQ ~= nil then
+				local qi = eventIndex[sideQ]
+				local shove = nil
+				if qi ~= nil then
+					shove = findNext(qi, 1.0, function(x: any) return x.k == "3" end, true)
+				end
+				if shove ~= nil then
+					counts.uppercut_catch_shove = (counts.uppercut_catch_shove or 0) + 1
+					timings.upperCatch[#timings.upperCatch + 1] = sideQ.t - item.t
 				end
 			end
 		end
 	end
 	local recentActionAt = -99
-	for index, item in ipairs(events) do
-		if item.k == "M1" or item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Space" then
+	for _, item in ipairs(events) do
+		if item.k == "M1" or item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Space" or item.k == "G" or item.k == "R" then
 			recentActionAt = item.t
 		elseif item.k == "Q" then
-			local forward = heldAt(events, "W", item.t)
-			local side = heldAt(events, "A", item.t) or heldAt(events, "D", item.t)
-			local back = heldAt(events, "S", item.t)
-			if forward then
-				counts.ker_dash = (counts.ker_dash or 0) + 1
-			elseif side or back then
+			if heldAt(events, "W", item.t, 0.5) then
+				counts.forward_dash = (counts.forward_dash or 0) + 1
+			elseif heldAt(events, "A", item.t, 0.5) or heldAt(events, "D", item.t, 0.5) or heldAt(events, "S", item.t, 0.5) then
 				if item.t - recentActionAt <= 1.25 then
-					counts.hook_dash = (counts.hook_dash or 0) + 1
+					counts.side_catch = (counts.side_catch or 0) + 1
 				else
 					counts.side_evade = (counts.side_evade or 0) + 1
 				end
 			end
-		end
-		if item.k == "4" then
-			counts.counter_prey = (counts.counter_prey or 0) + 1
-		end
-		if item.k == "G" or item.k == "R" then
-			recentActionAt = item.t
 		end
 	end
 	local result = { counts = counts, timings = {} }
@@ -941,6 +953,11 @@ function Recorder.setEnabled(value: any)
 		CONFIG.Recorder = { Enabled = false, MaxEvents = DEFAULT_MAX_EVENTS, MinSamples = DEFAULT_MIN_SAMPLES }
 	end
 	CONFIG.Recorder.Enabled = on
+	if CONFIG.Brain == nil then
+		CONFIG.Brain = { LearnFromMe = on }
+	else
+		CONFIG.Brain.LearnFromMe = on
+	end
 	if not on then
 		active = {}
 	end

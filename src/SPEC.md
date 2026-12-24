@@ -3,7 +3,7 @@
 Single-file deliverable: `sigmaandskibidifights.lua` (bundled from `src/` modules by `tools/build_ssf.py`).
 Target repo: `amystery1213/tsb-auto-fight` (public, `main`).
 Game: Roblox - The Strongest Battlegrounds (TSB).
-Version: `1.5.0` (`SSF.Version`).
+Version: `1.6.0` (`SSF.Version`).
 
 ## Hard constraints for the bundled script
 
@@ -41,19 +41,18 @@ Each module ends with `SSF.<Name> = <Name>` and defines `local <Name> = {}`.
 SSF.Config = {
   Fights = {
     Enabled = false,          -- master fight brain
-    Moveset = "HeroHunter",
+    Moveset = "StrongestHero",
     Style = "Normal",          -- Normal | Adaptive | Defensive | Aggressive
     UseSkills = true, UseCombos = true, UseTechs = true, UseDashes = true, UseSideDashes = true,
     AutoAim = true, HumanAim = true, GuardApproach = true,
     TargetMode = "Auto", TargetKey = "", TargetLabel = "",
     Aggression = 0.55, DashCooldown = 3.0, SkillCooldown = 4.0,
     ForwardDashCooldown = 5.0, SideDashCooldown = 2.0,
-    SkillCooldowns = { FlowingWater = 17.0, LethalWhirlwind = 20.0, HuntersGrasp = 15.0, PreysPeril = 17.0 },
+    SkillCooldowns = { NormalPunch = 20.0, ConsecutivePunches = 15.0, Shove = 10.0, Uppercut = 20.0 },
   },
   AutoBlock = {
     Enabled = false,
     blockM1 = true, blockDash = true, blockConsecutivePunches = true,
-    blockLethalWhirlwindStream = true, blockBindingCloth = true,
     facingCheck = true, autoM1 = true, rotate = true, rotateMethod = "BodyGyro",
     rescale = 1.0,            -- reaction scale (1 = human normal)
     Humanize = true,
@@ -66,8 +65,8 @@ SSF.Config = {
     Humanize = true, APMLimit = 320, AimStyle = "Human", LearnFromMe = false, PatternWeight = 0.45,
     LearnEverything = true,      -- true = train every category
     TrainTypes = {               -- all true by default; used when LearnEverything is false
-      sideDashes = true, dashes = true, combos = true, twistedTech = true,
-      kyotoTech = true, reverseKyotoTech = true, otherGarou = true,
+      sideDashes = true, dashes = true, combos = true, normalPunch = true,
+      consecutivePunches = true, shove = true, uppercut = true,
     },
   },
   Recorder = { Enabled = false, MaxEvents = 4000, MinSamples = 2 },
@@ -164,19 +163,19 @@ Brain.onUpdate = callback  -- called at most 2/sec for GUI refresh
 Design requirements:
 - Runs indefinitely while enabled; training flag only toggles weight updates.
 - Perception via `SSF.World`; actions via `SSF.Input` / mouse click / movement keys.
-- Capabilities: guard-up/free approach, spacing, strafing, retreat/bait, forward and side dashes, M1 x3/x4 and M1-plus-skill chains, Hero Hunter skills 1-4, hit-confirmed uppercut/downslam/side-dash-catch follow-ups, Twisted/Kyoto/Reverse Kyoto techs, low-HP/crowd retreat bias and stunned-enemy attack bias; no ultimate R key.
+- Capabilities: guard-up/free approach, spacing, strafing, retreat/bait, forward and side dashes, M1 x3/x4 and M1-plus-skill chains, The Strongest Hero (Saitama) skills 1-4 (Normal Punch, Consecutive Punches, Shove, Uppercut), hit-confirmed uppercut/downslam/side-dash-catch follow-ups, low-HP/crowd retreat bias and stunned-enemy attack bias; guard only raises under real pressure, no Serious Mode or R press.
 - Contextual UCB1 bandit over plans; context key comes from distance bucket, enemy stunned, enemy blocking, enemy low (self-stunned suppresses plan eligibility). While Training is ON, settled plans score `dealt / 25 - 0.7 * taken / 25 + 4 * kills - 3 * deaths`, plus `+0.06` when damage was dealt or `-0.2` when an aggressive plan was attempted with no damage; entries settle once after the 1.35 s tail window, when the trail exceeds 8 entries, and whenever pending trail entries are swept on disable, stop, reset, or session clear.
 - Extras hooks: `Extras.adaptBias(planId, ctx)` adds a bounded bonus in plan selection when opponent adaptation is ON; `Extras.practiceTarget()` takes precedence over Training Focus and forces the selected combo target whenever it is eligible, falling back to a utility plan when it is not; `notePlanLaunched` / `notePlanSettled` feed practice counters.
 - Persistence to `SigmaAndSkibidiFights/brain_v2.json`, loading legacy `brain_v1.json` when v2 is absent (pcall-safe).
 - Training Focus: when `CONFIG.Brain.LearnEverything == false` and Training is ON (and Combo Practice target is not active), `selectPlan` only considers plans whose `PLAN_CATEGORIES` entry is enabled in `CONFIG.Brain.TrainTypes` and falls back to utility plans only when no focused plan is eligible; `getPlanScores` follows the same practice and focus filter. `Brain.resetLearning()` settles pending trail entries, clears contexts/stats, and returns the boolean result of `Brain.save()`.
-- Speed and timing: 30 Hz decision accumulator (`DECISION_INTERVAL = 1/30`, backlog capped at 4, at most one decision tick per frame), shorter post-plan gaps, quickened dash/skill/M1 holds, M1 chains step toward the target between hits, approach plans align camera/root toward the enemy.
-- Learn From Me timings (used when `CONFIG.Brain.LearnFromMe` is true): median M1 gap, uppercut-to-skill, downslam-to-skill, jump-to-M1, plus `twistedDashDelay`, `kyotoCancel`, `reverseKyotoWait`.
-- Hero Hunter tech plans: `twisted_tech` "Twisted Tech", `kyoto_tech` "Kyoto Tech (Unshiftlock)", `kyoto_shiftlock` "Kyoto Tech (Shiftlock)", `reverse_kyoto_tech` "Reverse Kyoto Tech".
+- Speed and timing: per-heartbeat plan decisions whenever no runner is active (APM governor cost 1 per decision), dash lead and hold windows with success verification, quick M1 gap waits and hit-confirmed strikes, M1 chains step toward the target between hits, approach plans align camera/root toward the enemy.
+- Learn From Me timings (used when `CONFIG.Brain.LearnFromMe` is true or `CONFIG.Recorder.Enabled` is true): median `m1Gap`, `jumpToM1`, `cpToM1`, `cpToUpper`, `upperNormal`, `shoveToM1`, `downslamCp`, `upperCatch`.
+- The Strongest Hero plans: `guard_approach`, `approach`, `strafe_guard`, `retreat_guard`, `bait_guard`, `forward_dash`, `side_catch`, `side_evade`, `m1_chain_3`, `m1_four`, `m1_3_normal` (3M1 > Normal Punch), `m1_2_cp_m1_np` (2M1 > CP > M1 > Normal Punch), `cp_uppercut_normal` (CP > Uppercut > Normal Punch), `uppercut_normal` (Uppercut > Normal Punch), `m1_3_shove` (3M1 > Shove > M1), `m1_3_cp` (3M1 > Consecutive Punches), `downslam_cp` (3M1 > Downslam > Consecutive Punches), `uppercut_catch_shove` (Uppercut > side dash catch > Shove), `shove_poke` (Shove > M1), `normal_punch_poke`, `consecutive_punches`. Guard is only raised under real pressure (enemy dash, closing speed, recent damage, or close facing).
 
 ### Recorder (`SSF.Recorder`)
 Public API: `start`, `stop`, `destroy`, `setEnabled`, `isEnabled`, `isRecording`, `clear`, `reset` (alias of `clear`), `getPatterns`, `planBonus`, `getTiming`, `getStats`, `save`, `load`, `getEvents`, `exportReplay`, `importReplay`.
-- Pattern ids: `uppercut_1`, `uppercut_2`, `upper_1_2`, `downslam_3`, `m1_3_1`, `m1_2_2`, `m1_3_grasp`, `m1_chain_3`, `m1_four`, `ker_dash`, `hook_dash`, `side_evade`, `counter_prey`, `twisted_tech`, `kyoto_tech`, `kyoto_shiftlock`, `reverse_kyoto_tech`.
-- Learned timings: `m1Gap`, `upperS1`, `upperS2`, `downslamS3`, `jumpToM1`, `twistedDashDelay`, `kyotoCancel`, `reverseKyotoWait`; stored in `SigmaAndSkibidiFights/input_v1.json` (`MinSamples` default 2).
+- Pattern ids: `m1_chain_3`, `m1_four`, `m1_3_normal`, `m1_2_cp_m1_np`, `cp_uppercut_normal`, `uppercut_normal`, `m1_3_shove`, `m1_3_cp`, `downslam_cp`, `uppercut_catch_shove`, `shove_poke`, `normal_punch_poke`, `consecutive_punches`, `forward_dash`, `side_catch`, `side_evade`.
+- Learned timings: `m1Gap`, `jumpToM1`, `cpToM1`, `cpToUpper`, `upperNormal`, `shoveToM1`, `downslamCp`, `upperCatch`; stored in `SigmaAndSkibidiFights/input_v1.json` (`MinSamples` default 2). `Recorder.setEnabled` also syncs `CONFIG.Brain.LearnFromMe`.
 - Training Focus filter applies to `getPatterns()`, `planBonus()`, and `getStats()`.
 - `getEvents()` returns stored `{ t, k, hold }` spans; `exportReplay()` returns `{ format="ssf-replay", version=1, exportedAt, eventCount, duration, events }` with timestamps rebased to zero; `importReplay(decoded)` requires `format == "ssf-replay"`, `tonumber(version) == 1`, a nonempty `events` array, and validates every event in the capped `MaxEvents` window (finite non-negative `t`, whitelisted key `W A S D Q F Space 1 2 3 4 G R M1`, hold clamped 0..5) before mutating state, clears active input state, replaces the buffer, re-mines patterns and performs a best-effort save. Loaded saves are sanitized with the same key whitelist. `clear()` wipes events, active state and mined data, performs a best-effort save, and returns true whenever memory was cleared even if file access is unavailable.
 
@@ -212,7 +211,7 @@ Behavior:
 - **Persistent config**: `SigmaAndSkibidiFights/config_v1.json` (`format="ssf-config"`, `version=1`). Preferences cover fight options, auto block tuning, brain tuning/training focus, recorder limits, keybinds and extras options; never master toggles. Auto-save is debounced and fingerprinted; `forceMastersOff` runs after load and profile apply. Keybind enforcement on load, reset and profile apply only runs when `KeybindGuard` is ON.
 - **Profiles**: `balanced`, `rush`, `turtle`, `techlab`, `chaos` override tuning; applying one resets to the preset while preserving current keybinds (validated when `KeybindGuard` is ON) and leaves Fights/AutoBlock/Training/LearnFromMe/Recorder off. Reset Preferences restores `SSF.Defaults` and sets `ActiveProfile = "custom"`.
 - **Opponent adaptation**: while Fights are armed, samples the resolved target (locked Target-mode key or sticky nearest Auto target) every 0.45 s into per-name EMA profiles (`samples`, `blockRate`, `dashRate`, `pressureRate`, `closeRate`, `stunRate`, tag `neutral|turtle|rush|pressure`), capped at 24 profiles, persisted to `SigmaAndSkibidiFights/adapt_v1.json` every ~5 s when dirty; pressure uses distance, dashing and computed closing speed. Current sample clears when adaptation is OFF, Fights are OFF, or no target resolves. `adaptBias` returns plan bias scaled by `AdaptStrength` (0..0.6), clamped to +/-0.55.
-- **Combo practice**: 12 targets (`m1_chain_3`, `m1_four`, `m1_3_1`, `m1_2_2`, `m1_3_grasp`, `twisted_tech`, `kyoto_tech`, `kyoto_shiftlock`, `reverse_kyoto_tech`, `uppercut_1`, `upper_1_2`, `downslam_3`), reps counted on launch and landed on dealt > 0; reset on target change. Practice selection takes precedence over Training Focus.
+- **Combo practice**: 13 targets (`m1_chain_3`, `m1_four`, `m1_3_normal`, `m1_2_cp_m1_np`, `cp_uppercut_normal`, `uppercut_normal`, `m1_3_shove`, `m1_3_cp`, `downslam_cp`, `uppercut_catch_shove`, `shove_poke`, `normal_punch_poke`, `consecutive_punches`), reps counted on launch and landed on dealt > 0; reset on target change. Practice selection takes precedence over Training Focus.
 - **Brain sharing**: exports `ssf-brain-policy` payload to `brain_shared_v1.json` and clipboard; import tries the file and, when it is missing or fails validation, tries clipboard JSON, preferring `mode` merge (count-weighted mean per plan, context cap) or replace; sanitizes contexts and values and leaves existing data untouched when both candidates fail.
 - **Replay/telemetry export**: replay export/import uses `replay_v1.json` or clipboard with the same file-then-clipboard fallback; telemetry `ssf-telemetry` JSON snapshot goes to `telemetry_v1.json` (or clipboard) with runtime state, preferences, brain stats, plan scores, recorder/autoblock stats, adaptation, practice, recovery, keybind report and export status.
 - **Auto-recover and auto-wake**: watches local character humanoid `Died`; when `AutoRecover` is ON it tracks death and marks recovery on respawn; when `RecoverRejoin` is also ON it schedules `TeleportService:Teleport(game.PlaceId, player)` after `RecoverDelay` (0.5..15 s). Failed teleports retry after `RecoverDelay` up to 3 total attempts (`MAX_REJOIN_ATTEMPTS`), then stop with status `rejoin failed`; a successful teleport resets attempts, and a character respawn cancels pending/in-flight rejoin and resets attempt state. Disabling AutoRecover, RecoverRejoin or AutoWake clears the related pending, in-flight and wake flags. `AutoWake` taps `Space` on respawn and while stunned (max 4 attempts per stun, `WakeInterval` 0.2..2 s) only while `AutoWake` is ON and Fights or AutoBlock is active; `wakeNow()` taps immediately. All connections stop on unload and `Extras.stop()` resets transient recovery state, invalidates in-flight rejoin tokens, and returns status to idle.

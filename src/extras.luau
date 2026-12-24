@@ -23,16 +23,17 @@ local CONFIG_VERSION = 1
 local PRACTICE_LIST = {
 	{ id = "m1_chain_3", label = "M1 x3" },
 	{ id = "m1_four", label = "M1 x4 Knockback" },
-	{ id = "m1_3_1", label = "M1 x3 > Skill 1" },
-	{ id = "m1_2_2", label = "M1 x2 > Skill 2" },
-	{ id = "m1_3_grasp", label = "M1 x3 > Skill 3" },
-	{ id = "twisted_tech", label = "Twisted Tech" },
-	{ id = "kyoto_tech", label = "Kyoto Tech (Unshiftlock)" },
-	{ id = "kyoto_shiftlock", label = "Kyoto Tech (Shiftlock)" },
-	{ id = "reverse_kyoto_tech", label = "Reverse Kyoto Tech" },
-	{ id = "uppercut_1", label = "Uppercut > Skill 1" },
-	{ id = "upper_1_2", label = "Uppercut > 1 > 2" },
-	{ id = "downslam_3", label = "Downslam > 3 > Catch" },
+	{ id = "m1_3_normal", label = "3M1 > Normal Punch" },
+	{ id = "m1_2_cp_m1_np", label = "2M1 > CP > M1 > Normal Punch" },
+	{ id = "cp_uppercut_normal", label = "CP > Uppercut > Normal Punch" },
+	{ id = "uppercut_normal", label = "Uppercut > Normal Punch" },
+	{ id = "m1_3_shove", label = "3M1 > Shove > M1" },
+	{ id = "m1_3_cp", label = "3M1 > Consecutive Punches" },
+	{ id = "downslam_cp", label = "Downslam > Consecutive Punches" },
+	{ id = "uppercut_catch_shove", label = "Uppercut > Side Dash > Shove" },
+	{ id = "shove_poke", label = "Shove > M1" },
+	{ id = "normal_punch_poke", label = "Normal Punch" },
+	{ id = "consecutive_punches", label = "Consecutive Punches" },
 }
 local PRACTICE_BY_ID = {}
 for _, item in ipairs(PRACTICE_LIST) do
@@ -47,10 +48,11 @@ local FIGHTS_NUM = {
 	ForwardDashCooldown = { 0.5, 30 },
 	SideDashCooldown = { 0.2, 30 },
 }
-local SKILL_CD_FIELDS = { "FlowingWater", "LethalWhirlwind", "HuntersGrasp", "PreysPeril" }
+local SKILL_CD_DEFAULTS = { NormalPunch = 20.0, ConsecutivePunches = 15.0, Shove = 10.0, Uppercut = 20.0 }
+local SKILL_CD_FIELDS = { "NormalPunch", "ConsecutivePunches", "Shove", "Uppercut" }
 local BLOCK_BOOL = {
-	"blockM1", "blockDash", "blockConsecutivePunches", "blockLethalWhirlwindStream",
-	"blockBindingCloth", "facingCheck", "autoM1", "rotate", "Humanize",
+	"blockM1", "blockDash", "blockConsecutivePunches",
+	"facingCheck", "autoM1", "rotate", "Humanize",
 }
 local BLOCK_NUM = {
 	rescale = { 0.25, 2.5 },
@@ -71,7 +73,7 @@ local BRAIN_NUM = {
 	APMLimit = { 30, 1000 },
 	PatternWeight = { 0, 2 },
 }
-local TRAIN_FIELDS = { "sideDashes", "dashes", "combos", "twistedTech", "kyotoTech", "reverseKyotoTech", "otherGarou" }
+local TRAIN_FIELDS = { "sideDashes", "dashes", "combos", "normalPunch", "consecutivePunches", "shove", "uppercut" }
 local RECORDER_NUM = { MaxEvents = { 64, 20000 }, MinSamples = { 1, 20 } }
 local EXTRAS_BOOL = {
 	"AutoPersist", "OpponentAdaptation", "ComboPractice",
@@ -106,7 +108,7 @@ local PROFILE_OVERRIDES = {
 			SkillCooldown = 3.0,
 			ForwardDashCooldown = 3.5,
 			SideDashCooldown = 1.4,
-			SkillCooldowns = { FlowingWater = 13.0, LethalWhirlwind = 15.0, HuntersGrasp = 11.0, PreysPeril = 13.0 },
+			SkillCooldowns = { NormalPunch = 16.0, ConsecutivePunches = 12.0, Shove = 8.0, Uppercut = 16.0 },
 		},
 		AutoBlock = { ReactionMin = 0.1, ReactionMax = 0.18, SlowChance = 0.04, MissChance = 0.015 },
 		Brain = { LearningRate = 0.45, Exploration = 0.1, APMLimit = 420 },
@@ -132,7 +134,7 @@ local PROFILE_OVERRIDES = {
 			Aggression = 0.5,
 			ForwardDashCooldown = 3.2,
 			SideDashCooldown = 1.4,
-			SkillCooldowns = { FlowingWater = 11.0, LethalWhirlwind = 12.0, HuntersGrasp = 9.0, PreysPeril = 11.0 },
+			SkillCooldowns = { NormalPunch = 14.0, ConsecutivePunches = 10.0, Shove = 7.0, Uppercut = 14.0 },
 		},
 		Brain = { LearningRate = 0.5, Exploration = 0.14, APMLimit = 480, LearnEverything = true },
 		Extras = { AdaptStrength = 0.24, AutoWake = true },
@@ -145,7 +147,7 @@ local PROFILE_OVERRIDES = {
 			SkillCooldown = 2.0,
 			ForwardDashCooldown = 2.2,
 			SideDashCooldown = 1.0,
-			SkillCooldowns = { FlowingWater = 9.0, LethalWhirlwind = 9.0, HuntersGrasp = 6.0, PreysPeril = 8.0 },
+			SkillCooldowns = { NormalPunch = 10.0, ConsecutivePunches = 7.0, Shove = 5.0, Uppercut = 10.0 },
 		},
 		AutoBlock = {
 			ReactionMin = 0.07, ReactionMax = 0.13, SlowChance = 0.02, MissChance = 0.01,
@@ -155,7 +157,7 @@ local PROFILE_OVERRIDES = {
 		Extras = {
 			AdaptStrength = 0.36,
 			ComboPractice = true,
-			ComboTarget = "twisted_tech",
+			ComboTarget = "m1_3_normal",
 			AutoRecover = true,
 			RecoverRejoin = true,
 			RecoverDelay = 1.5,
@@ -452,7 +454,11 @@ capturePreferences = function(source: any): any
 	local keys = type(src.Keys) == "table" and src.Keys or CONFIG.Keys
 	local extras = type(src.Extras) == "table" and src.Extras or CONFIG.Extras
 
-	out.Fights.Moveset = cleanString(fights.Moveset, "HeroHunter", 32)
+	local moveset = cleanString(fights.Moveset, "StrongestHero", 32)
+	if moveset ~= "StrongestHero" and moveset ~= "Auto" then
+		moveset = "StrongestHero"
+	end
+	out.Fights.Moveset = moveset
 	local style = cleanString(fights.Style, "Normal", 16)
 	out.Fights.Style = STYLE_VALUES[style] and style or "Normal"
 	for _, field in ipairs(FIGHTS_BOOL) do
@@ -463,7 +469,7 @@ capturePreferences = function(source: any): any
 	end
 	local skillCfg = type(fights.SkillCooldowns) == "table" and fights.SkillCooldowns or {}
 	for _, field in ipairs(SKILL_CD_FIELDS) do
-		out.Fights.SkillCooldowns[field] = finiteNumber(skillCfg[field], 0.5, 90, 15)
+		out.Fights.SkillCooldowns[field] = finiteNumber(skillCfg[field], 0.5, 90, SKILL_CD_DEFAULTS[field])
 	end
 
 	for _, field in ipairs(BLOCK_BOOL) do
@@ -520,9 +526,15 @@ applyPreferences = function(raw: any): boolean
 	local changed = false
 	if type(raw.Fights) == "table" then
 		local f = raw.Fights
-		if type(f.Moveset) == "string" and #f.Moveset > 0 and #f.Moveset <= 32 and CONFIG.Fights.Moveset ~= f.Moveset then
-			CONFIG.Fights.Moveset = f.Moveset
-			changed = true
+		if type(f.Moveset) == "string" and #f.Moveset > 0 and #f.Moveset <= 32 then
+			local moveset = f.Moveset
+			if moveset ~= "StrongestHero" and moveset ~= "Auto" then
+				moveset = "StrongestHero"
+			end
+			if CONFIG.Fights.Moveset ~= moveset then
+				CONFIG.Fights.Moveset = moveset
+				changed = true
+			end
 		end
 		if type(f.Style) == "string" and STYLE_VALUES[f.Style] and CONFIG.Fights.Style ~= f.Style then
 			CONFIG.Fights.Style = f.Style
@@ -1102,39 +1114,37 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 	local b = 0
 	local tag = profile.tag
 	if tag == "turtle" then
-		if planId == "downslam_3" then
+		if planId == "downslam_cp" then
 			b += 0.22
-		elseif planId == "ker_dash" then
+		elseif planId == "forward_dash" then
 			b += 0.12
-		elseif planId == "twisted_tech" then
+		elseif planId == "shove_poke" then
 			b += 0.08
-		elseif planId == "hook_dash" then
+		elseif planId == "side_catch" then
 			b += 0.06
 		elseif planId == "guard_approach" then
 			b += 0.05
-		elseif planId == "counter_prey" then
+		elseif planId == "consecutive_punches" then
 			b -= 0.08
 		elseif planId == "m1_chain_3" then
 			b -= 0.04
 		end
 	elseif tag == "rush" then
-		if planId == "counter_prey" then
-			b += 0.24
-		elseif planId == "side_evade" then
+		if planId == "side_evade" then
 			b += 0.16
-		elseif planId == "uppercut_1" then
-			b += 0.10
-		elseif planId == "uppercut_2" then
+		elseif planId == "uppercut_normal" then
+			b += 0.12
+		elseif planId == "cp_uppercut_normal" then
+			b += 0.08
+		elseif planId == "m1_3_shove" then
 			b += 0.06
-		elseif planId == "hook_dash" then
-			b += 0.04
 		elseif planId == "m1_chain_3" then
 			b += 0.05
-		elseif planId == "ker_dash" then
+		elseif planId == "forward_dash" then
 			b -= 0.06
 		end
 	elseif tag == "pressure" then
-		if planId == "counter_prey" then
+		if planId == "side_catch" then
 			b += 0.14
 		elseif planId == "side_evade" then
 			b += 0.12
@@ -1146,15 +1156,15 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 			b += 0.04
 		end
 	else
-		if planId == "ker_dash" then
+		if planId == "forward_dash" then
 			b += 0.05
 		elseif planId == "m1_chain_3" then
 			b += 0.04
 		end
 	end
-	if planId == "downslam_3" then
+	if planId == "downslam_cp" then
 		b += (tonumber(profile.blockRate) or 0) * 0.18
-	elseif planId == "counter_prey" then
+	elseif planId == "uppercut_normal" then
 		b += (tonumber(profile.dashRate) or 0) * 0.16
 	end
 	return math.clamp(b * (strength / 0.18), -0.55, 0.55)

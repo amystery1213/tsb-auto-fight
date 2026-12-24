@@ -1,7 +1,7 @@
 local SSF: any = {}
 local ipairs: any = ipairs
 local pairs: any = pairs
-SSF.Version = "1.3.0"
+SSF.Version = "1.6.0"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -41,7 +41,7 @@ SSF.Mouse = Mouse
 SSF.Config = {
 	Fights = {
 		Enabled = false,
-		Moveset = "HeroHunter",
+		Moveset = "StrongestHero",
 		Style = "Normal",
 		UseSkills = true,
 		UseCombos = true,
@@ -60,10 +60,10 @@ SSF.Config = {
 		ForwardDashCooldown = 5.0,
 		SideDashCooldown = 2.0,
 		SkillCooldowns = {
-			FlowingWater = 17.0,
-			LethalWhirlwind = 20.0,
-			HuntersGrasp = 15.0,
-			PreysPeril = 17.0,
+			NormalPunch = 20.0,
+			ConsecutivePunches = 15.0,
+			Shove = 10.0,
+			Uppercut = 20.0,
 		},
 	},
 	AutoBlock = {
@@ -71,8 +71,6 @@ SSF.Config = {
 		blockM1 = true,
 		blockDash = true,
 		blockConsecutivePunches = true,
-		blockLethalWhirlwindStream = true,
-		blockBindingCloth = true,
 		facingCheck = true,
 		autoM1 = true,
 		rotate = true,
@@ -98,6 +96,16 @@ SSF.Config = {
 		AimStyle = "Human",
 		LearnFromMe = false,
 		PatternWeight = 0.45,
+		LearnEverything = true,
+		TrainTypes = {
+			sideDashes = true,
+			dashes = true,
+			combos = true,
+			normalPunch = true,
+			consecutivePunches = true,
+			shove = true,
+			uppercut = true,
+		},
 	},
 	Recorder = {
 		Enabled = false,
@@ -109,6 +117,20 @@ SSF.Config = {
 		Gui = "RightControl",
 		AutoBlock = "B",
 	},
+	Extras = {
+		AutoPersist = true,
+		ActiveProfile = "custom",
+		OpponentAdaptation = true,
+		AdaptStrength = 0.18,
+		ComboPractice = false,
+		ComboTarget = "m1_chain_3",
+		AutoRecover = false,
+		RecoverRejoin = false,
+		RecoverDelay = 2.5,
+		AutoWake = false,
+		WakeInterval = 0.55,
+		KeybindGuard = true,
+	},
 }
 
 local CONFIG = SSF.Config
@@ -119,4 +141,8 @@ SSF.Defaults = {
 	Brain = table.clone(CONFIG.Brain),
 	Recorder = table.clone(CONFIG.Recorder),
 	Keys = table.clone(CONFIG.Keys),
+	Extras = table.clone(CONFIG.Extras),
 }
+SSF.Defaults.Brain.TrainTypes = table.clone(CONFIG.Brain.TrainTypes)
+SSF.Defaults.Brain.SkillCooldowns = nil
+SSF.Defaults.Fights.SkillCooldowns = table.clone(CONFIG.Fights.SkillCooldowns)

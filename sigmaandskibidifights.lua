@@ -15,7 +15,7 @@
 local SSF: any = {}
 local ipairs: any = ipairs
 local pairs: any = pairs
-SSF.Version = "1.5.0"
+SSF.Version = "1.6.0"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -55,7 +55,7 @@ SSF.Mouse = Mouse
 SSF.Config = {
 	Fights = {
 		Enabled = false,
-		Moveset = "HeroHunter",
+		Moveset = "StrongestHero",
 		Style = "Normal",
 		UseSkills = true,
 		UseCombos = true,
@@ -74,10 +74,10 @@ SSF.Config = {
 		ForwardDashCooldown = 5.0,
 		SideDashCooldown = 2.0,
 		SkillCooldowns = {
-			FlowingWater = 17.0,
-			LethalWhirlwind = 20.0,
-			HuntersGrasp = 15.0,
-			PreysPeril = 17.0,
+			NormalPunch = 20.0,
+			ConsecutivePunches = 15.0,
+			Shove = 10.0,
+			Uppercut = 20.0,
 		},
 	},
 	AutoBlock = {
@@ -85,8 +85,6 @@ SSF.Config = {
 		blockM1 = true,
 		blockDash = true,
 		blockConsecutivePunches = true,
-		blockLethalWhirlwindStream = true,
-		blockBindingCloth = true,
 		facingCheck = true,
 		autoM1 = true,
 		rotate = true,
@@ -117,10 +115,10 @@ SSF.Config = {
 			sideDashes = true,
 			dashes = true,
 			combos = true,
-			twistedTech = true,
-			kyotoTech = true,
-			reverseKyotoTech = true,
-			otherGarou = true,
+			normalPunch = true,
+			consecutivePunches = true,
+			shove = true,
+			uppercut = true,
 		},
 	},
 	Recorder = {
@@ -1309,20 +1307,24 @@ isValidKeyCode = function(code: any): boolean
 end
 
 local PATTERN_IDS = {
-	"uppercut_1", "uppercut_2", "upper_1_2", "downslam_3",
-	"m1_3_1", "m1_2_2", "m1_3_grasp", "m1_chain_3", "m1_four",
-	"ker_dash", "hook_dash", "side_evade", "counter_prey",
-	"twisted_tech", "kyoto_tech", "kyoto_shiftlock", "reverse_kyoto_tech",
+	"m1_chain_3", "m1_four", "m1_3_normal", "m1_2_cp_m1_np",
+	"cp_uppercut_normal", "uppercut_normal", "m1_3_shove", "m1_3_cp",
+	"downslam_cp", "uppercut_catch_shove", "shove_poke", "normal_punch_poke",
+	"consecutive_punches", "forward_dash", "side_catch", "side_evade",
 }
 
 local FOCUS_CATEGORIES = {
-	sideDashes = { "hook_dash", "side_evade" },
-	dashes = { "ker_dash", "hook_dash" },
-	combos = { "m1_chain_3", "m1_four", "m1_3_1", "m1_2_2", "m1_3_grasp" },
-	twistedTech = { "twisted_tech" },
-	kyotoTech = { "kyoto_tech", "kyoto_shiftlock" },
-	reverseKyotoTech = { "reverse_kyoto_tech" },
-	otherGarou = { "uppercut_1", "uppercut_2", "upper_1_2", "downslam_3", "counter_prey" },
+	sideDashes = { "side_catch", "side_evade" },
+	dashes = { "forward_dash", "side_catch" },
+	combos = {
+		"m1_chain_3", "m1_four", "m1_3_normal", "m1_2_cp_m1_np",
+		"cp_uppercut_normal", "uppercut_normal", "m1_3_shove", "m1_3_cp",
+		"downslam_cp", "uppercut_catch_shove",
+	},
+	normalPunch = { "m1_3_normal", "m1_2_cp_m1_np", "cp_uppercut_normal", "uppercut_normal", "normal_punch_poke" },
+	consecutivePunches = { "m1_2_cp_m1_np", "cp_uppercut_normal", "m1_3_cp", "downslam_cp", "consecutive_punches" },
+	shove = { "m1_3_shove", "uppercut_catch_shove", "shove_poke" },
+	uppercut = { "cp_uppercut_normal", "uppercut_normal", "uppercut_catch_shove" },
 }
 
 local allowedByFocus: any
@@ -1648,12 +1650,12 @@ newCounter = function()
 	local timings = {
 		m1Gap = {},
 		jumpToM1 = {},
-		upperS1 = {},
-		upperS2 = {},
-		downslamS3 = {},
-		twistedDashDelay = {},
-		kyotoCancel = {},
-		reverseKyotoWait = {},
+		cpToM1 = {},
+		cpToUpper = {},
+		upperNormal = {},
+		shoveToM1 = {},
+		downslamCp = {},
+		upperCatch = {},
 	}
 	return counts, timings
 end
@@ -1671,21 +1673,6 @@ nextEventAfter = function(source: any, startIndex: any, accepted: any, maxGap: a
 				return item
 			end
 		elseif type(accepted) == "table" and accepted[item.k] then
-			return item
-		end
-	end
-	return nil
-end
-
-local nextEventOfKey: any
-
-nextEventOfKey = function(source: any, startIndex: any, key: any, maxGap: any)
-	for i = startIndex + 1, #source do
-		local item = source[i]
-		if item.t - source[startIndex].t > maxGap then
-			break
-		end
-		if item.k == key then
 			return item
 		end
 	end
@@ -1712,31 +1699,6 @@ heldAt = function(source: any, key: any, at: any, window: any)
 		end
 	end
 	return false
-end
-
-local HELD_WINDOW = 5.1
-
-local directionHeld: any
-
-directionHeld = function(source: any, at: any): any
-	return heldAt(source, "W", at, HELD_WINDOW) or heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
-end
-
-local sideOrBackHeld: any
-
-sideOrBackHeld = function(source: any, at: any): any
-	return heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
-end
-
-local firstEventInWindow: any
-
-firstEventInWindow = function(source: any, key: any, minT: any, maxT: any): any
-	for _, item in ipairs(source) do
-		if item.k == key and item.t >= minT and item.t <= maxT then
-			return item
-		end
-	end
-	return nil
 end
 
 local spacePressFor: any
@@ -1769,215 +1731,263 @@ analyze = function()
 	end
 	local counts, timings = newCounter()
 	local minSamples = minSamplesValue()
-	local m1Events = {}
 	local eventIndex = {}
+	local m1List = {}
 	for i, item in ipairs(events) do
 		eventIndex[item] = i
 		if item.k == "M1" then
-			m1Events[#m1Events + 1] = item
+			m1List[#m1List + 1] = item
 		end
 	end
-	for i = 2, #m1Events do
-		local gap = m1Events[i].t - m1Events[i - 1].t
+	local M1_GAP = 0.9
+	local ACTION_GAP = 1.0
+	local isSkill: any
+	isSkill = function(x: any): boolean
+		return x.k == "1" or x.k == "2" or x.k == "3" or x.k == "4"
+	end
+	for i = 2, #m1List do
+		local gap = m1List[i].t - m1List[i - 1].t
 		if gap >= 0.06 and gap <= 0.7 then
 			timings.m1Gap[#timings.m1Gap + 1] = gap
 		end
 	end
-	local runs = {}
-	local current = nil
-	for _, item in ipairs(m1Events) do
-		if current == nil or item.t - current[#current].t > 0.78 then
-			current = {}
-			runs[#runs + 1] = current
-		end
-		current[#current + 1] = item
-	end
-	local exact = {
-		s1 = function(x: any) return x.k == "1" end,
-		s2 = function(x: any) return x.k == "2" end,
-		s3 = function(x: any) return x.k == "3" end,
-		anySkill = function(x: any) return x.k == "1" or x.k == "2" or x.k == "3" or x.k == "4" end,
-	}
-	for _, run in ipairs(runs) do
-		local special = {}
-		local specialDown = {}
-		local plainCount = 0
-		for index, m1 in ipairs(run) do
-			local startIdx = eventIndex[m1]
-			local sp = startIdx and spacePressFor(events, m1) or nil
-			local isFourth = index >= 4
-			if isFourth and sp ~= nil then
-				special[index] = true
-				local sHeld = heldAt(events, "S", m1.t)
-				local jumpDelay = m1.t - sp.t
-				if jumpDelay >= 0.015 and jumpDelay <= 0.2 then
-					timings.jumpToM1[#timings.jumpToM1 + 1] = jumpDelay
+	local specialM1 = {}
+	local chains = {}
+	local currentChain = nil
+	local prevM1 = nil
+	local prevM1Index = 0
+	for _, m1 in ipairs(m1List) do
+		local m1Index = eventIndex[m1]
+		local newChain = false
+		if currentChain == nil or m1.t - prevM1.t > M1_GAP then
+			newChain = true
+		else
+			for j = prevM1Index + 1, m1Index - 1 do
+				local k = events[j].k
+				if k == "1" or k == "2" or k == "3" or k == "4" or k == "Q" then
+					newChain = true
+					break
 				end
-				local nextSkill = startIdx and nextEventAfter(events, startIdx, exact.anySkill, 1.0) or nil
-				local next3 = startIdx and nextEventOfKey(events, startIdx, "3", 1.0) or nil
-				local isDown = sHeld or (nextSkill ~= nil and nextSkill.k == "3")
-				if isDown then
-					specialDown[index] = true
-					if next3 ~= nil then
-						counts.downslam_3 = (counts.downslam_3 or 0) + 1
-						timings.downslamS3[#timings.downslamS3 + 1] = next3.t - m1.t
-					end
-				else
-					local s1 = nextEventOfKey(events, startIdx, "1", 0.95)
-					local s2 = nextEventOfKey(events, startIdx, "2", 0.95)
-					if s1 ~= nil then
-						if s2 == nil or s2.t >= s1.t then
-							counts.uppercut_1 = (counts.uppercut_1 or 0) + 1
-							timings.upperS1[#timings.upperS1 + 1] = s1.t - m1.t
-							local s2Later = nextEventOfKey(events, startIdx, "2", 1.75)
-							if s2Later ~= nil and s2Later.t > s1.t + 0.08 then
-								counts.upper_1_2 = (counts.upper_1_2 or 0) + 1
-							end
-						end
-					elseif s2 ~= nil then
-						counts.uppercut_2 = (counts.uppercut_2 or 0) + 1
-						timings.upperS2[#timings.upperS2 + 1] = s2.t - m1.t
+			end
+		end
+		if newChain then
+			currentChain = {}
+			chains[#chains + 1] = currentChain
+		end
+		currentChain[#currentChain + 1] = m1
+		prevM1 = m1
+		prevM1Index = m1Index
+		if #currentChain % 4 == 0 then
+			local sp = spacePressFor(events, m1)
+			if sp ~= nil then
+				local hold = tonumber(sp.hold) or 0
+				local sHeld = heldAt(events, "S", m1.t, 0.5)
+				if hold <= 0.25 and not sHeld then
+					specialM1[m1] = true
+					local jumpDelay = m1.t - sp.t
+					if jumpDelay >= 0.015 and jumpDelay <= 0.2 then
+						timings.jumpToM1[#timings.jumpToM1 + 1] = jumpDelay
 					end
 				end
-			elseif not special[index] then
-				plainCount += 1
-			end
-		end
-		for index, m1 in ipairs(run) do
-			if special[index] or specialDown[index] then
-				continue
-			end
-			local startIdx = eventIndex[m1]
-			if startIdx == nil then
-				continue
-			end
-			local nextSkill = nextEventAfter(events, startIdx, exact.anySkill, 0.75)
-			if nextSkill ~= nil and run[index + 1] == nil then
-				if nextSkill.k == "1" and plainCount >= 3 then
-					counts.m1_3_1 = (counts.m1_3_1 or 0) + 1
-				elseif nextSkill.k == "3" and plainCount >= 3 then
-					counts.m1_3_grasp = (counts.m1_3_grasp or 0) + 1
-				elseif nextSkill.k == "2" and plainCount >= 2 then
-					counts.m1_2_2 = (counts.m1_2_2 or 0) + 1
-				end
-			end
-		end
-		local hasSpecial = false
-		for _ in pairs(special) do
-			hasSpecial = true
-			break
-		end
-		if plainCount >= 4 then
-			counts.m1_four = (counts.m1_four or 0) + math.floor(plainCount / 4)
-		elseif plainCount == 3 and not hasSpecial then
-			local last = run[#run]
-			local nextSkill = nil
-			local lastIdx = eventIndex[last]
-			if lastIdx ~= nil then
-				nextSkill = nextEventAfter(events, lastIdx, exact.anySkill, 0.75)
-			end
-			if nextSkill == nil then
-				counts.m1_chain_3 = (counts.m1_chain_3 or 0) + 1
 			end
 		end
 	end
-	for runIndex, run in ipairs(runs) do
-		if #run >= 4 then
-			local m4 = run[4]
-			local nextRun = runs[runIndex + 1]
-			local limit = nextRun ~= nil and nextRun[1].t or math.huge
-			local chosenQ = nil
-			for _, item in ipairs(events) do
-				if item.k == "Q" and item.t >= m4.t + 0.02 and item.t <= math.min(m4.t + 0.55, limit) then
-					if heldAt(events, "W", item.t, HELD_WINDOW) or not directionHeld(events, item.t) then
-						if chosenQ == nil or item.t < chosenQ.t then
-							chosenQ = item
-						end
-					end
-				end
-			end
-			if chosenQ ~= nil then
-				counts.twisted_tech = (counts.twisted_tech or 0) + 1
-				timings.twistedDashDelay[#timings.twistedDashDelay + 1] = chosenQ.t - m4.t
+	local classifyPlain: any
+	classifyPlain = function(seq: any)
+		local n = #seq
+		if n == 0 then
+			return
+		end
+		if n >= 4 then
+			counts.m1_four = (counts.m1_four or 0) + math.floor(n / 4)
+			return
+		end
+		if n ~= 3 then
+			return
+		end
+		local li = eventIndex[seq[3]]
+		if li == nil then
+			return
+		end
+		local followed = false
+		local nextM1 = nextEventAfter(events, li, function(x: any) return x.k == "M1" end, M1_GAP)
+		if nextM1 ~= nil and specialM1[nextM1] then
+			followed = true
+		end
+		if not followed then
+			local nextSkill = nextEventAfter(events, li, isSkill, 0.95)
+			if nextSkill ~= nil then
+				followed = true
 			end
 		end
+		if not followed then
+			counts.m1_chain_3 = (counts.m1_chain_3 or 0) + 1
+		end
 	end
-	for runIndex, run in ipairs(runs) do
-		if #run >= 3 then
-			local nextRun = runs[runIndex + 1]
-			local limit = math.huge
-			if nextRun ~= nil then
-				limit = nextRun[1].t
+	for _, chain in ipairs(chains) do
+		local seq = {}
+		for _, m1 in ipairs(chain) do
+			if specialM1[m1] then
+				classifyPlain(seq)
+				seq = {}
+			else
+				seq[#seq + 1] = m1
 			end
-			local lastHit = run[#run]
-			local one = firstEventInWindow(events, "1", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
-			if one ~= nil then
-				local two = firstEventInWindow(events, "2", one.t + 0.35, math.min(one.t + 2.9, limit))
-				if two ~= nil then
-					local techQ = nil
-					local techDist = nil
-					local shiftQ = nil
-					local shiftDist = nil
-					for _, item in ipairs(events) do
-						if item.k == "Q" then
-							if item.t >= one.t + 0.25 and item.t <= math.min(two.t + 0.25, limit) and sideOrBackHeld(events, item.t) then
-								local dist = math.abs(item.t - two.t)
-								if techDist == nil or dist < techDist then
-									techQ = item
-									techDist = dist
-								end
-							end
-							if item.t >= one.t and item.t <= limit and math.abs(item.t - two.t) <= 0.22 and not directionHeld(events, item.t) then
-								local dist = math.abs(item.t - two.t)
-								if shiftDist == nil or dist < shiftDist then
-									shiftQ = item
-									shiftDist = dist
-								end
-							end
-						end
+		end
+		classifyPlain(seq)
+	end
+	local contextBefore: any
+	contextBefore = function(skillIndex: any)
+		local count = 0
+		local first = true
+		local prevT = events[skillIndex].t
+		local j = skillIndex - 1
+		while j >= 1 do
+			local item = events[j]
+			local gapLimit = first and ACTION_GAP or M1_GAP
+			if prevT - item.t > gapLimit then
+				break
+			end
+			if item.k == "M1" then
+				if specialM1[item] then
+					if count == 0 then
+						return 0, item
 					end
-					if techQ ~= nil then
-						counts.kyoto_tech = (counts.kyoto_tech or 0) + 1
-						timings.kyotoCancel[#timings.kyotoCancel + 1] = two.t - one.t
+					break
+				end
+				count += 1
+				first = false
+				prevT = item.t
+			elseif item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Q" then
+				break
+			end
+			j -= 1
+		end
+		return count, nil
+	end
+	local findNext: any
+	findNext = function(startIndex: any, maxGap: any, accept: any, stopAtSkill: any)
+		local baseT = events[startIndex].t
+		for i = startIndex + 1, #events do
+			local item = events[i]
+			if item.t - baseT > maxGap then
+				break
+			end
+			if accept(item) then
+				return item
+			end
+			if stopAtSkill and isSkill(item) then
+				break
+			end
+		end
+		return nil
+	end
+	local findPrevSkill: any
+	findPrevSkill = function(startIndex: any, key: any, maxGap: any)
+		local baseT = events[startIndex].t
+		for i = startIndex - 1, 1, -1 do
+			local item = events[i]
+			if baseT - item.t > maxGap then
+				break
+			end
+			if item.k == key then
+				return item
+			end
+			if isSkill(item) or item.k == "Q" or item.k == "M1" then
+				break
+			end
+		end
+		return nil
+	end
+	for si, item in ipairs(events) do
+		local k = item.k
+		if k == "1" then
+			counts.normal_punch_poke = (counts.normal_punch_poke or 0) + 1
+			local plain, down = contextBefore(si)
+			if down == nil and plain == 3 then
+				counts.m1_3_normal = (counts.m1_3_normal or 0) + 1
+			end
+		elseif k == "2" then
+			counts.consecutive_punches = (counts.consecutive_punches or 0) + 1
+			local plain, down = contextBefore(si)
+			if down ~= nil then
+				counts.downslam_cp = (counts.downslam_cp or 0) + 1
+				timings.downslamCp[#timings.downslamCp + 1] = item.t - down.t
+			elseif plain == 3 then
+				counts.m1_3_cp = (counts.m1_3_cp or 0) + 1
+			elseif plain == 2 then
+				local nextM1 = findNext(si, 1.8, function(x: any) return x.k == "M1" end, true)
+				if nextM1 ~= nil and not specialM1[nextM1] then
+					local nextIdx = eventIndex[nextM1]
+					local nextNP = nil
+					if nextIdx ~= nil then
+						nextNP = findNext(nextIdx, 0.72, function(x: any) return x.k == "1" end, true)
 					end
-					if shiftQ ~= nil then
-						counts.kyoto_shiftlock = (counts.kyoto_shiftlock or 0) + 1
+					if nextNP ~= nil then
+						counts.m1_2_cp_m1_np = (counts.m1_2_cp_m1_np or 0) + 1
+						timings.cpToM1[#timings.cpToM1 + 1] = nextM1.t - item.t
 					end
 				end
 			end
-			local two = firstEventInWindow(events, "2", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
-			if two ~= nil then
-				local reverseOne = firstEventInWindow(events, "1", two.t + 0.4, math.min(two.t + 2.9, limit))
-				if reverseOne ~= nil then
-					counts.reverse_kyoto_tech = (counts.reverse_kyoto_tech or 0) + 1
-					timings.reverseKyotoWait[#timings.reverseKyotoWait + 1] = reverseOne.t - two.t
+		elseif k == "3" then
+			local plain, down = contextBefore(si)
+			local nextM1 = findNext(si, 0.8, function(x: any) return x.k == "M1" end, true)
+			if down == nil and plain == 3 then
+				counts.m1_3_shove = (counts.m1_3_shove or 0) + 1
+				if nextM1 ~= nil then
+					timings.shoveToM1[#timings.shoveToM1 + 1] = nextM1.t - item.t
+				end
+			elseif down == nil and plain ~= 3 and nextM1 ~= nil then
+				counts.shove_poke = (counts.shove_poke or 0) + 1
+				timings.shoveToM1[#timings.shoveToM1 + 1] = nextM1.t - item.t
+			end
+		elseif k == "4" then
+			local nextNP = findNext(si, 0.7, function(x: any) return x.k == "1" end, true)
+			local prevCP = findPrevSkill(si, "2", 1.3)
+			if prevCP ~= nil and nextNP ~= nil then
+				counts.cp_uppercut_normal = (counts.cp_uppercut_normal or 0) + 1
+				timings.cpToUpper[#timings.cpToUpper + 1] = item.t - prevCP.t
+				timings.upperNormal[#timings.upperNormal + 1] = nextNP.t - item.t
+			elseif nextNP ~= nil then
+				counts.uppercut_normal = (counts.uppercut_normal or 0) + 1
+				timings.upperNormal[#timings.upperNormal + 1] = nextNP.t - item.t
+			end
+			local sideQ = findNext(si, 1.25, function(x: any)
+				if x.k ~= "Q" then
+					return false
+				end
+				if heldAt(events, "W", x.t, 0.5) then
+					return false
+				end
+				return heldAt(events, "A", x.t, 0.5) or heldAt(events, "D", x.t, 0.5) or heldAt(events, "S", x.t, 0.5)
+			end, true)
+			if sideQ ~= nil then
+				local qi = eventIndex[sideQ]
+				local shove = nil
+				if qi ~= nil then
+					shove = findNext(qi, 1.0, function(x: any) return x.k == "3" end, true)
+				end
+				if shove ~= nil then
+					counts.uppercut_catch_shove = (counts.uppercut_catch_shove or 0) + 1
+					timings.upperCatch[#timings.upperCatch + 1] = sideQ.t - item.t
 				end
 			end
 		end
 	end
 	local recentActionAt = -99
-	for index, item in ipairs(events) do
-		if item.k == "M1" or item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Space" then
+	for _, item in ipairs(events) do
+		if item.k == "M1" or item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Space" or item.k == "G" or item.k == "R" then
 			recentActionAt = item.t
 		elseif item.k == "Q" then
-			local forward = heldAt(events, "W", item.t)
-			local side = heldAt(events, "A", item.t) or heldAt(events, "D", item.t)
-			local back = heldAt(events, "S", item.t)
-			if forward then
-				counts.ker_dash = (counts.ker_dash or 0) + 1
-			elseif side or back then
+			if heldAt(events, "W", item.t, 0.5) then
+				counts.forward_dash = (counts.forward_dash or 0) + 1
+			elseif heldAt(events, "A", item.t, 0.5) or heldAt(events, "D", item.t, 0.5) or heldAt(events, "S", item.t, 0.5) then
 				if item.t - recentActionAt <= 1.25 then
-					counts.hook_dash = (counts.hook_dash or 0) + 1
+					counts.side_catch = (counts.side_catch or 0) + 1
 				else
 					counts.side_evade = (counts.side_evade or 0) + 1
 				end
 			end
-		end
-		if item.k == "4" then
-			counts.counter_prey = (counts.counter_prey or 0) + 1
-		end
-		if item.k == "G" or item.k == "R" then
-			recentActionAt = item.t
 		end
 	end
 	local result = { counts = counts, timings = {} }
@@ -2200,6 +2210,11 @@ function Recorder.setEnabled(value: any)
 		CONFIG.Recorder = { Enabled = false, MaxEvents = DEFAULT_MAX_EVENTS, MinSamples = DEFAULT_MIN_SAMPLES }
 	end
 	CONFIG.Recorder.Enabled = on
+	if CONFIG.Brain == nil then
+		CONFIG.Brain = { LearnFromMe = on }
+	else
+		CONFIG.Brain.LearnFromMe = on
+	end
 	if not on then
 		active = {}
 	end
@@ -2364,41 +2379,17 @@ local moveData = {
         cap = 2.0,
     },
 
-    lethalWhirlwindStream = {
-        animation = "rbxassetid://12296882427",
-        followUp = "rbxassetid://12296113986",
-        length = 0.683,
-        windup = 0.450,
-        forward = 9.0,
-        side = 4.6,
-        settle = 0.2,
-        cap = 2.8,
-    },
-
-    bindingCloth = {
-        animation = "rbxassetid://125955606488863",
-        followUp = "rbxassetid://95034083206292",
-        length = 1.133,
-        windup = 0.400,
-        forward = 11.3,
-        side = 4.95,
-        settle = 0.2,
-        cap = 1.3,
-    },
     dashAssist = {window = 0.6, close = 28},
 
     closeSnap = {extra = 6, angle = 135},
 
     dashAnimations = {["rbxassetid://10479335397"] = true},
 
-    sameMovesAs = {Monster = "Hunter"},
-
     boxes = {
         forward = 7.5,
         side = 4.42,
         characters = {
             Bald = {back = 1.48},
-            Hunter = {back = 1.46},
             Cyborg = {back = 1.18, forwardByNumber = {[4] = 15.0}},
             Ninja = {back = 2.01},
             Batter = {back = 2.5},
@@ -2420,12 +2411,6 @@ local moveData = {
             {animation = "rbxassetid://10469630950", length = 0.413, windup = 0.150},
             {animation = "rbxassetid://10469639222", length = 0.493, windup = 0.233},
             {animation = "rbxassetid://10469643643", length = 0.433, windup = 0.183},
-        },
-        Hunter = {
-            {animation = "rbxassetid://13532562418", length = 0.533, windup = 0.182},
-            {animation = "rbxassetid://13532600125", length = 0.456, windup = 0.166},
-            {animation = "rbxassetid://13532604085", length = 0.678, windup = 0.216},
-            {animation = "rbxassetid://13294471966", length = 0.911, windup = 0.280},
         },
         Cyborg = {
             {animation = "rbxassetid://13491635433", length = 0.456, windup = 0.184},
@@ -2573,34 +2558,6 @@ addMove({
         side = moveData.consecutivePunches.side,
     },
     barrage = moveData.consecutivePunches,
-})
-
-addMove({
-    kind = "lethalWhirlwindStream",
-    character = "Hunter",
-    animation = moveData.lethalWhirlwindStream.animation,
-    windup = moveData.lethalWhirlwindStream.windup,
-    hold = moveData.lethalWhirlwindStream.cap,
-    box = {
-        forward = moveData.lethalWhirlwindStream.forward,
-        back = moveData.boxes.characters.Hunter.back,
-        side = moveData.lethalWhirlwindStream.side,
-    },
-    stream = moveData.lethalWhirlwindStream,
-})
-
-addMove({
-    kind = "bindingCloth",
-    character = "Monster",
-    animation = moveData.bindingCloth.animation,
-    windup = moveData.bindingCloth.windup,
-    hold = moveData.bindingCloth.cap,
-    box = {
-        forward = moveData.bindingCloth.forward,
-        back = moveData.boxes.characters.Hunter.back,
-        side = moveData.bindingCloth.side,
-    },
-    cloth = moveData.bindingCloth,
 })
 
 function moves.find(animation: any)
@@ -3066,8 +3023,6 @@ local KIND_FLAGS = {
     m1 = "blockM1",
     dash = "blockDash",
     consecutivePunches = "blockConsecutivePunches",
-    lethalWhirlwindStream = "blockLethalWhirlwindStream",
-    bindingCloth = "blockBindingCloth",
 }
 
 local openDecision: any
@@ -3889,160 +3844,11 @@ function consecutivePunches.stop()
 end
 
 
-local lethalWhirlwindStream = {}
-local streamFollowers = {}
-
-function lethalWhirlwindStream.unfollow(character: any)
-    local connections = streamFollowers[character]
-    if not connections then
-        return
-    end
-    streamFollowers[character] = nil
-    for _, connection in connections do
-        connection:Disconnect()
-    end
-end
-
-function lethalWhirlwindStream.follow(character: any, stream: any, track: any, lifetime: any)
-    lethalWhirlwindStream.unfollow(character)
-    local connections = {}
-    streamFollowers[character] = connections
-    local gen = generation
-    local started = false
-    local finish: any
-    finish = function()
-        if gen ~= generation or streamFollowers[character] ~= connections then
-            return
-        end
-        lethalWhirlwindStream.unfollow(character)
-        rotate.release(character)
-        block.release()
-    end
-    local followUp: any
-    followUp = function(sequel: any)
-        started = true
-        table.insert(connections, sequel.Stopped:Once(function()
-            task.delay(stream.settle, finish)
-        end))
-    end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-    if animator then
-        for _, playing in animator:GetPlayingAnimationTracks() do
-            if playing.Animation.AnimationId == stream.followUp then
-                followUp(playing)
-            end
-        end
-        table.insert(connections, animator.AnimationPlayed:Connect(function(played: any)
-            if played.Animation.AnimationId == stream.followUp then
-                followUp(played)
-            end
-        end))
-    end
-    table.insert(connections, track.Stopped:Once(function()
-        task.delay(stream.settle, function()
-            if not started then
-                finish()
-            end
-        end)
-    end))
-    task.delay(lifetime + HOLD_PADDING, function()
-        if gen == generation and streamFollowers[character] == connections then
-            lethalWhirlwindStream.unfollow(character)
-        end
-    end)
-end
-
-function lethalWhirlwindStream.stop()
-    for character in streamFollowers do
-        rotate.release(character)
-        lethalWhirlwindStream.unfollow(character)
-    end
-end
-
-
-local bindingCloth = {}
-local clothFollowers = {}
-
-function bindingCloth.unfollow(character: any)
-    local connections = clothFollowers[character]
-    if not connections then
-        return
-    end
-    clothFollowers[character] = nil
-    for _, connection in connections do
-        connection:Disconnect()
-    end
-end
-
-function bindingCloth.follow(character: any, cloth: any, track: any, lifetime: any)
-    bindingCloth.unfollow(character)
-    local connections = {}
-    clothFollowers[character] = connections
-    local gen = generation
-    local grabbed = false
-    local finish: any
-    finish = function(counter: any)
-        if gen ~= generation or clothFollowers[character] ~= connections then
-            return
-        end
-        bindingCloth.unfollow(character)
-        rotate.release(character)
-        if counter then
-            block.release()
-        else
-            block.cancel()
-        end
-    end
-    local onGrab: any
-    onGrab = function()
-        grabbed = true
-        finish(false)
-    end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-    if animator then
-        for _, playing in animator:GetPlayingAnimationTracks() do
-            if playing.Animation.AnimationId == cloth.followUp then
-                onGrab()
-                return
-            end
-        end
-        table.insert(connections, animator.AnimationPlayed:Connect(function(played: any)
-            if played.Animation.AnimationId == cloth.followUp then
-                onGrab()
-            end
-        end))
-    end
-    table.insert(connections, track.Stopped:Once(function()
-        task.delay(cloth.settle, function()
-            if not grabbed then
-                finish(true)
-            end
-        end)
-    end))
-    task.delay(lifetime + HOLD_PADDING, function()
-        if gen == generation and clothFollowers[character] == connections then
-            bindingCloth.unfollow(character)
-        end
-    end)
-end
-
-function bindingCloth.stop()
-    for character in clothFollowers do
-        rotate.release(character)
-        bindingCloth.unfollow(character)
-    end
-end
-
-
 local stopFollowers: any
 
 
 stopFollowers = function()
     consecutivePunches.stop()
-    lethalWhirlwindStream.stop()
-    bindingCloth.stop()
 end
 
 local applyReaction: any
@@ -4083,13 +3889,7 @@ applyReaction = function(record: any)
     if move.barrage then
         consecutivePunches.follow(character, move.barrage, record.track, now + move.barrage.minimum, record.endsAt - now)
     end
-    if move.stream then
-        lethalWhirlwindStream.follow(character, move.stream, record.track, record.endsAt - now)
-    end
-    if move.cloth then
-        bindingCloth.follow(character, move.cloth, record.track, record.endsAt - now)
-    end
-    if not (move.barrage or move.stream or move.cloth) then
+    if not move.barrage then
         interrupts.watch(record.track, record.endsAt)
     end
     local hook = AutoBlock.onBlocked
@@ -4112,7 +3912,7 @@ onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: a
     if not block.canBlock(me) then
         return
     end
-    local turned, failure = pcall(rotate.face, character, (move.dash or move.barrage or move.stream or move.cloth) and endsAt or hitAt + HOLD_PADDING)
+    local turned, failure = pcall(rotate.face, character, (move.dash or move.barrage) and endsAt or hitAt + HOLD_PADDING)
     if not turned then
         warn("AutoBlock: rotation failed (" .. tostring(failure) .. ")")
     end
@@ -4175,8 +3975,6 @@ onReaction = function()
     if consecutivePunches.active() then
         return
     end
-    lethalWhirlwindStream.stop()
-    bindingCloth.stop()
     block.release()
 end
 
@@ -4327,7 +4125,7 @@ end
 
 -- module: brain.luau
 do
--- Brain: humanized fight intents, Hero Hunter move plans, contextual UCB1 learner
+-- Brain: humanized fight intents, Strongest Hero move plans, contextual UCB1 learner
 local Brain: any = {}
 
 Brain.onUpdate = nil
@@ -4340,7 +4138,6 @@ local Recorder = SSF.Recorder
 local FOLDER = "SigmaAndSkibidiFights"
 local SAVE_PATH = FOLDER .. "/brain_v2.json"
 local LEGACY_PATH = FOLDER .. "/brain_v1.json"
-local DECISION_INTERVAL = 1 / 30
 local UPDATE_INTERVAL = 0.52
 local UNTRUSTED_BONUS = 0.05
 local MAX_CONTEXTS = 256
@@ -4356,7 +4153,6 @@ local D = Enum.KeyCode.D
 local Q = Enum.KeyCode.Q
 local FKEY = Enum.KeyCode.F
 local SPACE = Enum.KeyCode.Space
-local LEFTSHIFT = Enum.KeyCode.LeftShift
 
 local MOVE_SET = {
 	[W] = true,
@@ -4366,30 +4162,29 @@ local MOVE_SET = {
 }
 
 local SKILL_KEYS = {
-	FlowingWater = Enum.KeyCode.One,
-	LethalWhirlwind = Enum.KeyCode.Two,
-	HuntersGrasp = Enum.KeyCode.Three,
-	PreysPeril = Enum.KeyCode.Four,
+	NormalPunch = Enum.KeyCode.One,
+	ConsecutivePunches = Enum.KeyCode.Two,
+	Shove = Enum.KeyCode.Three,
+	Uppercut = Enum.KeyCode.Four,
 }
 
 local PLAN_CATEGORIES = {
-	hook_dash = { "sideDashes", "dashes" },
+	forward_dash = { "dashes" },
+	side_catch = { "sideDashes", "dashes" },
 	side_evade = { "sideDashes" },
-	ker_dash = { "dashes" },
 	m1_chain_3 = { "combos" },
 	m1_four = { "combos" },
-	m1_3_1 = { "combos" },
-	m1_2_2 = { "combos" },
-	m1_3_grasp = { "combos" },
-	twisted_tech = { "twistedTech" },
-	kyoto_tech = { "kyotoTech" },
-	kyoto_shiftlock = { "kyotoTech" },
-	reverse_kyoto_tech = { "reverseKyotoTech" },
-	uppercut_1 = { "otherGarou" },
-	uppercut_2 = { "otherGarou" },
-	upper_1_2 = { "otherGarou" },
-	downslam_3 = { "otherGarou" },
-	counter_prey = { "otherGarou" },
+	m1_3_normal = { "combos", "normalPunch" },
+	m1_2_cp_m1_np = { "combos", "consecutivePunches", "normalPunch" },
+	cp_uppercut_normal = { "combos", "consecutivePunches", "uppercut", "normalPunch" },
+	uppercut_normal = { "combos", "uppercut", "normalPunch" },
+	m1_3_shove = { "combos", "shove" },
+	m1_3_cp = { "combos", "consecutivePunches" },
+	downslam_cp = { "combos", "consecutivePunches" },
+	uppercut_catch_shove = { "combos", "uppercut", "shove" },
+	shove_poke = { "shove" },
+	normal_punch_poke = { "normalPunch" },
+	consecutive_punches = { "consecutivePunches" },
 }
 
 local UTILITY_PLANS = {
@@ -4401,10 +4196,10 @@ local UTILITY_PLANS = {
 }
 
 local DEFAULT_SKILL_CD = {
-	FlowingWater = 17.0,
-	LethalWhirlwind = 20.0,
-	HuntersGrasp = 15.0,
-	PreysPeril = 17.0,
+	NormalPunch = 20.0,
+	ConsecutivePunches = 15.0,
+	Shove = 10.0,
+	Uppercut = 20.0,
 }
 
 local DEFAULT_FWD_CD = 5.0
@@ -4613,31 +4408,6 @@ camBasis = function()
 	return look, Vector3.new(-look.Z, 0, look.X)
 end
 
-local shiftlockOn: any
-
-shiftlockOn = function()
-	local ok, behavior = pcall(function()
-		return UserInputService.MouseBehavior
-	end)
-	return ok and behavior == Enum.MouseBehavior.LockCenter
-end
-
-local flickBy: any
-
-flickBy = function(radians: any)
-	if math.abs(radians) < 0.001 then
-		return
-	end
-	local camera = Workspace.CurrentCamera
-	if camera ~= nil then
-		pcall(World.turnCamera, camera, radians)
-	end
-	local myChar = LocalPlayer.Character
-	if myChar ~= nil then
-		pcall(World.turnRoot, myChar, radians)
-	end
-end
-
 local keysToward: any
 
 keysToward = function(worldDir: any, camLook: any, camRight: any)
@@ -4772,16 +4542,16 @@ end
 -- Aim controller: human reaction lag, dead zone, capped turn rate, glances
 -- ---------------------------------------------------------------------------
 local HUMAN_AIM = {
-	reactMin = 0.10,
-	reactMax = 0.20,
-	rootDead = 0.075,
-	rootFocusDead = 0.028,
-	rootRate = 3.4,
-	rootFocusRate = 10.0,
-	camDead = 0.06,
-	camRate = 2.4,
-	glanceChance = 0.5,
-	accel = 10,
+	reactMin = 0.01,
+	reactMax = 0.03,
+	rootDead = 0.015,
+	rootFocusDead = 0.006,
+	rootRate = 12.0,
+	rootFocusRate = 18.0,
+	camDead = 0.02,
+	camRate = 8.0,
+	glanceChance = 0,
+	accel = 30,
 }
 
 local aim = {
@@ -4809,10 +4579,10 @@ currentMoveset = function()
 	local ch = LocalPlayer.Character
 	local style = ch and World.charStyle(ch) or "Unknown"
 	local low = string.lower(tostring(style))
-	if string.find(low, "hero", 1, true) or string.find(low, "garou", 1, true) or string.find(low, "hunter", 1, true) then
-		return "HeroHunter"
+	if string.find(low, "bald", 1, true) or string.find(low, "saitama", 1, true) or string.find(low, "strongest", 1, true) or string.find(low, "ultimate", 1, true) then
+		return "StrongestHero"
 	end
-	return "Generic"
+	return "StrongestHero"
 end
 
 local skillCooldownOf: any
@@ -4900,13 +4670,16 @@ sampleEnemy = function()
 		stateName = hum:GetState()
 	end)
 	local airborne = stateName == Enum.HumanoidStateType.Jumping or stateName == Enum.HumanoidStateType.Freefall
+	local flatVel = Vector3.new(vel.X, 0, vel.Z)
+	local dashing = ch:GetAttribute("JustForwardDashed") == true or flatVel.Magnitude >= 42
 	return {
 		character = ch,
 		root = root,
 		position = pos,
 		flatDist = dist,
 		dir = dir,
-		velocity = Vector3.new(vel.X, 0, vel.Z),
+		velocity = flatVel,
+		vertical = vel.Y,
 		look = look,
 		health = hum.Health,
 		maxHealth = maxHealth,
@@ -4914,6 +4687,7 @@ sampleEnemy = function()
 		airborne = airborne or (pos.Y - myPos.Y > 2.5),
 		stunned = World.isStunned(ch),
 		blocked = World.isBlocking(ch),
+		dashing = dashing,
 	}
 end
 
@@ -4934,11 +4708,13 @@ sampleMe = function()
 		stateName = hum:GetState()
 	end)
 	local airborne = stateName == Enum.HumanoidStateType.Jumping or stateName == Enum.HumanoidStateType.Freefall
+	local rootVel = root.AssemblyLinearVelocity or Vector3.zero
 	return {
 		character = ch,
 		root = root,
 		humanoid = hum,
 		position = root.Position,
+		velocity = Vector3.new(rootVel.X, 0, rootVel.Z),
 		dir = flat(root.CFrame.LookVector),
 		stunned = World.isStunned(ch),
 		airborne = airborne,
@@ -4955,16 +4731,14 @@ dirFlat = function(fromPos: any, toPos: any)
 	return d.Unit
 end
 
--- ---------------------------------------------------------------------------
--- Plan definitions. Every plan drives the shared intent layer through ex.
--- ---------------------------------------------------------------------------
-local PLANS: { any } = {}
-local PLAN_BY_ID: { [string]: any } = {}
-
 local learnedTiming: any
 
 learnedTiming = function(name: any, minValue: any, maxValue: any)
-	if CONFIG.Brain == nil or CONFIG.Brain.LearnFromMe ~= true then
+	if CONFIG.Brain == nil then
+		return nil
+	end
+	local learnOn = CONFIG.Brain.LearnFromMe == true or (CONFIG.Recorder ~= nil and CONFIG.Recorder.Enabled == true)
+	if not learnOn then
 		return nil
 	end
 	if Recorder == nil or type(Recorder.getTiming) ~= "function" then
@@ -4997,25 +4771,6 @@ restoreAutoRotate = function()
 	end
 end
 
-local lockAutoRotate: any
-
-lockAutoRotate = function()
-	local me = sampleMe()
-	local hum = me ~= nil and me.humanoid or nil
-	if hum == nil then
-		return
-	end
-	if rt.autoRotateLock ~= nil and rt.autoRotateLock.humanoid ~= hum then
-		restoreAutoRotate()
-	end
-	if rt.autoRotateLock == nil then
-		rt.autoRotateLock = { humanoid = hum, previous = hum.AutoRotate }
-	end
-	pcall(function()
-		hum.AutoRotate = false
-	end)
-end
-
 local rotateToward: any
 
 rotateToward = function(myChar: any, targetPos: any, maxTurn: any)
@@ -5029,9 +4784,48 @@ rotateToward = function(myChar: any, targetPos: any, maxTurn: any)
 	end
 end
 
+local enemyPressure: any
+
+enemyPressure = function(en: any, now: any, range: any): boolean
+	if en == nil then
+		return false
+	end
+	local limit = tonumber(range) or 8.5
+	local d = tonumber(en.flatDist) or 999
+	if d > limit then
+		return false
+	end
+	if en.dashing == true then
+		return true
+	end
+	if now - (rt.lastSelfDamageAt or -99) <= 0.65 then
+		return true
+	end
+	local me = sampleMe()
+	if me == nil then
+		return false
+	end
+	local toMe = flat(me.position - en.position)
+	if toMe.Magnitude < 0.05 then
+		return d <= 5.2
+	end
+	toMe = toMe.Unit
+	local enemyVel = en.velocity or Vector3.zero
+	if enemyVel:Dot(toMe) >= 15 then
+		return true
+	end
+	if d <= 5.2 then
+		local look = en.look
+		if look ~= nil and look.Magnitude > 0.05 then
+			return look.Unit:Dot(toMe) >= 0.15
+		end
+	end
+	return false
+end
+
 local runApproach: any
 
-runApproach = function(guardUp: any, stopDist: any, timeout: any)
+runApproach = function(guardCapable: any, stopDist: any, timeout: any)
 	return function(ex: any)
 		local deadline = ex.now() + timeout
 		while ex.now() < deadline do
@@ -5046,10 +4840,11 @@ runApproach = function(guardUp: any, stopDist: any, timeout: any)
 			if en.flatDist <= stopDist or me.stunned then
 				break
 			end
+			local guardNow = guardCapable == true and enemyPressure(en, ex.now(), 6.0)
 			ex.face(0.15)
 			ex.align(true)
-			ex.setWorldDir(en.dir, guardUp)
-			ex.wait(hRange(0.025, 0.045))
+			ex.setWorldDir(en.dir, guardNow)
+			ex.wait(hRange(0.016, 0.026))
 		end
 		ex.stopMove()
 	end
@@ -5065,7 +4860,7 @@ runStrafeGuard = function(ex: any)
 	end
 	local dir = en.dir
 	local side = Vector3.new(-dir.Z, 0, dir.X) * (hChance(0.5) and 1 or -1)
-	local untilAt = ex.now() + hRange(0.24, 0.42)
+	local untilAt = ex.now() + hRange(0.22, 0.36)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -5077,8 +4872,18 @@ runStrafeGuard = function(ex: any)
 		if en2.flatDist <= 3.4 then
 			break
 		end
-		ex.setWorldDir((side * 0.9 + en2.dir * 0.25).Unit, true)
-		ex.wait(hRange(0.025, 0.045))
+		local pressed = enemyPressure(en2, ex.now(), 6.5)
+		if not pressed and en2.flatDist > 6.5 then
+			break
+		end
+		local moveDir = side * 0.9 + en2.dir * 0.25
+		if moveDir.Magnitude > 0.05 then
+			moveDir = moveDir.Unit
+		else
+			moveDir = en2.dir
+		end
+		ex.setWorldDir(moveDir, pressed)
+		ex.wait(hRange(0.016, 0.026))
 	end
 	ex.stopMove()
 end
@@ -5086,7 +4891,7 @@ end
 local runRetreatGuard: any
 
 runRetreatGuard = function(ex: any)
-	local untilAt = ex.now() + hRange(0.28, 0.48)
+	local untilAt = ex.now() + hRange(0.26, 0.44)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -5098,8 +4903,11 @@ runRetreatGuard = function(ex: any)
 		if en.flatDist > 11 then
 			break
 		end
+		if not enemyPressure(en, ex.now(), 8.5) then
+			break
+		end
 		ex.setWorldDir(-en.dir, true)
-		ex.wait(hRange(0.025, 0.045))
+		ex.wait(hRange(0.016, 0.026))
 	end
 	ex.stopMove()
 end
@@ -5107,7 +4915,7 @@ end
 local runBaitGuard: any
 
 runBaitGuard = function(ex: any)
-	local untilAt = ex.now() + hRange(0.36, 0.64)
+	local untilAt = ex.now() + hRange(0.34, 0.58)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -5116,61 +4924,55 @@ runBaitGuard = function(ex: any)
 		if en == nil then
 			break
 		end
-		if en.flatDist <= 4.0 then
+		if en.flatDist <= 4.0 or en.flatDist > 6.5 then
 			break
 		end
-		if en.flatDist <= 5.2 then
+		if enemyPressure(en, ex.now(), 5.2) then
 			ex.setWorldDir(-en.dir, true)
 		else
-			ex.guard(true)
+			ex.stopMove()
 		end
-		ex.wait(hRange(0.025, 0.042))
+		ex.wait(hRange(0.016, 0.026))
 	end
 	ex.stopMove()
 end
 
-local runKerDash: any
+local runForwardDash: any
 
-runKerDash = function(ex: any)
+runForwardDash = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
 		return
 	end
 	ex.stopMove()
-	ex.face(0.22)
+	ex.face(0.24)
 	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
+	ex.wait(hRange(0.009, 0.016))
 	en = ex.enemy()
 	me = ex.me()
 	if en == nil or me == nil then
 		return
 	end
-	local leadPos = en.position + en.velocity * 0.09
-	local dir = dirFlat(me.position, leadPos)
+	local dir = dirFlat(me.position, en.position + en.velocity * 0.08)
 	if dir == Vector3.zero then
 		dir = en.dir
 	end
-	local right = Vector3.new(-dir.Z, 0, dir.X)
-	local lateral = en.velocity:Dot(right)
-	local sideSign = lateral >= 0 and 1 or -1
-	if hChance(0.3) then
-		sideSign = -sideSign
-	end
 	if not ex.beginDash("Forward", dir) then
+		ex.stopMove()
 		return
 	end
 	local dashAt = ex.now()
 	local minDist = en.flatDist
 	local passed = false
-	while ex.now() - dashAt < 0.44 do
+	while ex.now() - dashAt < 0.4 do
 		if ex.dead then
 			return
 		end
 		local e2 = ex.enemy()
 		local m2 = ex.me()
 		if e2 == nil or m2 == nil then
-			return
+			break
 		end
 		local dist = e2.flatDist
 		if dist < minDist then
@@ -5185,82 +4987,25 @@ runKerDash = function(ex: any)
 		if passed and dist <= 8.5 then
 			break
 		end
-		local elapsed = ex.now() - dashAt
-		if elapsed >= 0.11 then
-			local behind = flat(e2.position - e2.look * 2.6)
-			local toBehind = flat(behind - m2.position)
-			if toBehind.Magnitude > 0.05 then
-				local side = Vector3.new(-e2.dir.Z, 0, e2.dir.X) * sideSign
-				local hook = toBehind.Unit * 0.72 + side * 0.55
-				if hook.Magnitude > 0.05 then
-					ex.setWorldDir(hook.Unit)
-				end
-			end
-		else
-			local d2 = flat(e2.position + e2.velocity * 0.05 - m2.position)
-			if d2.Magnitude > 0.05 then
-				ex.setWorldDir(d2.Unit)
-			end
+		local d2 = flat(e2.position + e2.velocity * 0.04 - m2.position)
+		if d2.Magnitude > 0.05 then
+			ex.setWorldDir(d2.Unit, false)
 		end
-		ex.wait(0.022)
+		ex.wait(hRange(0.014, 0.02))
 	end
 	ex.stopMove()
 	ex.afterDashStrike()
 end
 
-local runHookDash: any
+local runSideCatch: any
 
-runHookDash = function(ex: any)
-	local en = ex.enemy()
-	local me = ex.me()
-	if en == nil or me == nil then
+runSideCatch = function(ex: any)
+	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.stopMove()
-	ex.face(0.2)
-	ex.align(true)
-	ex.wait(hRange(0.018, 0.036))
-	en = ex.enemy()
-	me = ex.me()
-	if en == nil or me == nil then
-		return
+	if ex.sideDashToward(4.6, 0.34) then
+		ex.afterDashStrike()
 	end
-	local toEnemy = en.dir
-	local right = Vector3.new(-toEnemy.Z, 0, toEnemy.X)
-	local lateral = en.velocity:Dot(right)
-	local sideSign = lateral >= 0 and 1 or -1
-	if hChance(0.3) then
-		sideSign = -sideSign
-	end
-	if not ex.beginDash("Side", right * sideSign) then
-		return
-	end
-	local dashAt = ex.now()
-	local cutAt = dashAt + hRange(0.085, 0.125)
-	while ex.now() < dashAt + 0.42 do
-		if ex.dead then
-			return
-		end
-		local e2 = ex.enemy()
-		local m2 = ex.me()
-		if e2 == nil or m2 == nil then
-			return
-		end
-		if e2.flatDist <= 4.6 then
-			break
-		end
-		if ex.now() >= cutAt then
-			local behind = flat(e2.position - e2.look * 2.4)
-			local aimPoint = e2.flatDist > 7 and (e2.position + e2.velocity * 0.05) or behind
-			local d = flat(aimPoint - m2.position)
-			if d.Magnitude > 0.05 then
-				ex.setWorldDir(d.Unit)
-			end
-		end
-		ex.wait(0.02)
-	end
-	ex.stopMove()
-	ex.afterDashStrike()
 end
 
 local runSideEvade: any
@@ -5272,552 +5017,245 @@ runSideEvade = function(ex: any)
 		return
 	end
 	ex.stopMove()
-	local right = Vector3.new(-en.dir.Z, 0, en.dir.X)
+	ex.face(0.18)
+	ex.align(true)
+	ex.wait(hRange(0.008, 0.014))
+	en = ex.enemy()
+	me = ex.me()
+	if en == nil or me == nil then
+		return
+	end
+	local dir = dirFlat(me.position, en.position)
+	if dir == Vector3.zero then
+		dir = en.dir
+	end
 	local sideSign = hChance(0.5) and 1 or -1
-	local side = right * sideSign
+	local side = Vector3.new(-dir.Z, 0, dir.X) * sideSign
 	if not ex.beginDash("Side", side) then
+		ex.stopMove()
 		return
 	end
-	ex.wait(hRange(0.045, 0.08))
-	if ex.dead then
-		return
-	end
-	local en2 = ex.enemy()
-	if en2 == nil then
-		return
-	end
-	ex.setWorldDir((-en2.dir * 0.8 + side * 0.35).Unit, true)
-	ex.wait(hRange(0.11, 0.17))
+	ex.wait(hRange(0.03, 0.05))
 	ex.stopMove()
 end
 
 local runM1Chain3: any
 
 runM1Chain3 = function(ex: any)
-	ex.stopMove()
-	ex.face(0.45)
-	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	ex.m1Chain(3)
+	ex.m1Chain(3, {})
 end
 
 local runM1Four: any
 
 runM1Four = function(ex: any)
-	ex.stopMove()
+	ex.m1Chain(4, {})
+end
+
+local runM1ThreeNormal: any
+
+runM1ThreeNormal = function(ex: any)
+	if not ex.m1Chain(3, { fastLast = true }) then
+		return
+	end
+	ex.wait(hRange(0.008, 0.015))
+	if ex.dead or not ex.canAct() then
+		return
+	end
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
-	if not ex.m1Chain(3, { advance = true }) then
+	ex.skillStrike("NormalPunch", 0.64, { range = STRIKE_RANGE + 0.5, afterHit = hRange(0.08, 0.14) })
+end
+
+local runM1TwoCpM1Normal: any
+
+runM1TwoCpM1Normal = function(ex: any)
+	if not ex.m1Chain(2, { fastLast = true }) then
+		return
+	end
+	ex.wait(hRange(0.008, 0.015))
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.face(0.48)
+	ex.align(true)
+	if not ex.skillStrike("ConsecutivePunches", 0.46, { range = STRIKE_RANGE + 0.45 }) then
+		return
+	end
+	local waitCp = learnedTiming("cpToM1", 0.25, 1.5) or hRange(0.62, 0.78)
+	ex.wait(waitCp)
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.face(0.48)
+	ex.align(true)
+	if not ex.strike({ range = STRIKE_RANGE + 0.45, retries = 0 }) then
 		return
 	end
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.stepIn(hRange(0.03, 0.05))
-	ex.strike({ retries = 0 })
-end
-
-local runM1ThreeSkill: any
-
-runM1ThreeSkill = function(ex: any, skillName: any)
-	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
-	if not ex.m1Chain(3, { advance = true }) then
+	ex.skillStrike("NormalPunch", 0.64, { range = STRIKE_RANGE + 0.55, afterHit = hRange(0.08, 0.14) })
+end
+
+local runCpUppercutNormal: any
+
+runCpUppercutNormal = function(ex: any)
+	if not ex.skillStrike("ConsecutivePunches", 0.46, { range = STRIKE_RANGE + 0.45 }) then
 		return
 	end
+	local waitCp = learnedTiming("cpToUpper", 0.25, 1.5) or hRange(0.62, 0.78)
+	ex.wait(waitCp)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.face(0.4)
-	ex.align(true)
-	if not ex.skill(skillName, 0.05, 0.09) then
-		return
-	end
-	ex.wait(hRange(0.1, 0.17))
-end
-
-local runM1TwoSkill2: any
-
-runM1TwoSkill2 = function(ex: any)
-	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
-	if not ex.m1Chain(2, { advance = true }) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	ex.face(0.4)
-	ex.align(true)
-	if not ex.skill("LethalWhirlwind", 0.04, 0.08) then
-		return
-	end
-	ex.wait(hRange(0.1, 0.17))
-end
-
-local learnedExtra: any
-
-learnedExtra = function(name: any, minValue: any, maxValue: any, overhead: any, floorValue: any, ceilingValue: any)
-	local total = learnedTiming(name, minValue, maxValue)
-	if total == nil then
-		return nil
-	end
-	return math.clamp(total - overhead, floorValue, ceilingValue)
-end
-
-local waitSkillAfterUppercut: any
-
-waitSkillAfterUppercut = function(ex: any, skillName: any)
-	if skillName == "FlowingWater" then
-		local learned = learnedExtra("upperS1", 0.16, 0.42, 0.15, 0.05, 0.26)
-		ex.wait(learned or hRange(0.20, 0.30))
-	else
-		local learned = learnedExtra("upperS2", 0.32, 0.68, 0.15, 0.14, 0.42)
-		ex.wait(learned or hRange(0.40, 0.52))
-	end
-end
-
-local runUppercutInto: any
-
-runUppercutInto = function(ex: any, skillName: any)
-	ex.stopMove()
-	ex.face(0.55)
-	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(3) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
 	if not ex.uppercutStrike() then
 		return
 	end
-	if ex.dead then
-		return
-	end
-	waitSkillAfterUppercut(ex, skillName)
+	local waitUpper = learnedTiming("upperNormal", 0.06, 0.32) or hRange(0.10, 0.18)
+	ex.wait(waitUpper)
 	if ex.dead or not ex.canAct() then
 		return
 	end
 	ex.face(0.5)
 	ex.align(true)
-	if not ex.skill(skillName, 0.04, 0.09) then
-		return
-	end
-	ex.wait(hRange(0.18, 0.28))
+	ex.skillStrike("NormalPunch", 0.64, { range = STRIKE_RANGE + 0.6, afterHit = hRange(0.08, 0.14) })
 end
 
-local runUppercut112: any
+local runUppercutNormal: any
 
-runUppercut112 = function(ex: any)
-	ex.stopMove()
-	ex.face(0.55)
-	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(3) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
+runUppercutNormal = function(ex: any)
 	if not ex.uppercutStrike() then
 		return
 	end
-	if ex.dead then
-		return
-	end
-	local learnedS1 = learnedExtra("upperS1", 0.16, 0.42, 0.15, 0.05, 0.26)
-	ex.wait(learnedS1 or hRange(0.20, 0.30))
+	local waitUpper = learnedTiming("upperNormal", 0.06, 0.32) or hRange(0.10, 0.18)
+	ex.wait(waitUpper)
 	if ex.dead or not ex.canAct() then
 		return
 	end
 	ex.face(0.5)
 	ex.align(true)
-	if not ex.skill("FlowingWater", 0.04, 0.08) then
+	ex.skillStrike("NormalPunch", 0.64, { range = STRIKE_RANGE + 0.6, afterHit = hRange(0.08, 0.14) })
+end
+
+local runM1ThreeShove: any
+
+runM1ThreeShove = function(ex: any)
+	if not ex.m1Chain(3, { fastLast = true }) then
 		return
 	end
-	ex.wait(hRange(0.34, 0.46))
-	if ex.dead then
+	ex.wait(hRange(0.008, 0.015))
+	if ex.dead or not ex.canAct() then
 		return
 	end
 	ex.face(0.5)
 	ex.align(true)
-	local en = ex.enemy()
-	local me = ex.me()
-	if en ~= nil and me ~= nil and en.flatDist > 5.0 and ex.dashReady("Side") and ex.dashAllowed("Side") then
-		ex.sideDashToward(4.8, 0.3)
-		if ex.dead then
-			return
-		end
-		ex.face(0.45)
-		ex.align(true)
+	if not ex.skillStrike("Shove", 0.38, { range = STRIKE_RANGE + 0.45, afterHit = hRange(0.04, 0.07) }) then
+		return
 	end
-	if ex.skill("LethalWhirlwind", 0.04, 0.08) then
-		ex.wait(hRange(0.12, 0.2))
+	local waitShove = learnedTiming("shoveToM1", 0.06, 0.4) or hRange(0.12, 0.2)
+	ex.wait(waitShove)
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.face(0.48)
+	ex.align(true)
+	ex.strike({ range = STRIKE_RANGE + 0.45, retries = 0 })
+end
+
+local runM1ThreeCp: any
+
+runM1ThreeCp = function(ex: any)
+	if not ex.m1Chain(3, { fastLast = true }) then
+		return
+	end
+	ex.wait(hRange(0.008, 0.015))
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.face(0.5)
+	ex.align(true)
+	if ex.skillStrike("ConsecutivePunches", 0.46, { range = STRIKE_RANGE + 0.45 }) then
+		ex.wait(hRange(0.42, 0.56))
 	end
 end
 
-local runDownslam3: any
+local runDownslamCp: any
 
-runDownslam3 = function(ex: any)
-	ex.stopMove()
-	ex.face(0.55)
-	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(3) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
+runDownslamCp = function(ex: any)
 	if not ex.downslamStrike() then
 		return
 	end
-	if ex.dead then
-		return
-	end
-	local learnedS3 = learnedExtra("downslamS3", 0.03, 0.28, 0.12, 0.03, 0.17)
-	ex.wait(learnedS3 or hRange(0.07, 0.13))
+	local waitCp = learnedTiming("downslamCp", 0.04, 0.24) or hRange(0.08, 0.14)
+	ex.wait(waitCp)
 	if ex.dead or not ex.canAct() then
 		return
 	end
 	ex.face(0.5)
 	ex.align(true)
-	if not ex.skill("HuntersGrasp", 0.03, 0.07) then
+	ex.skillStrike("ConsecutivePunches", 0.48, { range = STRIKE_RANGE + 0.55 })
+end
+
+local runUppercutCatchShove: any
+
+runUppercutCatchShove = function(ex: any)
+	if not ex.uppercutStrike() then
 		return
 	end
-	local hpBefore = ex.targetHealth()
-	local graspDeadline = ex.now() + 0.42
-	local graspHit = false
-	while ex.now() < graspDeadline do
-		if ex.dead then
-			return
-		end
-		local hpNow = ex.targetHealth()
-		if hpNow ~= nil and hpBefore ~= nil and hpNow <= hpBefore - 0.001 then
-			graspHit = true
-			break
-		end
-		ex.wait(0.02)
-		if graspHit then
-			break
-		end
-	end
-	if ex.dead then
+	local waitCatch = learnedTiming("upperCatch", 0.06, 0.4) or hRange(0.18, 0.28)
+	ex.wait(waitCatch)
+	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.wait(hRange(0.03, 0.06))
+	if not ex.sideDashToward(4.5, 0.32) then
+		return
+	end
 	if ex.dead or not ex.canAct() then
 		return
 	end
 	ex.face(0.5)
 	ex.align(true)
-	local en = ex.enemy()
-	if en ~= nil and en.flatDist <= STRIKE_RANGE + 0.35 then
-		ex.strike({ range = STRIKE_RANGE + 0.35, retries = 0 })
-	end
-	if ex.dead then
+	ex.skillStrike("Shove", 0.38, { range = STRIKE_RANGE + 0.55, afterHit = hRange(0.06, 0.1) })
+end
+
+local runShovePoke: any
+
+runShovePoke = function(ex: any)
+	if not ex.skillStrike("Shove", 0.38, { range = STRIKE_RANGE + 0.45, afterHit = hRange(0.04, 0.07) }) then
 		return
 	end
-	en = ex.enemy()
-	local me = ex.me()
-	if en ~= nil and me ~= nil and en.flatDist > 4.8 and ex.dashReady("Side") and ex.dashAllowed("Side") then
-		ex.sideDashToward(4.8, 0.34)
-		if ex.dead then
-			return
-		end
+	local waitShove = learnedTiming("shoveToM1", 0.06, 0.4) or hRange(0.12, 0.2)
+	ex.wait(waitShove)
+	if ex.dead or not ex.canAct() then
+		return
 	end
-	for _ = 1, 2 do
-		if ex.dead or not ex.canAct() then
-			return
-		end
-		ex.face(0.45)
-		ex.align(true)
-		local e2 = ex.enemy()
-		if e2 == nil or e2.flatDist > STRIKE_RANGE + 0.4 then
-			break
-		end
-		if not ex.strike({ range = STRIKE_RANGE + 0.4, retries = 0 }) then
-			break
-		end
+	ex.face(0.48)
+	ex.align(true)
+	ex.strike({ range = STRIKE_RANGE + 0.45, retries = 0 })
+end
+
+local runNormalPunchPoke: any
+
+runNormalPunchPoke = function(ex: any)
+	ex.skillStrike("NormalPunch", 0.66, { range = STRIKE_RANGE + 0.6, afterHit = hRange(0.12, 0.2) })
+end
+
+local runConsecutivePunches: any
+
+runConsecutivePunches = function(ex: any)
+	if ex.skillStrike("ConsecutivePunches", 0.48, { range = STRIKE_RANGE + 0.45 }) then
+		ex.wait(hRange(0.42, 0.58))
 	end
 end
 
-local runCounterPrey: any
-
-runCounterPrey = function(ex: any)
-	local en = ex.enemy()
-	if en == nil then
-		return
-	end
-	local hp0 = en.hpRatio
-	ex.stopMove()
-	ex.face(0.3)
-	ex.align(true)
-	if not ex.skill("PreysPeril", 0.02, 0.05) then
-		return
-	end
-	local untilAt = ex.now() + hRange(0.72, 0.95)
-	local triggered = false
-	while ex.now() < untilAt do
-		if ex.dead then
-			return
-		end
-		local e2 = ex.enemy()
-		if e2 ~= nil and (e2.stunned or e2.hpRatio < hp0 - 0.015) then
-			triggered = true
-			break
-		end
-		ex.wait(0.03)
-	end
-	if not triggered then
-		return
-	end
-	ex.wait(hRange(0.24, 0.36))
-	if ex.dead then
-		return
-	end
-	ex.face(0.5)
-	ex.align(true)
-	local e2 = ex.enemy()
-	local m2 = ex.me()
-	if e2 ~= nil and m2 ~= nil and e2.flatDist > 6.0 and ex.dashReady("Side") and ex.dashAllowed("Side") then
-		ex.sideDashToward(4.8, 0.3)
-		if ex.dead then
-			return
-		end
-	end
-	ex.afterDashStrike()
-end
-
-local runTwistedTech: any
-
-runTwistedTech = function(ex: any)
-	ex.stopMove()
-	ex.face(1.0)
-	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
-	if not ex.m1Chain(4, { advance = true, fastLast = true }) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	local learned = learnedTiming("twistedDashDelay", 0.02, 0.55)
-	local delay = learned or hRange(0.09, 0.14)
-	local leadTime = hRange(0.012, 0.025)
-	local clickAt = tonumber(ex.lastStrikeAt) or ex.now()
-	local waitLeft = clickAt + delay - leadTime - ex.now()
-	if waitLeft > 0.005 then
-		ex.wait(waitLeft)
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	local en = ex.enemy()
-	local me = ex.me()
-	if en == nil or me == nil then
-		return
-	end
-	local dir = dirFlat(me.position, en.position + en.velocity * 0.06)
-	if dir == Vector3.zero then
-		dir = en.dir
-	end
-	ex.face(0.8)
-	ex.align(true)
-	if not ex.beginDash("Forward", dir, leadTime) then
-		return
-	end
-	if ex.dead then
-		return
-	end
-	ex.face(0.7)
-	ex.align(true)
-	if not ex.m1Chain(3, { advance = true }) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	local e2 = ex.enemy()
-	if e2 == nil then
-		return
-	end
-	ex.face(0.45)
-	ex.align(true)
-	if e2.blocked and ex.slotReady("FlowingWater") then
-		ex.skill("FlowingWater", 0.025, 0.05)
-	else
-		ex.stepIn(hRange(0.025, 0.045))
-		ex.strike({ range = STRIKE_RANGE + 0.35, retries = 0 })
-	end
-end
-
-local runKyotoUnshift: any
-
-runKyotoUnshift = function(ex: any)
-	ex.stopMove()
-	ex.face(1.5)
-	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
-	if not ex.setShiftlock(false) then
-		return
-	end
-	if not ex.m1Chain(3, { advance = true }) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	ex.stopMove()
-	ex.face(1.6)
-	ex.align(true)
-	local sideKey = hChance(0.5) and A or D
-	local pressAt = ex.now()
-	local hold = hHold(0.035, 0.06)
-	Input.keyDown(SKILL_KEYS.FlowingWater, hold + 0.3)
-	markSkillUsed("FlowingWater")
-	ex.wait(hold)
-	Input.keyUp(SKILL_KEYS.FlowingWater)
-	if ex.dead then
-		return
-	end
-	ex.face(0.35)
-	Input.keyDown(sideKey, 3.4)
-	local learned = learnedTiming("kyotoCancel", 0.35, 2.9)
-	local total = learned or hRange(0.98, 1.22)
-	local fireAt = pressAt + total + hRange(-0.012, 0.012)
-	while ex.now() < fireAt do
-		if ex.dead or not ex.check() then
-			Input.keyUp(sideKey)
-			return
-		end
-		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
-	end
-	if ex.dead then
-		Input.keyUp(sideKey)
-		return
-	end
-	local chordHold = hHold(0.04, 0.065)
-	Input.keyDown(Q, chordHold + 0.3)
-	Input.keyDown(SKILL_KEYS.LethalWhirlwind, chordHold + 0.3)
-	ex.wait(chordHold)
-	Input.keyUp(Q)
-	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
-	Input.keyUp(sideKey)
-	markDashUsed("Side")
-	markSkillUsed("LethalWhirlwind")
-	ex.wait(hRange(0.09, 0.14))
-end
-
-local runKyotoShiftlock: any
-
-runKyotoShiftlock = function(ex: any)
-	ex.stopMove()
-	ex.face(1.5)
-	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
-	if not ex.setShiftlock(true) then
-		return
-	end
-	if not ex.m1Chain(3, { advance = true }) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	ex.stopMove()
-	ex.face(1.6)
-	ex.align(true)
-	local pressAt = ex.now()
-	local hold = hHold(0.035, 0.06)
-	Input.keyDown(SKILL_KEYS.FlowingWater, hold + 0.3)
-	markSkillUsed("FlowingWater")
-	ex.wait(hold)
-	Input.keyUp(SKILL_KEYS.FlowingWater)
-	if ex.dead then
-		return
-	end
-	ex.face(1.1)
-	local learned = learnedTiming("kyotoCancel", 0.35, 2.9)
-	local total = learned or hRange(0.98, 1.22)
-	local fireAt = pressAt + total + hRange(-0.012, 0.012)
-	while ex.now() < fireAt do
-		if ex.dead or not ex.check() then
-			return
-		end
-		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
-	end
-	if ex.dead then
-		return
-	end
-	local sign = hChance(0.5) and 1 or -1
-	local angle = sign * (math.pi * 0.5)
-	ex.face(0.7)
-	flickBy(angle)
-	local chordHold = hHold(0.035, 0.06)
-	Input.keyDown(Q, chordHold + 0.3)
-	Input.keyDown(SKILL_KEYS.LethalWhirlwind, chordHold + 0.3)
-	ex.wait(chordHold)
-	Input.keyUp(Q)
-	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
-	markDashUsed("Side")
-	markSkillUsed("LethalWhirlwind")
-	flickBy(-angle)
-	ex.wait(hRange(0.09, 0.14))
-end
-
-local runReverseKyoto: any
-
-runReverseKyoto = function(ex: any)
-	ex.stopMove()
-	ex.face(1.3)
-	ex.align(true)
-	ex.wait(hRange(0.02, 0.04))
-	if not ex.m1Chain(3, { advance = true }) then
-		return
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	ex.stopMove()
-	ex.face(1.6)
-	ex.align(true)
-	local pressAt = ex.now()
-	local hold = hHold(0.035, 0.06)
-	Input.keyDown(SKILL_KEYS.LethalWhirlwind, hold + 0.3)
-	markSkillUsed("LethalWhirlwind")
-	ex.wait(hold)
-	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
-	if ex.dead then
-		return
-	end
-	ex.face(1.2)
-	local learned = learnedTiming("reverseKyotoWait", 0.35, 2.85)
-	local total = learned or hRange(0.82, 1.02)
-	local fireAt = pressAt + total + hRange(-0.012, 0.012)
-	while ex.now() < fireAt do
-		if ex.dead or not ex.check() then
-			return
-		end
-		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
-	end
-	if ex.dead or not ex.canAct() then
-		return
-	end
-	ex.face(0.7)
-	ex.align(true)
-	if not ex.skill("FlowingWater", 0.02, 0.04) then
-		return
-	end
-	ex.wait(hRange(0.08, 0.13))
-end
+-- ---------------------------------------------------------------------------
+-- Plan definitions. Every plan drives the shared intent layer through ex.
+-- ---------------------------------------------------------------------------
+local PLANS: { any } = {}
+local PLAN_BY_ID: { [string]: any } = {}
 
 local PLAN_DEFS: { any } = {
 	{
@@ -5846,9 +5284,10 @@ local PLAN_DEFS: { any } = {
 		name = "Strafe Guard",
 		role = "spacing",
 		minRange = 4.5,
-		maxRange = 13.5,
+		maxRange = 9.5,
 		maxTime = 1.0,
 		cost = 1,
+		requirePressure = true,
 		run = runStrafeGuard,
 	},
 	{
@@ -5858,6 +5297,7 @@ local PLAN_DEFS: { any } = {
 		maxRange = 11.5,
 		maxTime = 1.0,
 		cost = 1,
+		requirePressure = true,
 		run = runRetreatGuard,
 	},
 	{
@@ -5871,26 +5311,26 @@ local PLAN_DEFS: { any } = {
 		run = runBaitGuard,
 	},
 	{
-		id = "ker_dash",
-		name = "Ker Dash",
+		id = "forward_dash",
+		name = "Forward Dash",
 		role = "dash",
-		minRange = 6.2,
+		minRange = 5.4,
 		maxRange = 16.5,
 		maxTime = 2.0,
 		cost = 2,
 		dashSlots = { "Forward" },
-		run = runKerDash,
+		run = runForwardDash,
 	},
 	{
-		id = "hook_dash",
-		name = "Hook Dash",
+		id = "side_catch",
+		name = "Side Dash Catch",
 		role = "dash",
 		minRange = 4.0,
 		maxRange = 11.5,
 		maxTime = 1.7,
 		cost = 2,
 		dashSlots = { "Side" },
-		run = runHookDash,
+		run = runSideCatch,
 	},
 	{
 		id = "side_evade",
@@ -5902,52 +5342,6 @@ local PLAN_DEFS: { any } = {
 		requirePressure = true,
 		dashSlots = { "Side" },
 		run = runSideEvade,
-	},
-	{
-		id = "twisted_tech",
-		name = "Twisted Tech",
-		role = "dash",
-		maxRange = 5.8,
-		maxTime = 4.4,
-		cost = 4,
-		tech = true,
-		dashSlots = { "Forward" },
-		run = runTwistedTech,
-	},
-	{
-		id = "kyoto_tech",
-		name = "Kyoto Tech (Unshiftlock)",
-		role = "skill",
-		maxRange = 5.8,
-		maxTime = 5.4,
-		cost = 4,
-		tech = true,
-		skills = { "FlowingWater", "LethalWhirlwind" },
-		dashSlots = { "Side" },
-		run = runKyotoUnshift,
-	},
-	{
-		id = "kyoto_shiftlock",
-		name = "Kyoto Tech (Shiftlock)",
-		role = "skill",
-		maxRange = 5.8,
-		maxTime = 5.4,
-		cost = 4,
-		tech = true,
-		skills = { "FlowingWater", "LethalWhirlwind" },
-		dashSlots = { "Side" },
-		run = runKyotoShiftlock,
-	},
-	{
-		id = "reverse_kyoto_tech",
-		name = "Reverse Kyoto Tech",
-		role = "combo",
-		maxRange = 5.8,
-		maxTime = 5.0,
-		cost = 4,
-		tech = true,
-		skills = { "LethalWhirlwind", "FlowingWater" },
-		run = runReverseKyoto,
 	},
 	{
 		id = "m1_chain_3",
@@ -5968,93 +5362,115 @@ local PLAN_DEFS: { any } = {
 		run = runM1Four,
 	},
 	{
-		id = "m1_3_1",
-		name = "M1 x3 > Skill 1",
-		role = "skill",
+		id = "m1_3_normal",
+		name = "3M1 > Normal Punch",
+		role = "combo",
 		maxRange = 5.6,
 		maxTime = 2.5,
 		cost = 3,
-		skills = { "FlowingWater" },
-		run = function(ex: any)
-			runM1ThreeSkill(ex, "FlowingWater")
-		end,
+		skills = { "NormalPunch" },
+		run = runM1ThreeNormal,
 	},
 	{
-		id = "m1_2_2",
-		name = "M1 x2 > Skill 2",
-		role = "skill",
-		maxRange = 5.6,
-		maxTime = 2.2,
-		cost = 3,
-		skills = { "LethalWhirlwind" },
-		run = runM1TwoSkill2,
-	},
-	{
-		id = "m1_3_grasp",
-		name = "M1 x3 > Skill 3",
-		role = "skill",
-		maxRange = 5.6,
-		maxTime = 2.5,
-		cost = 3,
-		skills = { "HuntersGrasp" },
-		run = function(ex: any)
-			runM1ThreeSkill(ex, "HuntersGrasp")
-		end,
-	},
-	{
-		id = "uppercut_1",
-		name = "Uppercut > Skill 1",
+		id = "m1_2_cp_m1_np",
+		name = "2M1 > CP > M1 > Normal Punch",
 		role = "combo",
 		maxRange = 5.6,
-		maxTime = 3.0,
-		cost = 3,
-		skills = { "FlowingWater" },
-		run = function(ex: any)
-			runUppercutInto(ex, "FlowingWater")
-		end,
+		maxTime = 3.6,
+		cost = 4,
+		skills = { "ConsecutivePunches", "NormalPunch" },
+		run = runM1TwoCpM1Normal,
 	},
 	{
-		id = "uppercut_2",
-		name = "Uppercut > Skill 2",
+		id = "cp_uppercut_normal",
+		name = "CP > Uppercut > Normal Punch",
 		role = "combo",
 		maxRange = 5.6,
-		maxTime = 3.2,
-		cost = 3,
-		skills = { "LethalWhirlwind" },
-		run = function(ex: any)
-			runUppercutInto(ex, "LethalWhirlwind")
-		end,
+		maxTime = 4.0,
+		cost = 4,
+		skills = { "ConsecutivePunches", "Uppercut", "NormalPunch" },
+		run = runCpUppercutNormal,
 	},
 	{
-		id = "upper_1_2",
-		name = "Uppercut > 1 > 2",
+		id = "uppercut_normal",
+		name = "Uppercut > Normal Punch",
+		role = "combo",
+		maxRange = 5.6,
+		maxTime = 3.1,
+		cost = 3,
+		skills = { "Uppercut", "NormalPunch" },
+		run = runUppercutNormal,
+	},
+	{
+		id = "m1_3_shove",
+		name = "3M1 > Shove > M1",
+		role = "combo",
+		maxRange = 5.6,
+		maxTime = 2.7,
+		cost = 3,
+		skills = { "Shove" },
+		run = runM1ThreeShove,
+	},
+	{
+		id = "m1_3_cp",
+		name = "3M1 > Consecutive Punches",
+		role = "combo",
+		maxRange = 5.6,
+		maxTime = 2.9,
+		cost = 3,
+		skills = { "ConsecutivePunches" },
+		run = runM1ThreeCp,
+	},
+	{
+		id = "downslam_cp",
+		name = "3M1 > Downslam > CP",
+		role = "combo",
+		maxRange = 5.6,
+		maxTime = 3.9,
+		cost = 3,
+		skills = { "ConsecutivePunches" },
+		run = runDownslamCp,
+	},
+	{
+		id = "uppercut_catch_shove",
+		name = "Uppercut > Side Catch > Shove",
 		role = "combo",
 		maxRange = 5.6,
 		maxTime = 3.8,
 		cost = 4,
-		skills = { "FlowingWater", "LethalWhirlwind" },
-		run = runUppercut112,
+		skills = { "Uppercut", "Shove" },
+		dashSlots = { "Side" },
+		run = runUppercutCatchShove,
 	},
 	{
-		id = "downslam_3",
-		name = "Downslam > 3 > Catch",
-		role = "combo",
+		id = "shove_poke",
+		name = "Shove > M1",
+		role = "skill",
 		maxRange = 5.6,
-		maxTime = 3.8,
-		cost = 4,
-		skills = { "HuntersGrasp" },
-		run = runDownslam3,
+		maxTime = 1.7,
+		cost = 2,
+		skills = { "Shove" },
+		run = runShovePoke,
 	},
 	{
-		id = "counter_prey",
-		name = "Prey's Peril Counter",
-		role = "counter",
-		maxRange = 8.5,
-		maxTime = 3.0,
-		cost = 3,
-		skills = { "PreysPeril" },
-		requirePressure = true,
-		run = runCounterPrey,
+		id = "normal_punch_poke",
+		name = "Normal Punch",
+		role = "skill",
+		maxRange = 6.2,
+		maxTime = 1.6,
+		cost = 2,
+		skills = { "NormalPunch" },
+		run = runNormalPunchPoke,
+	},
+	{
+		id = "consecutive_punches",
+		name = "Consecutive Punches",
+		role = "skill",
+		maxRange = 5.8,
+		maxTime = 2.1,
+		cost = 2,
+		skills = { "ConsecutivePunches" },
+		run = runConsecutivePunches,
 	},
 }
 PLANS = PLAN_DEFS
@@ -6208,6 +5624,24 @@ newExecutor = function(token: any, entry: any): any
 			if en == nil or en.flatDist > maxRange then
 				return false
 			end
+			local learnedGap = learnedTiming("m1Gap", 0.34, 0.65)
+			local gap = learnedGap or hRange(0.40, 0.46)
+			local nextAt = tonumber(rt.nextM1At) or 0
+			if nextAt > nowFn() then
+				while nowFn() < nextAt do
+					if ex.dead or not ex.check() then
+						return false
+					end
+					ex.wait(math.min(0.016, math.max(0.004, nextAt - nowFn())))
+				end
+			end
+			if ex.dead or not ex.canAct() then
+				return false
+			end
+			en = sampleEnemy()
+			if en == nil or en.flatDist > maxRange then
+				return false
+			end
 			ex.stopMove()
 			ex.face(0.34)
 			ex.align(true)
@@ -6226,32 +5660,27 @@ newExecutor = function(token: any, entry: any): any
 			if hp0 == nil then
 				return false
 			end
-			local hold = hHold(opts.holdMin or 0.04, opts.holdMax or 0.07)
-			local gap
-			local learnedGap = learnedTiming("m1Gap", 0.12, 0.3)
-			if learnedGap ~= nil then
-				gap = learnedGap
-			else
-				gap = hRange(0.16, 0.22)
-			end
+			local hold = hHold(opts.holdMin or 0.045, opts.holdMax or 0.075)
 			local clickAt = nowFn()
+			rt.nextM1At = clickAt + gap
 			ex.lastStrikeAt = clickAt
 			Input.click(hold)
 			if ex.entry ~= nil then
 				ex.entry.attempted = true
 			end
-			local timeout = opts.hitTimeout or math.min(0.36, math.max(0.2, gap + 0.13))
+			local timeout = opts.hitTimeout or math.min(0.42, math.max(0.2, gap - 0.01))
 			local hit = ex.pollDamage(hp0, timeout, 0.014)
 			if hit then
 				if opts.noSettle then
-					ex.wait(hRange(0.004, 0.01))
+					ex.wait(hRange(0.006, 0.012))
 					return not ex.dead
 				end
 				local elapsed = nowFn() - clickAt
-				local settle = math.clamp(gap - elapsed, 0.018, 0.26)
-				ex.wait(settle + hRange(0, 0.012))
+				local settle = math.clamp(gap - elapsed, 0.018, 0.24)
+				ex.wait(settle + hRange(0, 0.008))
 				return not ex.dead
 			end
+			rt.nextM1At = 0
 			if attempt < attempts then
 				ex.wait(hRange(0.025, 0.05))
 			end
@@ -6270,7 +5699,7 @@ newExecutor = function(token: any, entry: any): any
 		if en.flatDist <= 3.25 or en.flatDist > STRIKE_RANGE + 0.8 then
 			return
 		end
-		local untilAt = nowFn() + (tonumber(duration) or 0.04)
+		local untilAt = nowFn() + (tonumber(duration) or 0.011)
 		while nowFn() < untilAt do
 			if ex.dead then
 				break
@@ -6290,13 +5719,13 @@ newExecutor = function(token: any, entry: any): any
 		local base = opts or {}
 		for i = 1, count do
 			if base.advance ~= false and i > 1 then
-				ex.stepIn(hRange(0.025, 0.045))
+				ex.stepIn(hRange(0.008, 0.014))
 			end
 			local stepOpts: any = {}
 			for key, value in pairs(base) do
 				stepOpts[key] = value
 			end
-			if i == count and base.fastLast == true then
+			if i < count or base.fastLast == true then
 				stepOpts.noSettle = true
 			end
 			if not ex.strike(stepOpts) then
@@ -6306,67 +5735,76 @@ newExecutor = function(token: any, entry: any): any
 		return true
 	end
 
-	function ex.setShiftlock(on: any)
-		if ex.dead or not ex.check() then
-			return false
-		end
-		local want = on == true
-		if shiftlockOn() == want then
-			return true
-		end
-		local hold = hHold(0.04, 0.07)
-		Input.keyDown(LEFTSHIFT, hold + 0.3)
-		ex.wait(hold)
-		Input.keyUp(LEFTSHIFT)
-		local deadline = nowFn() + 0.12
-		while nowFn() < deadline do
-			if shiftlockOn() == want then
-				return true
-			end
-			ex.wait(0.012)
-		end
-		return shiftlockOn() == want
-	end
-
-	function ex.uppercutStrike()
+	function ex.skillStrike(name: any, timeout: any, opts: any)
+		opts = opts or {}
 		if ex.dead or not ex.canAct() then
 			return false
 		end
+		local code = SKILL_KEYS[name]
+		if code == nil then
+			return false
+		end
+		if not ex.slotReady(name) then
+			return false
+		end
+		local maxRange = tonumber(opts.range) or (STRIKE_RANGE + 0.5)
 		local en = sampleEnemy()
-		if en == nil or en.flatDist > STRIKE_RANGE + 0.5 then
+		if en == nil or en.flatDist > maxRange then
 			return false
 		end
 		ex.stopMove()
-		ex.face(0.55)
+		ex.face(tonumber(opts.face) or 0.5)
 		ex.align(true)
-		ex.wait(hRange(0.03, 0.06))
-		if ex.dead or not ex.canAct() then
-			return false
+		if opts.beforeWait ~= nil then
+			ex.wait(opts.beforeWait)
+			if ex.dead or not ex.canAct() then
+				return false
+			end
+			ex.align(true)
 		end
 		en = sampleEnemy()
-		if en == nil or en.flatDist > STRIKE_RANGE + 0.5 then
+		if en == nil or en.flatDist > maxRange then
 			return false
 		end
 		local hp0 = ex.targetHealth()
 		if hp0 == nil then
 			return false
 		end
-		Input.keyDown(SPACE, 1.4)
-		ex.wait(hRange(0.035, 0.07))
-		if ex.dead then
-			Input.keyUp(SPACE)
-			return false
+		local holdMin = tonumber(opts.holdMin) or 0.04
+		local holdMax = tonumber(opts.holdMax) or 0.07
+		if name == "ConsecutivePunches" and opts.holdMin == nil then
+			holdMin = 0.16
+			holdMax = 0.23
 		end
-		ex.align(true)
-		local hold = hHold(0.06, 0.10)
-		Input.click(hold)
+		local hold = hHold(holdMin, holdMax)
+		Input.keyDown(code, hold + 0.3)
+		markSkillUsed(name)
 		if ex.entry ~= nil then
 			ex.entry.attempted = true
 		end
-		local hit = ex.pollDamage(hp0, 0.46, 0.018)
-		ex.wait(hit and hRange(0.055, 0.09) or hRange(0.05, 0.08))
-		Input.keyUp(SPACE)
-		return hit and not ex.dead
+		ex.wait(hold)
+		Input.keyUp(code)
+		local hit = ex.pollDamage(hp0, timeout or 0.44, 0.016)
+		if hit then
+			if opts.noSettle ~= true then
+				local settle = tonumber(opts.afterHit)
+				if settle == nil then
+					settle = hRange(0.025, 0.045)
+				end
+				ex.wait(settle)
+			end
+			return not ex.dead
+		end
+		return false
+	end
+
+	function ex.uppercutStrike()
+		return ex.skillStrike("Uppercut", 0.44, {
+			range = STRIKE_RANGE + 0.55,
+			face = 0.5,
+			beforeWait = hRange(0.008, 0.014),
+			afterHit = hRange(0.02, 0.04),
+		})
 	end
 
 	function ex.downslamStrike()
@@ -6374,77 +5812,50 @@ newExecutor = function(token: any, entry: any): any
 			return false
 		end
 		local en = sampleEnemy()
-		if en == nil or en.flatDist > STRIKE_RANGE + 0.6 then
+		if en == nil or en.flatDist > STRIKE_RANGE + 0.4 then
+			return false
+		end
+		if not ex.m1Chain(3, { fastLast = true }) then
+			return false
+		end
+		if ex.dead or not ex.canAct() then
+			return false
+		end
+		local dueAt = tonumber(rt.nextM1At) or nowFn()
+		local jumpLead = learnedTiming("jumpToM1", 0.025, 0.13) or hRange(0.04, 0.085)
+		local jumpAt = dueAt - jumpLead
+		if jumpAt < nowFn() then
+			jumpAt = nowFn()
+		end
+		while nowFn() < jumpAt do
+			if ex.dead or not ex.check() then
+				return false
+			end
+			ex.wait(math.min(0.012, math.max(0.004, jumpAt - nowFn())))
+		end
+		if ex.dead or not ex.canAct() then
+			return false
+		end
+		en = sampleEnemy()
+		if en == nil or en.flatDist > STRIKE_RANGE + 0.85 then
 			return false
 		end
 		ex.stopMove()
-		ex.face(0.6)
+		ex.face(0.55)
 		ex.align(true)
-		ex.wait(hRange(0.025, 0.055))
-		if ex.dead or not ex.canAct() then
-			return false
-		end
-		Input.keyDown(SPACE, 0.4)
-		ex.wait(hHold(0.045, 0.075))
+		local tapHold = hHold(0.035, 0.06)
+		Input.keyDown(SPACE, tapHold + 0.25)
+		ex.wait(tapHold)
 		Input.keyUp(SPACE)
-		local jumpAt = nowFn()
-		local learnedJump = learnedTiming("jumpToM1", 0.025, 0.13)
-		local jumpWait = learnedJump or hRange(0.04, 0.085)
-		local targetAt = jumpAt + jumpWait
-		while nowFn() < targetAt do
-			if ex.dead then
-				return false
-			end
-			ex.wait(math.min(0.018, targetAt - nowFn()))
-		end
-		local airDeadline = nowFn() + 0.09
-		while nowFn() < airDeadline do
-			if ex.dead then
-				return false
-			end
-			local me = sampleMe()
-			if me == nil then
-				return false
-			end
-			if me.airborne then
-				break
-			end
-			ex.wait(0.018)
-		end
-		lockAutoRotate()
-		Input.keyDown(S, 0.8)
-		ex.face(0.6)
+		ex.face(0.55)
 		ex.align(true)
-		ex.wait(hRange(0.022, 0.045))
-		if ex.dead or not ex.canAct() then
-			Input.keyUp(S)
-			restoreAutoRotate()
-			return false
-		end
-		ex.face(0.5)
-		ex.align(true)
-		en = sampleEnemy()
-		if en == nil or en.flatDist > STRIKE_RANGE + 0.8 then
-			Input.keyUp(S)
-			restoreAutoRotate()
-			return false
-		end
-		local hp0 = ex.targetHealth()
-		if hp0 == nil then
-			Input.keyUp(S)
-			restoreAutoRotate()
-			return false
-		end
-		local hold = hHold(0.06, 0.10)
-		Input.click(hold)
-		if ex.entry ~= nil then
-			ex.entry.attempted = true
-		end
-		local hit = ex.pollDamage(hp0, 0.42, 0.018)
-		ex.wait(hRange(0.045, 0.075))
-		Input.keyUp(S)
-		restoreAutoRotate()
-		return hit and not ex.dead
+		return ex.strike({
+			range = STRIKE_RANGE + 0.85,
+			retries = 0,
+			hitTimeout = 0.34,
+			holdMin = 0.045,
+			holdMax = 0.075,
+		})
 	end
 
 	function ex.slotReady(name: any)
@@ -6551,20 +5962,51 @@ newExecutor = function(token: any, entry: any): any
 		end
 		guardDesired = false
 		applyIntent()
+		local startAt = nowFn()
+		local me0 = sampleMe()
+		local startPos = me0 ~= nil and me0.position or Vector3.zero
 		local lead = tonumber(leadTime)
 		if lead == nil then
-			lead = hRange(0.012, 0.025)
+			lead = hRange(0.045, 0.07)
 		end
 		ex.wait(lead)
-		if ex.dead or not ex.check() then
+		if ex.dead or not ex.check() or not ex.canAct() then
+			ex.stopMove()
 			return false
 		end
-		local hold = hHold(0.038, 0.065)
+		local hold = hHold(0.045, 0.075)
 		Input.keyDown(Q, hold + 0.3)
-		markDashUsed(slot)
 		ex.wait(hold)
 		Input.keyUp(Q)
-		ex.wait(hRange(0.006, 0.016))
+		local deadline = nowFn() + 0.12
+		local dashed = false
+		while nowFn() < deadline do
+			if ex.dead or not ex.check() then
+				ex.stopMove()
+				return false
+			end
+			local m2 = sampleMe()
+			if m2 ~= nil then
+				local moved = flat(m2.position - startPos).Magnitude
+				local speed = (m2.velocity or Vector3.zero).Magnitude
+				if moved >= 1.5 or speed >= 35 then
+					dashed = true
+					break
+				end
+			end
+			local ch = LocalPlayer.Character
+			if ch ~= nil and ch:GetAttribute("JustForwardDashed") == true then
+				dashed = true
+				break
+			end
+			ex.wait(0.012)
+		end
+		if not dashed then
+			rt.dashReadyAt[slot] = startAt + 0.35
+			ex.stopMove()
+			return false
+		end
+		markDashUsed(slot)
 		return true
 	end
 
@@ -6578,8 +6020,9 @@ newExecutor = function(token: any, entry: any): any
 			if en == nil or en.flatDist <= (targetDist or STRIKE_CLOSE) then
 				break
 			end
-			ex.setWorldDir(en.dir, guardUp == true)
-			ex.wait(hRange(0.022, 0.04))
+			local guardNow = guardUp == true and enemyPressure(en, nowFn(), 6.0)
+			ex.setWorldDir(en.dir, guardNow)
+			ex.wait(hRange(0.016, 0.026))
 		end
 		ex.stopMove()
 	end
@@ -6593,22 +6036,17 @@ newExecutor = function(token: any, entry: any): any
 		if en == nil or me == nil then
 			return false
 		end
-		local dir = dirFlat(me.position, en.position + en.velocity * 0.1)
+		local dir = dirFlat(me.position, en.position + en.velocity * 0.08)
 		if dir == Vector3.zero then
 			dir = en.dir
 		end
 		local right = Vector3.new(-dir.Z, 0, dir.X)
 		local sideSign = hChance(0.5) and 1 or -1
-		local dashDir = dir * 0.72 + right * sideSign * 0.42
-		if dashDir.Magnitude > 0.05 then
-			dashDir = dashDir.Unit
-		else
-			dashDir = dir
-		end
-		if not ex.beginDash("Side", dashDir) then
+		if not ex.beginDash("Side", right * sideSign) then
+			ex.stopMove()
 			return false
 		end
-		local untilAt = nowFn() + (tonumber(timeout) or 0.32)
+		local untilAt = nowFn() + (tonumber(timeout) or 0.34)
 		local arrived = false
 		while nowFn() < untilAt do
 			if ex.dead then
@@ -6620,15 +6058,15 @@ newExecutor = function(token: any, entry: any): any
 			if e2 == nil or m2 == nil then
 				break
 			end
-			if e2.flatDist <= (stopDist or 4.8) then
+			if e2.flatDist <= (stopDist or 4.6) then
 				arrived = true
 				break
 			end
-			local d2 = flat(e2.position + e2.velocity * 0.06 - m2.position)
+			local d2 = flat(e2.position + e2.velocity * 0.05 - m2.position)
 			if d2.Magnitude > 0.05 then
-				ex.setWorldDir(d2.Unit)
+				ex.setWorldDir(d2.Unit, false)
 			end
-			ex.wait(0.018)
+			ex.wait(hRange(0.01, 0.016))
 		end
 		ex.stopMove()
 		return arrived
@@ -6644,8 +6082,9 @@ newExecutor = function(token: any, entry: any): any
 			if en == nil then
 				break
 			end
-			ex.setWorldDir(en.dir, guardUp == true)
-			ex.wait(hRange(0.02, 0.035))
+			local guardNow = guardUp == true and enemyPressure(en, nowFn(), 6.0)
+			ex.setWorldDir(en.dir, guardNow)
+			ex.wait(hRange(0.016, 0.026))
 		end
 		ex.stopMove()
 	end
@@ -6669,7 +6108,7 @@ newExecutor = function(token: any, entry: any): any
 		ex.stopMove()
 		ex.face(0.42)
 		ex.align(true)
-		ex.stepIn(hRange(0.02, 0.04))
+		ex.stepIn(hRange(0.008, 0.014))
 		if not ex.strike({ range = STRIKE_RANGE + 0.4, retries = 0 }) then
 			return
 		end
@@ -6680,10 +6119,10 @@ newExecutor = function(token: any, entry: any): any
 		if en == nil or en.flatDist > STRIKE_RANGE + 0.3 then
 			return
 		end
-		if en.blocked and ex.slotReady("FlowingWater") then
-			ex.face(0.4)
+		if en.blocked and ex.slotReady("NormalPunch") then
+			ex.face(0.5)
 			ex.align(true)
-			ex.skill("FlowingWater", 0.025, 0.05)
+			ex.skillStrike("NormalPunch", 0.64, { range = STRIKE_RANGE + 0.5, afterHit = hRange(0.06, 0.1) })
 			return
 		end
 		ex.face(0.42)
@@ -6693,7 +6132,6 @@ newExecutor = function(token: any, entry: any): any
 
 	return ex
 end
-
 -- ---------------------------------------------------------------------------
 -- Reward attribution and learning
 -- ---------------------------------------------------------------------------
@@ -6843,9 +6281,6 @@ settleEntry = function(e: any, now: any)
 	local dealt = e.dealt or 0
 	local taken = e.taken or 0
 	extrasCall("notePlanSettled", e.planId, dealt, taken)
-	if not state.training then
-		return
-	end
 	local kills = e.kills or 0
 	local deaths = e.deaths or 0
 	local aggressive = ATTACK_ROLES[e.role] == true
@@ -6995,8 +6430,16 @@ buildContext = function(me: any, target: any, enemies: any)
 				end
 			end
 		end
-		if d <= 11 and (dashing or closing >= 15 or (now - (rt.lastSelfDamageAt or -99)) <= 0.65) then
-			pressure = true
+		if d <= 8.5 then
+			local threatening = dashing or closing >= 15 or (now - (rt.lastSelfDamageAt or -99)) <= 0.65
+			if not threatening and d <= 5.2 and myPos ~= nil and target.position ~= nil then
+				local toMe = flat(myPos - target.position)
+				local look = target.look
+				if toMe.Magnitude > 0.05 and look ~= nil and look.Magnitude > 0.05 then
+					threatening = look.Unit:Dot(toMe.Unit) >= 0.15
+				end
+			end
+			pressure = threatening
 		end
 		if type(enemies) == "table" then
 			for _, e in ipairs(enemies) do
@@ -7080,7 +6523,7 @@ planEligible = function(plan: any, ctx: any, now: any, skipRange: any)
 	if ctx.selfStunned then
 		return false
 	end
-	if plan.heroOnly and currentMoveset() ~= "HeroHunter" then
+	if plan.heroOnly and currentMoveset() ~= "StrongestHero" then
 		return false
 	end
 	if plan.guard and f.GuardApproach == false then
@@ -7092,7 +6535,7 @@ planEligible = function(plan: any, ctx: any, now: any, skipRange: any)
 	if plan.needsSkills and f.UseSkills == false then
 		return false
 	end
-	if plan.needsSkills and currentMoveset() ~= "HeroHunter" then
+	if plan.needsSkills and currentMoveset() ~= "StrongestHero" then
 		return false
 	end
 	if plan.needsCombos and f.UseCombos == false then
@@ -7175,13 +6618,17 @@ planBias = function(plan: any, c: any)
 		end
 		if guard then
 			if pressure then
-				b += 0.06
+				b += 0.10
+			else
+				b -= 0.08
 			end
-		elseif blocking then
-			b -= 0.10
+		elseif pressure then
+			b -= 0.04
+		else
+			b += 0.06
 		end
-		if pressure and not guard then
-			b -= 0.06
+		if blocking and not guard then
+			b -= 0.10
 		end
 	elseif id == "strafe_guard" then
 		b = 0.06 + 0.12 * def
@@ -7192,7 +6639,7 @@ planBias = function(plan: any, c: any)
 			b -= 0.30
 		end
 		if pressure then
-			b += 0.06
+			b += 0.08
 		end
 	elseif id == "retreat_guard" then
 		b = 0.06 + 0.24 * def
@@ -7208,13 +6655,16 @@ planBias = function(plan: any, c: any)
 		if stunned then
 			b -= 0.40
 		end
+		if pressure then
+			b += 0.10
+		end
 	elseif id == "bait_guard" then
 		b = 0.04 + 0.08 * def
 		if blocking then
 			b += 0.16
 		end
 		if pressure then
-			b += 0.08
+			b += 0.06
 		end
 		if stunned then
 			b -= 0.50
@@ -7222,10 +6672,16 @@ planBias = function(plan: any, c: any)
 		if enemyLow then
 			b -= 0.15
 		end
-	elseif id == "ker_dash" then
-		b = 0.86 + 0.26 * agg
+		if d > 6.5 then
+			b -= 0.18
+		end
+	elseif id == "forward_dash" then
+		b = 0.88 + 0.26 * agg
 		if blocking then
-			b += 0.22
+			b += 0.18
+		end
+		if pressure then
+			b += 0.04
 		end
 		if stunned then
 			b -= 0.18
@@ -7233,19 +6689,22 @@ planBias = function(plan: any, c: any)
 		if d <= 5.6 then
 			b -= 0.22
 		end
-	elseif id == "hook_dash" then
-		b = 0.82 + 0.26 * agg
+	elseif id == "side_catch" then
+		b = 0.78 + 0.24 * agg
 		if blocking then
-			b += 0.25
+			b += 0.24
 		end
 		if pressure then
-			b += 0.12
+			b += 0.10
 		end
 		if stunned then
 			b -= 0.32
 		end
 		if enemyLow then
 			b += 0.08
+		end
+		if d > 9 then
+			b -= 0.12
 		end
 	elseif id == "side_evade" then
 		b = 0.38 + 0.2 * def
@@ -7263,62 +6722,6 @@ planBias = function(plan: any, c: any)
 		end
 		if stunned then
 			b -= 0.50
-		end
-	elseif id == "twisted_tech" then
-		b = 1.02 + 0.2 * agg
-		if blocking then
-			b += 0.16
-		end
-		if stunned then
-			b += 0.06
-		end
-		if enemyLow then
-			b += 0.08
-		end
-		if airborne then
-			b -= 0.55
-		end
-	elseif id == "kyoto_tech" then
-		b = 0.94 + 0.16 * agg
-		if blocking then
-			b += 0.20
-		end
-		if stunned then
-			b += 0.05
-		end
-		if enemyLow then
-			b += 0.08
-		end
-		if airborne then
-			b -= 0.45
-		end
-	elseif id == "kyoto_shiftlock" then
-		b = 0.90 + 0.16 * agg
-		if blocking then
-			b += 0.20
-		end
-		if stunned then
-			b += 0.05
-		end
-		if enemyLow then
-			b += 0.08
-		end
-		if airborne then
-			b -= 0.45
-		end
-	elseif id == "reverse_kyoto_tech" then
-		b = 0.96 + 0.16 * agg
-		if blocking then
-			b += 0.12
-		end
-		if stunned then
-			b += 0.08
-		end
-		if enemyLow then
-			b += 0.08
-		end
-		if airborne then
-			b += 0.22
 		end
 	elseif id == "m1_chain_3" then
 		b = 0.68 + 0.15 * agg
@@ -7342,88 +6745,153 @@ planBias = function(plan: any, c: any)
 		if stunned then
 			b += 0.06
 		end
-	elseif id == "m1_3_1" then
-		b = 0.88 + 0.16 * agg
+	elseif id == "m1_3_normal" then
+		b = 0.90 + 0.16 * agg
 		if blocking then
-			b += 0.05
+			b += 0.10
 		end
 		if stunned then
 			b += 0.05
 		end
 		if enemyLow then
-			b += 0.05
+			b += 0.06
 		end
-	elseif id == "m1_2_2" then
-		b = 0.86 + 0.16 * agg
+		if airborne then
+			b -= 0.35
+		end
+	elseif id == "m1_2_cp_m1_np" then
+		b = 0.96 + 0.18 * agg
+		if blocking then
+			b += 0.08
+		end
 		if stunned then
 			b += 0.10
 		end
+		if enemyLow then
+			b += 0.10
+		end
+		if airborne then
+			b -= 0.50
+		end
+	elseif id == "cp_uppercut_normal" then
+		b = 0.98 + 0.18 * agg
 		if blocking then
-			b -= 0.28
+			b += 0.12
+		end
+		if stunned then
+			b += 0.10
 		end
 		if enemyLow then
-			b += 0.05
+			b += 0.12
 		end
-	elseif id == "m1_3_grasp" then
+		if airborne then
+			b -= 0.50
+		end
+	elseif id == "uppercut_normal" then
 		b = 0.92 + 0.16 * agg
-		if stunned then
-			b += 0.12
-		end
 		if blocking then
-			b += 0.12
+			b += 0.08
+		end
+		if stunned then
+			b += 0.08
 		end
 		if enemyLow then
-			b += 0.08
+			b += 0.10
 		end
 		if airborne then
-			b -= 1.2
-		end
-	elseif id == "uppercut_1" then
-		b = 0.90 + 0.18 * agg
-		if stunned then
-			b += 0.05
-		end
-		if blocking then
-			b -= 0.6
-		end
-		if enemyLow then
-			b += 0.08
-		end
-		if airborne then
-			b -= 0.9
-		end
-	elseif id == "uppercut_2" then
-		b = 0.86 + 0.18 * agg
-		if stunned then
-			b += 0.05
-		end
-		if blocking then
-			b -= 0.6
-		end
-		if enemyLow then
-			b += 0.08
-		end
-		if airborne then
-			b -= 0.9
-		end
-	elseif id == "upper_1_2" then
-		b = 0.94 + 0.18 * agg
-		if stunned then
-			b += 0.08
-		end
-		if blocking then
 			b -= 0.65
 		end
+	elseif id == "m1_3_shove" then
+		b = 0.88 + 0.16 * agg
+		if blocking then
+			b += 0.28
+		end
+		if stunned then
+			b += 0.04
+		end
+		if enemyLow then
+			b += 0.06
+		end
+		if airborne then
+			b -= 0.40
+		end
+	elseif id == "m1_3_cp" then
+		b = 0.94 + 0.18 * agg
+		if blocking then
+			b -= 0.18
+		end
+		if stunned then
+			b += 0.10
+		end
 		if enemyLow then
 			b += 0.10
 		end
 		if airborne then
-			b -= 0.9
+			b -= 0.20
 		end
-	elseif id == "downslam_3" then
+	elseif id == "downslam_cp" then
+		b = 1.00 + 0.20 * agg
+		if blocking then
+			b += 0.22
+		end
+		if stunned then
+			b += 0.14
+		end
+		if enemyLow then
+			b += 0.10
+		end
+		if airborne then
+			b -= 0.75
+		end
+	elseif id == "uppercut_catch_shove" then
 		b = 0.98 + 0.20 * agg
 		if blocking then
-			b += 0.25
+			b += 0.14
+		end
+		if stunned then
+			b += 0.06
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if pressure then
+			b += 0.06
+		end
+		if airborne then
+			b -= 0.50
+		end
+	elseif id == "shove_poke" then
+		b = 0.74 + 0.18 * agg
+		if blocking then
+			b += 0.28
+		end
+		if stunned then
+			b += 0.06
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b -= 0.40
+		end
+	elseif id == "normal_punch_poke" then
+		b = 0.80 + 0.18 * agg
+		if blocking then
+			b += 0.30
+		end
+		if stunned then
+			b += 0.04
+		end
+		if enemyLow then
+			b += 0.10
+		end
+		if airborne then
+			b -= 0.30
+		end
+	elseif id == "consecutive_punches" then
+		b = 0.72 + 0.16 * agg
+		if blocking then
+			b -= 0.20
 		end
 		if stunned then
 			b += 0.12
@@ -7432,24 +6900,7 @@ planBias = function(plan: any, c: any)
 			b += 0.08
 		end
 		if airborne then
-			b -= 0.95
-		end
-	elseif id == "counter_prey" then
-		b = 0.57
-		if c.dashing then
-			b += 0.35
-		end
-		if pressure then
-			b += 0.25
-		end
-		if (tonumber(c.closing) or 0) > 20 then
-			b += 0.10
-		end
-		if lowHp then
-			b += 0.08
-		end
-		if stunned then
-			b -= 0.80
+			b -= 0.20
 		end
 	end
 	return b
@@ -7474,7 +6925,11 @@ end
 local learnedBonus: any
 
 learnedBonus = function(plan: any)
-	if CONFIG.Brain == nil or CONFIG.Brain.LearnFromMe ~= true then
+	if CONFIG.Brain == nil then
+		return 0
+	end
+	local learnOn = CONFIG.Brain.LearnFromMe == true or (CONFIG.Recorder ~= nil and CONFIG.Recorder.Enabled == true)
+	if not learnOn then
 		return 0
 	end
 	if Recorder == nil or type(Recorder.planBonus) ~= "function" then
@@ -7484,7 +6939,7 @@ learnedBonus = function(plan: any)
 	if not ok or type(bonus) ~= "number" or bonus ~= bonus then
 		return 0
 	end
-	local weight = math.clamp(tonumber(CONFIG.Brain.PatternWeight) or 0.45, 0, 2)
+	local weight = math.clamp(tonumber(CONFIG.Brain.PatternWeight) or 0.45, 0, 2) * 1.5
 	return weight * math.clamp(bonus, 0, 1)
 end
 
@@ -7558,7 +7013,7 @@ selectPlan = function(ctx: any, now: any)
 				eligible[#eligible + 1] = plan
 				local bias = planBias(plan, ctx)
 				biases[plan.id] = bias
-				if bias >= 0.1 then
+				if bias >= 0.35 then
 					pool[#pool + 1] = plan
 				end
 			elseif focusOn and UTILITY_PLANS[plan.id] == true then
@@ -7824,7 +7279,7 @@ resumeRunner = function(now: any)
 	if not ok then
 		pcall(warn, "SigmaAndSkibidiFights brain runner error: " .. tostring(wakeAt))
 		cancelPlan(now, true)
-		rt.nextDecisionAt = now + hRange(0.05, 0.1)
+		rt.nextDecisionAt = 0
 		return
 	end
 	if coroutine.status(r.co) == "dead" then
@@ -7832,7 +7287,7 @@ resumeRunner = function(now: any)
 		rt.active = nil
 		finishEntry(now)
 		clearIntent(false)
-		rt.nextDecisionAt = now + hRange(0.012, 0.035)
+		rt.nextDecisionAt = 0
 	else
 		r.wakeAt = tonumber(wakeAt) or now
 	end
@@ -8024,30 +7479,18 @@ onHeartbeat = function(dt: any)
 				resumeRunner(now)
 			end
 		end
-		rt.decideAcc += dt
-		if rt.decideAcc > DECISION_INTERVAL * 4 then
-			rt.decideAcc = DECISION_INTERVAL * 4
-		end
-		if rt.decideAcc >= DECISION_INTERVAL then
-			rt.decideAcc -= DECISION_INTERVAL
-			if rt.runner == nil and now >= rt.nextDecisionAt then
-				local plan, ctx = decide(now)
-				if plan ~= nil and ctx ~= nil then
-					local allowed = true
-					if humanizeOn() and apm ~= nil then
-						local limit = tonumber(CONFIG.Brain.APMLimit) or 320
-						if limit < 1 then
-							limit = 1
-						end
-						local cost = math.clamp(tonumber(plan.cost) or 2, 1, 5)
-						local okGov, can = pcall(function()
-							return apm:tryConsume(cost, now)
-						end)
-						allowed = okGov and can == true
-					end
-					if allowed then
-						launchPlan(plan, ctx, now)
-					end
+		if rt.runner == nil then
+			local plan, ctx = decide(now)
+			if plan ~= nil and ctx ~= nil then
+				local allowed = true
+				if humanizeOn() and apm ~= nil then
+					local okGov, can = pcall(function()
+						return apm:tryConsume(1, now)
+					end)
+					allowed = okGov and can == true
+				end
+				if allowed then
+					launchPlan(plan, ctx, now)
 				end
 			end
 		end
@@ -8076,7 +7519,7 @@ legacyAimTick = function(step: any)
 	if target == nil or target.Parent == nil then
 		return
 	end
-	local targetRoot = target:FindFirstChild("HumanoidRootPart")
+	local targetRoot = target:FindFirstChild("UpperTorso") or target:FindFirstChild("Torso") or target:FindFirstChild("Head") or target:FindFirstChild("HumanoidRootPart")
 	if targetRoot == nil then
 		return
 	end
@@ -8141,7 +7584,7 @@ aimTick = function(dt: any)
 	if targetChar == nil or targetChar.Parent == nil or myRoot == nil or myHum == nil or myHum.Health <= 0 then
 		return
 	end
-	local tRoot = targetChar:FindFirstChild("HumanoidRootPart")
+	local tRoot = targetChar:FindFirstChild("UpperTorso") or targetChar:FindFirstChild("Torso") or targetChar:FindFirstChild("Head") or targetChar:FindFirstChild("HumanoidRootPart")
 	local tHum = targetChar:FindFirstChildOfClass("Humanoid")
 	if tRoot == nil or tHum == nil or tHum.Health <= 0 then
 		return
@@ -8155,8 +7598,7 @@ aimTick = function(dt: any)
 		aim.glance = 0
 		aim.glanceUntil = 0
 		aim.overshootUntil = 0
-		local slow = hChance(0.05) and hRange(0.05, 0.10) or 0
-		aim.reactAt = now + hRange(HUMAN_AIM.reactMin, HUMAN_AIM.reactMax) + slow
+		aim.reactAt = now + hRange(HUMAN_AIM.reactMin, HUMAN_AIM.reactMax)
 		aim.nextGlanceAt = now + hRange(0.9, 2.2)
 	end
 	local focused = now < rt.faceUntil
@@ -8836,16 +8278,17 @@ local CONFIG_VERSION = 1
 local PRACTICE_LIST = {
 	{ id = "m1_chain_3", label = "M1 x3" },
 	{ id = "m1_four", label = "M1 x4 Knockback" },
-	{ id = "m1_3_1", label = "M1 x3 > Skill 1" },
-	{ id = "m1_2_2", label = "M1 x2 > Skill 2" },
-	{ id = "m1_3_grasp", label = "M1 x3 > Skill 3" },
-	{ id = "twisted_tech", label = "Twisted Tech" },
-	{ id = "kyoto_tech", label = "Kyoto Tech (Unshiftlock)" },
-	{ id = "kyoto_shiftlock", label = "Kyoto Tech (Shiftlock)" },
-	{ id = "reverse_kyoto_tech", label = "Reverse Kyoto Tech" },
-	{ id = "uppercut_1", label = "Uppercut > Skill 1" },
-	{ id = "upper_1_2", label = "Uppercut > 1 > 2" },
-	{ id = "downslam_3", label = "Downslam > 3 > Catch" },
+	{ id = "m1_3_normal", label = "3M1 > Normal Punch" },
+	{ id = "m1_2_cp_m1_np", label = "2M1 > CP > M1 > Normal Punch" },
+	{ id = "cp_uppercut_normal", label = "CP > Uppercut > Normal Punch" },
+	{ id = "uppercut_normal", label = "Uppercut > Normal Punch" },
+	{ id = "m1_3_shove", label = "3M1 > Shove > M1" },
+	{ id = "m1_3_cp", label = "3M1 > Consecutive Punches" },
+	{ id = "downslam_cp", label = "Downslam > Consecutive Punches" },
+	{ id = "uppercut_catch_shove", label = "Uppercut > Side Dash > Shove" },
+	{ id = "shove_poke", label = "Shove > M1" },
+	{ id = "normal_punch_poke", label = "Normal Punch" },
+	{ id = "consecutive_punches", label = "Consecutive Punches" },
 }
 local PRACTICE_BY_ID = {}
 for _, item in ipairs(PRACTICE_LIST) do
@@ -8860,10 +8303,11 @@ local FIGHTS_NUM = {
 	ForwardDashCooldown = { 0.5, 30 },
 	SideDashCooldown = { 0.2, 30 },
 }
-local SKILL_CD_FIELDS = { "FlowingWater", "LethalWhirlwind", "HuntersGrasp", "PreysPeril" }
+local SKILL_CD_DEFAULTS = { NormalPunch = 20.0, ConsecutivePunches = 15.0, Shove = 10.0, Uppercut = 20.0 }
+local SKILL_CD_FIELDS = { "NormalPunch", "ConsecutivePunches", "Shove", "Uppercut" }
 local BLOCK_BOOL = {
-	"blockM1", "blockDash", "blockConsecutivePunches", "blockLethalWhirlwindStream",
-	"blockBindingCloth", "facingCheck", "autoM1", "rotate", "Humanize",
+	"blockM1", "blockDash", "blockConsecutivePunches",
+	"facingCheck", "autoM1", "rotate", "Humanize",
 }
 local BLOCK_NUM = {
 	rescale = { 0.25, 2.5 },
@@ -8884,7 +8328,7 @@ local BRAIN_NUM = {
 	APMLimit = { 30, 1000 },
 	PatternWeight = { 0, 2 },
 }
-local TRAIN_FIELDS = { "sideDashes", "dashes", "combos", "twistedTech", "kyotoTech", "reverseKyotoTech", "otherGarou" }
+local TRAIN_FIELDS = { "sideDashes", "dashes", "combos", "normalPunch", "consecutivePunches", "shove", "uppercut" }
 local RECORDER_NUM = { MaxEvents = { 64, 20000 }, MinSamples = { 1, 20 } }
 local EXTRAS_BOOL = {
 	"AutoPersist", "OpponentAdaptation", "ComboPractice",
@@ -8919,7 +8363,7 @@ local PROFILE_OVERRIDES = {
 			SkillCooldown = 3.0,
 			ForwardDashCooldown = 3.5,
 			SideDashCooldown = 1.4,
-			SkillCooldowns = { FlowingWater = 13.0, LethalWhirlwind = 15.0, HuntersGrasp = 11.0, PreysPeril = 13.0 },
+			SkillCooldowns = { NormalPunch = 16.0, ConsecutivePunches = 12.0, Shove = 8.0, Uppercut = 16.0 },
 		},
 		AutoBlock = { ReactionMin = 0.1, ReactionMax = 0.18, SlowChance = 0.04, MissChance = 0.015 },
 		Brain = { LearningRate = 0.45, Exploration = 0.1, APMLimit = 420 },
@@ -8945,7 +8389,7 @@ local PROFILE_OVERRIDES = {
 			Aggression = 0.5,
 			ForwardDashCooldown = 3.2,
 			SideDashCooldown = 1.4,
-			SkillCooldowns = { FlowingWater = 11.0, LethalWhirlwind = 12.0, HuntersGrasp = 9.0, PreysPeril = 11.0 },
+			SkillCooldowns = { NormalPunch = 14.0, ConsecutivePunches = 10.0, Shove = 7.0, Uppercut = 14.0 },
 		},
 		Brain = { LearningRate = 0.5, Exploration = 0.14, APMLimit = 480, LearnEverything = true },
 		Extras = { AdaptStrength = 0.24, AutoWake = true },
@@ -8958,7 +8402,7 @@ local PROFILE_OVERRIDES = {
 			SkillCooldown = 2.0,
 			ForwardDashCooldown = 2.2,
 			SideDashCooldown = 1.0,
-			SkillCooldowns = { FlowingWater = 9.0, LethalWhirlwind = 9.0, HuntersGrasp = 6.0, PreysPeril = 8.0 },
+			SkillCooldowns = { NormalPunch = 10.0, ConsecutivePunches = 7.0, Shove = 5.0, Uppercut = 10.0 },
 		},
 		AutoBlock = {
 			ReactionMin = 0.07, ReactionMax = 0.13, SlowChance = 0.02, MissChance = 0.01,
@@ -8968,7 +8412,7 @@ local PROFILE_OVERRIDES = {
 		Extras = {
 			AdaptStrength = 0.36,
 			ComboPractice = true,
-			ComboTarget = "twisted_tech",
+			ComboTarget = "m1_3_normal",
 			AutoRecover = true,
 			RecoverRejoin = true,
 			RecoverDelay = 1.5,
@@ -9265,7 +8709,11 @@ capturePreferences = function(source: any): any
 	local keys = type(src.Keys) == "table" and src.Keys or CONFIG.Keys
 	local extras = type(src.Extras) == "table" and src.Extras or CONFIG.Extras
 
-	out.Fights.Moveset = cleanString(fights.Moveset, "HeroHunter", 32)
+	local moveset = cleanString(fights.Moveset, "StrongestHero", 32)
+	if moveset ~= "StrongestHero" and moveset ~= "Auto" then
+		moveset = "StrongestHero"
+	end
+	out.Fights.Moveset = moveset
 	local style = cleanString(fights.Style, "Normal", 16)
 	out.Fights.Style = STYLE_VALUES[style] and style or "Normal"
 	for _, field in ipairs(FIGHTS_BOOL) do
@@ -9276,7 +8724,7 @@ capturePreferences = function(source: any): any
 	end
 	local skillCfg = type(fights.SkillCooldowns) == "table" and fights.SkillCooldowns or {}
 	for _, field in ipairs(SKILL_CD_FIELDS) do
-		out.Fights.SkillCooldowns[field] = finiteNumber(skillCfg[field], 0.5, 90, 15)
+		out.Fights.SkillCooldowns[field] = finiteNumber(skillCfg[field], 0.5, 90, SKILL_CD_DEFAULTS[field])
 	end
 
 	for _, field in ipairs(BLOCK_BOOL) do
@@ -9333,9 +8781,15 @@ applyPreferences = function(raw: any): boolean
 	local changed = false
 	if type(raw.Fights) == "table" then
 		local f = raw.Fights
-		if type(f.Moveset) == "string" and #f.Moveset > 0 and #f.Moveset <= 32 and CONFIG.Fights.Moveset ~= f.Moveset then
-			CONFIG.Fights.Moveset = f.Moveset
-			changed = true
+		if type(f.Moveset) == "string" and #f.Moveset > 0 and #f.Moveset <= 32 then
+			local moveset = f.Moveset
+			if moveset ~= "StrongestHero" and moveset ~= "Auto" then
+				moveset = "StrongestHero"
+			end
+			if CONFIG.Fights.Moveset ~= moveset then
+				CONFIG.Fights.Moveset = moveset
+				changed = true
+			end
 		end
 		if type(f.Style) == "string" and STYLE_VALUES[f.Style] and CONFIG.Fights.Style ~= f.Style then
 			CONFIG.Fights.Style = f.Style
@@ -9915,39 +9369,37 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 	local b = 0
 	local tag = profile.tag
 	if tag == "turtle" then
-		if planId == "downslam_3" then
+		if planId == "downslam_cp" then
 			b += 0.22
-		elseif planId == "ker_dash" then
+		elseif planId == "forward_dash" then
 			b += 0.12
-		elseif planId == "twisted_tech" then
+		elseif planId == "shove_poke" then
 			b += 0.08
-		elseif planId == "hook_dash" then
+		elseif planId == "side_catch" then
 			b += 0.06
 		elseif planId == "guard_approach" then
 			b += 0.05
-		elseif planId == "counter_prey" then
+		elseif planId == "consecutive_punches" then
 			b -= 0.08
 		elseif planId == "m1_chain_3" then
 			b -= 0.04
 		end
 	elseif tag == "rush" then
-		if planId == "counter_prey" then
-			b += 0.24
-		elseif planId == "side_evade" then
+		if planId == "side_evade" then
 			b += 0.16
-		elseif planId == "uppercut_1" then
-			b += 0.10
-		elseif planId == "uppercut_2" then
+		elseif planId == "uppercut_normal" then
+			b += 0.12
+		elseif planId == "cp_uppercut_normal" then
+			b += 0.08
+		elseif planId == "m1_3_shove" then
 			b += 0.06
-		elseif planId == "hook_dash" then
-			b += 0.04
 		elseif planId == "m1_chain_3" then
 			b += 0.05
-		elseif planId == "ker_dash" then
+		elseif planId == "forward_dash" then
 			b -= 0.06
 		end
 	elseif tag == "pressure" then
-		if planId == "counter_prey" then
+		if planId == "side_catch" then
 			b += 0.14
 		elseif planId == "side_evade" then
 			b += 0.12
@@ -9959,15 +9411,15 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 			b += 0.04
 		end
 	else
-		if planId == "ker_dash" then
+		if planId == "forward_dash" then
 			b += 0.05
 		elseif planId == "m1_chain_3" then
 			b += 0.04
 		end
 	end
-	if planId == "downslam_3" then
+	if planId == "downslam_cp" then
 		b += (tonumber(profile.blockRate) or 0) * 0.18
-	elseif planId == "counter_prey" then
+	elseif planId == "uppercut_normal" then
 		b += (tonumber(profile.dashRate) or 0) * 0.16
 	end
 	return math.clamp(b * (strength / 0.18), -0.55, 0.55)
@@ -13675,8 +13127,6 @@ buildBlock = function(ctx: any, page: any)
 		{ field = "blockM1", label = "M1 PUNCHES" },
 		{ field = "blockDash", label = "DASH ATTACKS" },
 		{ field = "blockConsecutivePunches", label = "CONSECUTIVE PUNCHES" },
-		{ field = "blockLethalWhirlwindStream", label = "WHIRLWIND STREAM" },
-		{ field = "blockBindingCloth", label = "BINDING CLOTH" },
 	}
 	for index, item in ipairs(triggers) do
 		local fieldName: string = item.field
@@ -13741,7 +13191,7 @@ buildBlock = function(ctx: any, page: any)
 		humanSwitch.set(config.AutoBlock.Humanize == true, false)
 	end)
 end
-local BRAIN_FOCUS_CATS = { "sideDashes", "dashes", "combos", "twistedTech", "kyotoTech", "reverseKyotoTech", "otherGarou" }
+local BRAIN_FOCUS_CATS = { "sideDashes", "dashes", "combos", "normalPunch", "consecutivePunches", "shove", "uppercut" }
 
 local brainLearnAll: any
 
@@ -14050,25 +13500,25 @@ buildBrain = function(ctx: any, page: any)
 	end, function()
 		brainToggleFocusCategory(ctx, config, "combos")
 	end)
-	makeChoiceChip(ctx, focusCard, 16, 58, 146, 21, "TWISTED TECH", function(): boolean
-		return brainCategoryActive(config, "twistedTech")
+	makeChoiceChip(ctx, focusCard, 16, 58, 146, 21, "NORMAL PUNCH", function(): boolean
+		return brainCategoryActive(config, "normalPunch")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "twistedTech")
+		brainToggleFocusCategory(ctx, config, "normalPunch")
 	end)
-	makeChoiceChip(ctx, focusCard, 170, 58, 134, 21, "KYOTO TECH", function(): boolean
-		return brainCategoryActive(config, "kyotoTech")
+	makeChoiceChip(ctx, focusCard, 170, 58, 134, 21, "CONSEC. PUNCHES", function(): boolean
+		return brainCategoryActive(config, "consecutivePunches")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "kyotoTech")
+		brainToggleFocusCategory(ctx, config, "consecutivePunches")
 	end)
-	makeChoiceChip(ctx, focusCard, 312, 58, 158, 21, "REVERSE KYOTO", function(): boolean
-		return brainCategoryActive(config, "reverseKyotoTech")
+	makeChoiceChip(ctx, focusCard, 312, 58, 158, 21, "SHOVE", function(): boolean
+		return brainCategoryActive(config, "shove")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "reverseKyotoTech")
+		brainToggleFocusCategory(ctx, config, "shove")
 	end)
-	makeChoiceChip(ctx, focusCard, 478, 58, 146, 21, "OTHER GAROU", function(): boolean
-		return brainCategoryActive(config, "otherGarou")
+	makeChoiceChip(ctx, focusCard, 478, 58, 146, 21, "UPPERCUT", function(): boolean
+		return brainCategoryActive(config, "uppercut")
 	end, function()
-		brainToggleFocusCategory(ctx, config, "otherGarou")
+		brainToggleFocusCategory(ctx, config, "uppercut")
 	end)
 
 	local tuneCard = makePanel(ctx, page, 24, 250, 640, 92, { radius = 8 })
@@ -16786,6 +16236,9 @@ setRecorder = function(enabled: any)
 	elseif CONFIG.Recorder ~= nil then
 		CONFIG.Recorder.Enabled = enabled
 	end
+	if CONFIG.Brain ~= nil then
+		CONFIG.Brain.LearnFromMe = enabled
+	end
 	refreshGui()
 	return enabled
 end
@@ -16950,6 +16403,7 @@ unload = function()
 	CONFIG.Fights.Enabled = false
 	CONFIG.AutoBlock.Enabled = false
 	CONFIG.Recorder.Enabled = false
+	CONFIG.Brain.LearnFromMe = false
 	if getgenv().sigmaandskibidifights == api then
 		getgenv().sigmaandskibidifights = nil
 	end

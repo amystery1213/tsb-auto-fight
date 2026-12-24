@@ -128,6 +128,9 @@ setRecorder = function(enabled: any)
 	elseif CONFIG.Recorder ~= nil then
 		CONFIG.Recorder.Enabled = enabled
 	end
+	if CONFIG.Brain ~= nil then
+		CONFIG.Brain.LearnFromMe = enabled
+	end
 	refreshGui()
 	return enabled
 end
@@ -292,6 +295,7 @@ unload = function()
 	CONFIG.Fights.Enabled = false
 	CONFIG.AutoBlock.Enabled = false
 	CONFIG.Recorder.Enabled = false
+	CONFIG.Brain.LearnFromMe = false
 	if getgenv().sigmaandskibidifights == api then
 		getgenv().sigmaandskibidifights = nil
 	end
