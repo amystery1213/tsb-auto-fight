@@ -352,7 +352,7 @@ end
 local bandit = { contexts = {} }
 local stats = defaultStats()
 local state = { started = false, training = false, gen = 0 }
-local rt = {
+local rt: any = {
 	runner = nil,
 	active = nil,
 	activeEntry = nil,
@@ -379,6 +379,7 @@ local rt = {
 	targetSignature = "",
 	autoRotateLock = nil,
 	nextM1At = 0,
+	ult = {},
 }
 
 if CONFIG.Brain.Training == nil then
@@ -393,6 +394,7 @@ local renderConn = nil
 local apm = nil
 local lastApmLimit = nil
 
+local resetUlt: any
 local resetSession: any
 
 resetSession = function()
@@ -419,6 +421,9 @@ resetSession = function()
 	rt.dashReadyAt = {}
 	rt.faceUntil = 0
 	rt.nextM1At = 0
+	if resetUlt ~= nil then
+		resetUlt()
+	end
 end
 
 -- ---------------------------------------------------------------------------
@@ -616,6 +621,246 @@ dirFlat = function(fromPos: any, toPos: any)
 		return Vector3.zero
 	end
 	return d.Unit
+end
+
+local ULT_G = Enum.KeyCode.G
+local ULT_R = Enum.KeyCode.R
+local ULT_ONE = Enum.KeyCode.One
+local ULT_TWO = Enum.KeyCode.Two
+local ULT_THREE = Enum.KeyCode.Three
+local ULT_KEYS = { "Death Counter", "Table Flip", "Serious Punch", "Omni Directional Punch" }
+local ultStats = {
+	casts = 0,
+	punches = 0,
+	flips = 0,
+	counters = 0,
+	spares = 0,
+	finishes = 0,
+	outcome = "none",
+}
+
+local newUltRuntime: any
+newUltRuntime = function(): any
+	return { strong = {}, active = false, engaged = false, mode = "", phase = "idle", planDone = false }
+end
+
+resetUlt = function()
+	rt.ult = newUltRuntime()
+end
+
+rt.ult = newUltRuntime()
+
+local ultConfigParts: any
+ultConfigParts = function()
+	local f = CONFIG.Fights
+	if f == nil then
+		return false, "Auto", 0.4, 15
+	end
+	local mode = f.UltimateMode
+	if mode ~= "Recover" and mode ~= "Counter" then
+		mode = "Auto"
+	end
+	local threshold = math.clamp(tonumber(f.UltimateHealth) or 0.4, 0.1, 0.85)
+	local farMin = math.clamp(tonumber(f.UltimateFarMin) or 15, 6, 30)
+	return f.UseUltimate == true, mode, threshold, farMin
+end
+
+local ultScan: any
+ultScan = function()
+	local strong = {}
+	local count = 0
+	local attr = false
+	local add: any = function(raw: any)
+		if type(raw) ~= "string" then
+			return
+		end
+		for i = 1, #ULT_KEYS do
+			local name = ULT_KEYS[i]
+			if strong[name] ~= true and string.find(raw, name, 1, true) then
+				strong[name] = true
+				count += 1
+				return
+			end
+		end
+	end
+	pcall(function()
+		local sources = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
+		for s = 1, 2 do
+			local src = sources[s]
+			if src ~= nil then
+				local kids = src:GetChildren()
+				for i = 1, math.min(#kids, 64) do
+					local kid = kids[i]
+					if kid:IsA("Tool") then
+						add(kid.Name)
+					end
+				end
+			end
+		end
+		local targets = { LocalPlayer, LocalPlayer.Character }
+		for s = 1, 2 do
+			local obj = targets[s]
+			if obj ~= nil then
+				local attrs = obj:GetAttributes()
+				local seen = 0
+				for key, val in pairs(attrs) do
+					seen += 1
+					if seen > 80 then
+						break
+					end
+					if val == true then
+						local low = string.lower(tostring(key))
+						if string.find(low, "awaken", 1, true) or string.find(low, "seriousmode", 1, true) then
+							attr = true
+						end
+					end
+				end
+			end
+		end
+	end)
+	return { strong = strong, count = count, attr = attr }
+end
+
+local ultUpdateState: any
+ultUpdateState = function(now: any)
+	local u = rt.ult
+	if u == nil then
+		return false
+	end
+	if now - (tonumber(u.scanAt) or 0) < 0.035 then
+		return u.active == true
+	end
+	u.scanAt = now
+	local scan = ultScan()
+	local active = scan.count > 0 or scan.attr == true
+	u.strong = scan.strong
+	u.strongCount = scan.count
+	u.attr = scan.attr
+	if active and not u.active then
+		u.active = true
+		u.engaged = false
+		u.mode = ""
+		u.phase = "idle"
+		u.lockAim = false
+		u.buildBias = false
+		u.gPending = false
+		u.castCount = 0
+		u.castSkill = ""
+		u.castAt = -99
+		u.targetChar = nil
+		u.cinematicAt = -99
+		u.victimChar = nil
+		u.victimWasTarget = nil
+		u.spareAttempts = 0
+		u.spareAt = -99
+		u.spareWorked = false
+		u.finishCounted = false
+		u.planDone = false
+	elseif u.active and not active then
+		u.active = false
+		u.planDone = false
+		u.lockAim = false
+		u.buildBias = false
+	end
+	return active
+end
+
+local ultUnit: any
+ultUnit = function(ch: any)
+	if ch == nil or ch.Parent == nil then
+		return nil
+	end
+	local hum = findHumanoid(ch)
+	local root = findRoot(ch)
+	if hum == nil or root == nil or (tonumber(hum.Health) or 0) <= 0 then
+		return nil
+	end
+	return { character = ch, humanoid = hum, root = root, position = root.Position }
+end
+
+local ultLiveMe: any
+ultLiveMe = function()
+	local ch = LocalPlayer.Character
+	local unit = ultUnit(ch)
+	if unit == nil then
+		return nil
+	end
+	local hum = unit.humanoid
+	local root = unit.root
+	local health = tonumber(hum.Health) or 0
+	local maxHealth = tonumber(hum.MaxHealth) or 100
+	return {
+		character = ch,
+		root = root,
+		humanoid = hum,
+		position = root.Position,
+		velocity = flat(root.AssemblyLinearVelocity or Vector3.zero),
+		hpRatio = maxHealth > 0 and health / maxHealth or 0,
+		anchored = root.Anchored == true,
+		walkSpeed = tonumber(hum.WalkSpeed) or 16,
+	}
+end
+
+local ultEnemyList: any
+ultEnemyList = function(me: any)
+	local list = {}
+	if me == nil or type(rt.enemies) ~= "table" then
+		return list
+	end
+	for i = 1, math.min(#rt.enemies, 48) do
+		local e = rt.enemies[i]
+		local unit = e ~= nil and e.alive ~= false and ultUnit(e.character) or nil
+		if unit ~= nil then
+			local pos = unit.position
+			list[#list + 1] = {
+				character = unit.character,
+				humanoid = unit.humanoid,
+				root = unit.root,
+				position = pos,
+				flatDistance = flat(pos - me.position).Magnitude,
+				key = tostring(e.key or ""),
+			}
+		end
+	end
+	return list
+end
+
+local ultPick: any
+ultPick = function(list: any, far: any)
+	local best = nil
+	for i = 1, #list do
+		local e = list[i]
+		if best == nil or (far and e.flatDistance > best.flatDistance) or (not far and e.flatDistance < best.flatDistance) then
+			best = e
+		end
+	end
+	return best
+end
+
+local ultSnapAim: any
+ultSnapAim = function(point: any)
+	if point == nil then
+		return
+	end
+	local ch = LocalPlayer.Character
+	if ch ~= nil then
+		pcall(World.rotateRootToward, ch, point, nil)
+	end
+	local camera = Workspace.CurrentCamera
+	if camera ~= nil then
+		pcall(World.rotateCameraToward, camera, point, nil)
+	end
+end
+
+local ultHasSkill: any
+ultHasSkill = function(name: any)
+	local u = rt.ult
+	return u.strong[name] == true or ((tonumber(u.strongCount) or 0) == 0 and u.attr == true)
+end
+
+local ultSetPhase: any
+ultSetPhase = function(phase: any)
+	rt.ult.phase = phase
 end
 
 local learnedTiming: any
@@ -1158,6 +1403,221 @@ runConsecutivePunches = function(ex: any)
 	end
 end
 
+local runUltRecover: any
+runUltRecover = function(ex: any)
+	local u = rt.ult
+	u.lockAim = true
+	u.buildBias = false
+	ex.stopMove()
+	if (u.castCount or 0) == 0 then
+		local me = ultLiveMe()
+		local list = me ~= nil and ultEnemyList(me) or {}
+		if ex.dead or not rt.ult.active or me == nil or #list == 0 then
+			ultSetPhase("wait_enemy")
+			return
+		end
+		local _, _, _, farMin = ultConfigParts()
+		ultSetPhase("retreat")
+		local untilAt = ex.now() + 1.85
+		while ex.now() < untilAt and not ex.dead and rt.ult.active do
+			local near = ultPick(list, false)
+			if near == nil or near.flatDistance >= farMin + 1 then
+				break
+			end
+			local dir = flat(me.position - near.position)
+			ex.setWorldDir(dir.Magnitude > 0.05 and dir.Unit or Vector3.new(1, 0, 0), false)
+			ex.wait(0.03)
+			me = ultLiveMe()
+			if me == nil then
+				break
+			end
+			list = ultEnemyList(me)
+		end
+		ex.stopMove()
+		if ex.dead or not rt.ult.active or me == nil then
+			return
+		end
+		local far = ultPick(list, true)
+		local punch = ultHasSkill("Serious Punch")
+		local choice = nil
+		local aim = nil
+		if punch and far ~= nil and far.flatDistance >= farMin - 0.25 then
+			choice = "punch"
+			aim = far
+		elseif ultHasSkill("Table Flip") then
+			choice = "flip"
+			aim = ultPick(list, false)
+		elseif punch then
+			choice = "punch"
+			aim = far
+		end
+		if choice == nil or aim == nil then
+			ultSetPhase("no_skill")
+			return
+		end
+		local lead = aim.root.AssemblyLinearVelocity or Vector3.zero
+		local point = aim.position + flat(lead) * (choice == "punch" and 0.16 or 0.05)
+		ultSnapAim(point)
+		ex.stopMove()
+		ex.wait(hRange(0.015, 0.03))
+		if ex.dead or not rt.ult.active then
+			return
+		end
+		local key = choice == "punch" and ULT_THREE or ULT_TWO
+		local skill = choice == "punch" and "Serious Punch" or "Table Flip"
+		u.castCount = 1
+		u.castSkill = skill
+		u.castAt = ex.now()
+		ultSetPhase("cast")
+		if ex.entry ~= nil then
+			ex.entry.attempted = true
+		end
+		Input.tapKey(key, hHold(0.05, 0.085))
+		if choice == "punch" then
+			ultStats.punches += 1
+			ultStats.outcome = "serious-punch"
+		else
+			ultStats.flips += 1
+			ultStats.outcome = "table-flip"
+		end
+		ex.wait(0.38)
+		if rt.ult.active and ultHasSkill(skill) then
+			u.castCount = 2
+			Input.tapKey(key, hHold(0.05, 0.085))
+		end
+	end
+	ultSetPhase("cast_wait")
+	local rideUntil = (tonumber(u.castAt) or ex.now()) + 10.6
+	while ex.now() < rideUntil and not ex.dead and rt.ult.active do
+		ex.wait(0.04)
+	end
+	ultSetPhase("done")
+end
+
+local runUltCounter: any
+runUltCounter = function(ex: any)
+	local u = rt.ult
+	u.lockAim = true
+	u.buildBias = false
+	ex.stopMove()
+	if (u.castCount or 0) == 0 or u.castSkill ~= "Death Counter" then
+		local tgt = ultUnit(rt.lockCharacter)
+		if ex.dead or not rt.ult.active or tgt == nil then
+			return
+		end
+		u.targetChar = tgt.character
+		u.castCount = 1
+		u.castSkill = "Death Counter"
+		u.castAt = ex.now()
+		u.cinematicAt = -99
+		u.victimChar = nil
+		u.victimWasTarget = nil
+		u.spareAttempts = 0
+		u.spareAt = -99
+		u.spareWorked = false
+		u.finishCounted = false
+		ultSnapAim(tgt.position)
+		ex.stopMove()
+		if ex.entry ~= nil then
+			ex.entry.attempted = true
+		end
+		Input.tapKey(ULT_ONE, hHold(0.05, 0.085))
+		ultStats.counters += 1
+		ultStats.outcome = "counter"
+		ultSetPhase("cast")
+		ex.wait(0.06)
+	end
+	local castAt = tonumber(u.castAt) or ex.now()
+	local stanceEnd = castAt + 10.75
+	local hardEnd = castAt + 24.0
+	local first = ultLiveMe()
+	local startPos = first ~= nil and first.position or nil
+	while ex.now() < hardEnd and not ex.dead and rt.ult.active do
+		local now = ex.now()
+		local me = ultLiveMe()
+		if me == nil then
+			break
+		end
+		local list = ultEnemyList(me)
+		local v = u.victimChar
+		if u.cinematicAt < 0 then
+			if now >= stanceEnd then
+				ultSetPhase("stance_end")
+				break
+			end
+			local near = now - castAt >= 0.55 and ultPick(list, false) or nil
+			local moved = startPos ~= nil and flat(me.position - startPos).Magnitude or 0
+			if near ~= nil and ((moved >= 2.2 and near.flatDistance <= 14) or (near.flatDistance <= 9 and ((me.anchored or me.walkSpeed <= 1) or near.root.Anchored == true or (tonumber(near.humanoid.WalkSpeed) or 16) <= 1))) then
+				u.cinematicAt = now
+				u.victimChar = near.character
+				u.victimWasTarget = near.character == u.targetChar
+				v = near.character
+			end
+		end
+		if u.cinematicAt >= 0 then
+			ex.stopMove()
+			local vh = v ~= nil and v.Parent ~= nil and findHumanoid(v) or nil
+			local alive = vh ~= nil and (tonumber(vh.Health) or 0) > 0
+			if u.victimWasTarget == true then
+				u.phase = "finish"
+				if not alive or now - u.cinematicAt > 14.0 then
+					break
+				end
+			else
+				u.phase = "spare"
+				local attempts = tonumber(u.spareAttempts) or 0
+				local since = now - u.cinematicAt
+				if not alive or since > 15.0 or (attempts >= 6 and since > 2.6) then
+					break
+				end
+				if attempts > 0 and since >= 0.55 and not me.anchored and me.walkSpeed > 1 then
+					u.spareWorked = true
+					u.phase = "spared"
+					break
+				end
+				if attempts < 6 and since <= 1.9 and now - (tonumber(u.spareAt) or -99) >= 0.18 then
+					u.spareAttempts = attempts + 1
+					u.spareAt = now
+					Input.tapKey(ULT_R, hHold(0.05, 0.085))
+				end
+			end
+			ex.wait(0.03)
+		else
+			u.phase = "stance"
+			local tgt = ultUnit(rt.lockCharacter)
+			local near = ultPick(list, false)
+			ultSnapAim(tgt ~= nil and tgt.position or (near ~= nil and near.position or nil))
+			ex.stopMove()
+			if (u.castCount or 0) < 2 and now - castAt >= 0.65 then
+				u.castCount = 2
+				Input.tapKey(ULT_ONE, hHold(0.05, 0.085))
+			end
+			ex.wait(0.03)
+		end
+	end
+	ex.stopMove()
+	local v = u.victimChar
+	if u.cinematicAt >= 0 and v ~= nil then
+		local vh = v.Parent ~= nil and findHumanoid(v) or nil
+		local dead = v.Parent == nil or (vh ~= nil and (tonumber(vh.Health) or 1) <= 0)
+		if u.victimWasTarget == true then
+			if dead and not u.finishCounted then
+				u.finishCounted = true
+				ultStats.finishes += 1
+				ultStats.outcome = "target-down"
+			end
+		elseif dead then
+			u.phase = "finish"
+			ultStats.outcome = "counter-kill"
+		elseif u.spareWorked or ((tonumber(u.spareAttempts) or 0) > 0 and (u.phase == "spared" or not rt.ult.active)) then
+			u.spareWorked = true
+			ultStats.spares += 1
+			ultStats.outcome = "spared"
+		end
+	end
+	ultSetPhase("done")
+end
+
 -- ---------------------------------------------------------------------------
 -- Plan definitions. Every plan drives the shared intent layer through ex.
 -- ---------------------------------------------------------------------------
@@ -1395,6 +1855,24 @@ for index, plan in ipairs(PLANS) do
 	plan.cost = math.clamp(tonumber(plan.cost) or defaultCost, 1, 5)
 	PLAN_BY_ID[plan.id] = plan
 end
+
+local ULT_RECOVER_PLAN: any = {
+	id = "ult_recover",
+	name = "Awakening Recover",
+	role = "ultimate",
+	ultimate = true,
+	maxTime = 12.5,
+	run = runUltRecover,
+}
+
+local ULT_COUNTER_PLAN: any = {
+	id = "ult_counter",
+	name = "Awakening Counter",
+	role = "ultimate",
+	ultimate = true,
+	maxTime = 26.0,
+	run = runUltCounter,
+}
 
 -- ---------------------------------------------------------------------------
 -- Executor helpers exposed to plans
@@ -2894,6 +3372,32 @@ planBias = function(plan: any, c: any)
 			b -= 0.20
 		end
 	end
+	local u = rt.ult
+	if u ~= nil and u.buildBias == true then
+		if
+			id == "forward_dash"
+			or id == "side_catch"
+			or id == "m1_chain_3"
+			or id == "m1_four"
+			or id == "m1_3_normal"
+			or id == "m1_2_cp_m1_np"
+			or id == "cp_uppercut_normal"
+			or id == "uppercut_normal"
+			or id == "m1_3_shove"
+			or id == "m1_3_cp"
+			or id == "downslam_cp"
+			or id == "uppercut_catch_shove"
+			or id == "shove_poke"
+			or id == "normal_punch_poke"
+			or id == "consecutive_punches"
+		then
+			b += 0.22
+		elseif id == "approach" or id == "guard_approach" then
+			b += 0.18
+		elseif id == "retreat_guard" or id == "bait_guard" or id == "strafe_guard" or id == "side_evade" then
+			b -= 0.22
+		end
+	end
 	return b
 end
 
@@ -3157,6 +3661,81 @@ cancelPlan = function(now: any, releaseKeys: any)
 	rt.nextM1At = 0
 end
 
+local ultTick: any
+ultTick = function(now: any)
+	local u = rt.ult
+	if u == nil then
+		return
+	end
+	local active = ultUpdateState(now)
+	local enabled, cfgMode, threshold = ultConfigParts()
+	if not enabled then
+		if u.gPending or u.engaged or u.lockAim or u.buildBias then
+			u.gPending = false
+			u.engaged = false
+			u.mode = ""
+			u.lockAim = false
+			u.buildBias = false
+			u.phase = "idle"
+			if rt.active ~= nil and rt.active.ultimate == true then
+				cancelPlan(now, true)
+			end
+		end
+		return
+	end
+	local me = ultLiveMe()
+	if me == nil then
+		u.gPending = false
+		return
+	end
+	local mode = cfgMode
+	if cfgMode == "Auto" then
+		mode = me.hpRatio <= threshold and "recover" or "counter"
+	end
+	if active then
+		u.gPending = false
+		u.buildBias = false
+		if u.planDone then
+			u.lockAim = false
+		elseif not u.engaged then
+			u.engaged = true
+			u.mode = mode
+			u.lockAim = true
+			u.phase = "engage"
+			ultStats.casts += 1
+			ultStats.outcome = mode == "recover" and "recovering" or "counter"
+			if rt.runner ~= nil or rt.active ~= nil then
+				cancelPlan(now, true)
+			end
+		end
+		return
+	end
+	if u.engaged then
+		u.engaged = false
+		u.mode = ""
+		u.phase = "idle"
+	end
+	u.lockAim = false
+	u.buildBias = mode == "counter"
+	if u.gPending then
+		if now - (tonumber(u.gAt) or -99) >= 0.30 then
+			u.gPending = false
+			u.nextGAt = now + 0.55
+		end
+		return
+	end
+	if mode == "recover" and me.hpRatio > threshold + 0.03 then
+		u.nextGAt = math.max(tonumber(u.nextGAt) or 0, now + 0.25)
+		return
+	end
+	if now >= (tonumber(u.nextGAt) or 0) then
+		u.gAt = now
+		u.gPending = true
+		u.nextGAt = now + 0.42
+		Input.tapKey(ULT_G, hHold(0.05, 0.085))
+	end
+end
+
 local decide: any
 
 decide = function(now: any)
@@ -3205,6 +3784,10 @@ decide = function(now: any)
 		if rt.runner ~= nil then
 			cancelPlan(now, true)
 		end
+		local u = rt.ult
+		if u ~= nil and u.active == true and u.engaged == true and u.mode ~= "counter" and u.phase ~= "done" and u.phase ~= "wait_enemy" then
+			return ULT_RECOVER_PLAN, buildContext(me, nil, rt.enemies)
+		end
 		return nil, nil
 	end
 	if mode == "Auto" then
@@ -3214,6 +3797,21 @@ decide = function(now: any)
 	end
 	rt.lastTargetName = tostring(target.label or target.name or "enemy")
 	local ctx = buildContext(me, target, rt.enemies)
+	local u = rt.ult
+	if u ~= nil and u.active == true and u.engaged == true then
+		if u.phase == "done" then
+			u.planDone = true
+			u.engaged = false
+			u.lockAim = false
+			u.buildBias = false
+			u.mode = ""
+			u.phase = "idle"
+		elseif u.mode == "counter" then
+			return ULT_COUNTER_PLAN, ctx
+		else
+			return ULT_RECOVER_PLAN, ctx
+		end
+	end
 	local plan = selectPlan(ctx, now)
 	if plan == nil then
 		return nil, nil
@@ -3307,7 +3905,7 @@ stepFight = function(now: any)
 			break
 		end
 		local allowed = true
-		if humanizeOn() and apm ~= nil then
+		if plan.ultimate ~= true and humanizeOn() and apm ~= nil then
 			local okGov, can = pcall(function()
 				return apm:tryConsume(1, now)
 			end)
@@ -3488,7 +4086,8 @@ onHeartbeat = function(dt: any)
 	syncConfig()
 	local enabled = CONFIG.Fights ~= nil and CONFIG.Fights.Enabled == true
 	if not enabled then
-		if rt.sessionActive or rt.runner ~= nil or rt.active ~= nil or #rt.trail > 0 or next(desired) ~= nil or guardDesired then
+		local ultPending = rt.ult ~= nil and (rt.ult.active or rt.ult.engaged or rt.ult.lockAim or rt.ult.buildBias)
+		if rt.sessionActive or rt.runner ~= nil or rt.active ~= nil or #rt.trail > 0 or next(desired) ~= nil or guardDesired or ultPending then
 			cancelPlan(now, true)
 			settleTrail(now)
 			resetSession()
@@ -3501,6 +4100,7 @@ onHeartbeat = function(dt: any)
 		rt.sessionActive = true
 		applyIntent()
 		perception(now)
+		ultTick(now)
 		flushTrail(now)
 		stepFight(now)
 		if dirty and updatesSinceSave >= math.max(1, math.floor(tonumber(CONFIG.Brain.SaveEvery) or 20)) then
@@ -3581,6 +4181,12 @@ aimTick = function(dt: any)
 		step = 0.004
 	elseif step > 0.05 then
 		step = 0.05
+	end
+	if rt.ult ~= nil and (rt.ult.lockAim == true or (rt.ult.active == true and rt.ult.engaged == true)) then
+		aim.rootVel = 0
+		aim.camVel = 0
+		aim.character = nil
+		return
 	end
 	if fightCfg.HumanAim == false then
 		legacyAimTick(step)
@@ -3975,6 +4581,37 @@ function Brain.setTraining(value: any)
 	end
 end
 
+function Brain.setUltimate(value: any, mode: any)
+	local f = CONFIG.Fights
+	if f == nil then
+		return false, "Auto"
+	end
+	if value ~= nil then
+		f.UseUltimate = value == true
+		if not f.UseUltimate then
+			local now = nowFn()
+			local u = rt.ult
+			if u ~= nil then
+				if rt.active ~= nil and rt.active.ultimate == true then
+					cancelPlan(now, true)
+				end
+				u.engaged = false
+				u.mode = ""
+				u.lockAim = false
+				u.buildBias = false
+				u.gPending = false
+				u.phase = "idle"
+				u.castCount = 0
+				u.castSkill = ""
+			end
+		end
+	end
+	if type(mode) == "string" and (mode == "Auto" or mode == "Recover" or mode == "Counter") then
+		f.UltimateMode = mode
+	end
+	return f.UseUltimate == true, tostring(f.UltimateMode or "Auto")
+end
+
 function Brain.isEnabled()
 	return CONFIG.Fights ~= nil and CONFIG.Fights.Enabled == true
 end
@@ -4199,6 +4836,20 @@ function Brain.getStats()
 		targetLabel = tostring((CONFIG.Fights ~= nil and CONFIG.Fights.TargetLabel) or ""),
 		enemies = #rt.enemies,
 		busy = Brain.isBusy(),
+		ultEnabled = CONFIG.Fights ~= nil and CONFIG.Fights.UseUltimate == true,
+		ultMode = (CONFIG.Fights ~= nil and tostring(CONFIG.Fights.UltimateMode or "Auto")) or "Auto",
+		ultActive = rt.ult ~= nil and rt.ult.active == true,
+		ultEngaged = rt.ult ~= nil and rt.ult.engaged == true,
+		ultPhase = (rt.ult ~= nil and tostring(rt.ult.phase or "idle")) or "idle",
+		ultStrongCount = (rt.ult ~= nil and tonumber(rt.ult.strongCount)) or 0,
+		ultReadyHint = false,
+		ultCasts = ultStats.casts,
+		ultPunches = ultStats.punches,
+		ultFlips = ultStats.flips,
+		ultCounters = ultStats.counters,
+		ultSpares = ultStats.spares,
+		ultFinishes = ultStats.finishes,
+		ultOutcome = ultStats.outcome,
 	}
 end
 

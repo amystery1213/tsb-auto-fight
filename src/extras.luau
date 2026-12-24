@@ -18,7 +18,7 @@ local SHARE_PATH = FOLDER .. "/brain_shared_v1.json"
 local REPLAY_PATH = FOLDER .. "/replay_v1.json"
 local TELEMETRY_PATH = FOLDER .. "/telemetry_v1.json"
 local MAX_ADAPT_PROFILES = 24
-local CONFIG_VERSION = 2
+local CONFIG_VERSION = 3
 local LEGACY_TIMING_FIELDS = {
 	AutoBlock = {
 		"ReactionMin", "ReactionMax", "SlowChance", "SlowExtraMax",
@@ -48,13 +48,17 @@ for _, item in ipairs(PRACTICE_LIST) do
 end
 
 local FIGHTS_BOOL = { "UseSkills", "UseCombos", "UseTechs", "UseDashes", "UseSideDashes", "AutoAim", "HumanAim", "GuardApproach" }
+local FIGHTS_OPT_IN = { "UseUltimate" }
 local FIGHTS_NUM = {
 	Aggression = { 0, 1 },
 	DashCooldown = { 0.5, 30 },
 	SkillCooldown = { 0.5, 30 },
 	ForwardDashCooldown = { 0.5, 30 },
 	SideDashCooldown = { 0.2, 30 },
+	UltimateHealth = { 0.1, 0.85 },
+	UltimateFarMin = { 6, 30 },
 }
+local ULTIMATE_MODE_VALUES = { Auto = true, Recover = true, Counter = true }
 local SKILL_CD_DEFAULTS = { NormalPunch = 20.0, ConsecutivePunches = 15.0, Shove = 10.0, Uppercut = 20.0 }
 local SKILL_CD_FIELDS = { "NormalPunch", "ConsecutivePunches", "Shove", "Uppercut" }
 local BLOCK_BOOL = {
@@ -478,8 +482,13 @@ capturePreferences = function(source: any): any
 	out.Fights.Moveset = moveset
 	local style = cleanString(fights.Style, "Normal", 16)
 	out.Fights.Style = STYLE_VALUES[style] and style or "Normal"
+	local ultMode = cleanString(fights.UltimateMode, "Auto", 16)
+	out.Fights.UltimateMode = ULTIMATE_MODE_VALUES[ultMode] and ultMode or "Auto"
 	for _, field in ipairs(FIGHTS_BOOL) do
 		out.Fights[field] = fights[field] ~= false
+	end
+	for _, field in ipairs(FIGHTS_OPT_IN) do
+		out.Fights[field] = fights[field] == true
 	end
 	for field, range in pairs(FIGHTS_NUM) do
 		out.Fights[field] = finiteNumber(fights[field], range[1], range[2], range[1])
@@ -557,7 +566,17 @@ applyPreferences = function(raw: any): boolean
 			CONFIG.Fights.Style = f.Style
 			changed = true
 		end
+		if type(f.UltimateMode) == "string" and ULTIMATE_MODE_VALUES[f.UltimateMode] and CONFIG.Fights.UltimateMode ~= f.UltimateMode then
+			CONFIG.Fights.UltimateMode = f.UltimateMode
+			changed = true
+		end
 		for _, field in ipairs(FIGHTS_BOOL) do
+			if type(f[field]) == "boolean" and CONFIG.Fights[field] ~= f[field] then
+				CONFIG.Fights[field] = f[field]
+				changed = true
+			end
+		end
+		for _, field in ipairs(FIGHTS_OPT_IN) do
 			if type(f[field]) == "boolean" and CONFIG.Fights[field] ~= f[field] then
 				CONFIG.Fights[field] = f[field]
 				changed = true
@@ -830,6 +849,16 @@ migratePreferences = function(raw: any, version: any): any
 	local out = {}
 	for section, values in pairs(raw) do
 		out[section] = values
+	end
+	if type(raw.Fights) == "table" then
+		local fightsCopy = {}
+		for key, value in pairs(raw.Fights) do
+			fightsCopy[key] = value
+		end
+		if (tonumber(version) or 0) < 3 then
+			fightsCopy.UseUltimate = nil
+		end
+		out.Fights = fightsCopy
 	end
 	for section, fields in pairs(LEGACY_TIMING_FIELDS) do
 		local src = raw[section]

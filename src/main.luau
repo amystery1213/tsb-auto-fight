@@ -41,7 +41,7 @@ keyFor = function(bindingName: any)
 	return nil
 end
 
-local api = {
+local api: any = {
 	version = SSF.Version,
 	name = SSF.Name,
 	config = CONFIG,
@@ -171,6 +171,37 @@ setTargetMode = function(mode: any, key: any, label: any)
 	end
 	refreshGui()
 	return targetMode
+end
+
+local setUltimate: any
+
+setUltimate = function(enabled: any, mode: any)
+	if not active then
+		return CONFIG.Fights.UseUltimate == true, CONFIG.Fights.UltimateMode or "Auto"
+	end
+	local on = nil
+	if enabled ~= nil then
+		on = enabled == true
+	end
+	local selected = nil
+	if mode == "Auto" or mode == "Recover" or mode == "Counter" then
+		selected = mode
+	end
+	if brain and type(brain.setUltimate) == "function" then
+		local ok, resOn, resMode = pcall(brain.setUltimate, on, selected)
+		if ok then
+			refreshGui()
+			return resOn == true, resMode
+		end
+	end
+	if on ~= nil then
+		CONFIG.Fights.UseUltimate = on
+	end
+	if selected ~= nil then
+		CONFIG.Fights.UltimateMode = selected
+	end
+	refreshGui()
+	return CONFIG.Fights.UseUltimate == true, CONFIG.Fights.UltimateMode or "Auto"
 end
 
 local saveBrain: any
@@ -311,6 +342,7 @@ api.setTraining = setTraining
 api.setRecorder = setRecorder
 api.clearRecording = clearRecording
 api.setTargetMode = setTargetMode
+api.setUltimate = setUltimate
 api.setAutoTarget = function()
 	return setTargetMode("Auto")
 end

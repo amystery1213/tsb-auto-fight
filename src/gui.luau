@@ -2305,6 +2305,40 @@ buildMain = function(ctx: any, page: any)
 		ZIndex = 5,
 	})
 
+	local awakeCard = makePanel(ctx, page, 24, 506, 640, 38, { radius = 8 })
+	makeLabel({ Parent = awakeCard, Position = UDim2.fromOffset(16, 11), Size = UDim2.fromOffset(150, 18), Font = FONT_HEAD, Text = "AWAKENING", TextColor3 = PAL.Text, TextSize = 13, ZIndex = 5 })
+	local awakeSwitch = makeSwitch(ctx, awakeCard, 176, 3, {
+		on = false,
+		onChanged = function(on: boolean)
+			if type(ctx.api.setUltimate) == "function" then
+				pcall(ctx.api.setUltimate, on)
+			end
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end,
+	})
+	local awakeModes = {
+		{ mode = "Auto", label = "AUTO", x = 342, w = 74 },
+		{ mode = "Recover", label = "RECOVER", x = 420, w = 92 },
+		{ mode = "Counter", label = "COUNTER", x = 516, w = 92 },
+	}
+	for _, item in ipairs(awakeModes) do
+		makeChoiceChip(ctx, awakeCard, item.x, 8, item.w, 22, item.label, function(): boolean
+			return (config.Fights.UltimateMode or "Auto") == item.mode
+		end, function()
+			if type(ctx.api.setUltimate) == "function" then
+				pcall(ctx.api.setUltimate, nil, item.mode)
+			end
+			if ctx.refreshAll then
+				ctx.refreshAll()
+			end
+		end, 8)
+	end
+	addRefresher(ctx, function()
+		awakeSwitch.set(config.Fights.UseUltimate == true, false)
+	end)
+
 	local modal = new("Frame", {
 		Name = "TargetModal",
 		Active = true,

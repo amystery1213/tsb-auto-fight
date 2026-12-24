@@ -1,7 +1,7 @@
 local SSF: any = {}
 local ipairs: any = ipairs
 local pairs: any = pairs
-SSF.Version = "1.7.0"
+SSF.Version = "1.8.0"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -51,6 +51,10 @@ SSF.Config = {
 		AutoAim = true,
 		HumanAim = true,
 		GuardApproach = true,
+		UseUltimate = false,
+		UltimateMode = "Auto",
+		UltimateHealth = 0.4,
+		UltimateFarMin = 15.0,
 		TargetMode = "Auto",
 		TargetKey = "",
 		TargetLabel = "",
