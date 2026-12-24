@@ -15,7 +15,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/amystery1213/tsb-auto
 - Source: https://gitlab.com/aristooey/open-source (M1AutoBlock)
 - License: MIT License with Attribution Requirement (see [LICENSE](LICENSE))
 
-The credit "Auto Block: Original work by Ayer (@aristooey)" is shown visibly inside the script on the Home tab (Credits card), on the Settings tab (License and Credits card), and in the sidebar. It is also kept in this README and in the repository LICENSE.
+The exact credit "Auto Block: Original work by Ayer (@aristooey)" is shown visibly inside the script on the Home tab (Credits card), on the Settings tab (License and Credits card and footer), in the sidebar footer, and in this README and the repository LICENSE.
 
 ## Starting State
 
@@ -27,7 +27,9 @@ Every master toggle starts **OFF** when the script loads:
 - Learn From Me input recorder - OFF
 - Status HUD overlay - OFF
 
-Sub-options (block triggers, capability toggles, humanization sliders, learning sliders) start at their tuned defaults and can be edited freely in the GUI. Nothing is pressed until you arm a master toggle with the GUI or the hotkeys.
+Sub-options (block triggers, humanization sliders, learning sliders, training focus) start at their tuned defaults and can be edited freely in the GUI. Fight capability toggles, style, aggression, and cooldowns are CONFIG.Fights fields changed through the exposed config/API rather than a GUI tab. Nothing is pressed until you arm a master toggle with the GUI or the hotkeys.
+
+Extras behavior defaults (not masters): Auto Save Config ON, Opponent Adaptation ON, Keybind Guard ON, Auto Recover OFF, Rejoin After Recovery OFF, Auto Wake OFF, Combo Practice OFF, profile Custom. Persistent config, profiles, and brain imports can never arm any master toggle.
 
 ## Controls
 
@@ -37,9 +39,11 @@ Sub-options (block triggers, capability toggles, humanization sliders, learning 
 | Show / Hide GUI | `RightControl` | Hidden window leaves a draggable `S&S` chip that reopens it |
 | Auto Block only | `B` | Toggles only the humanized auto block |
 
-All three binds can be changed in Settings: click a keycap, press the new key, press `Escape` to cancel. `F`, `LeftShift`, `RightShift`, `Escape` and `Unknown` are reserved. A short post-capture lock keeps the main hotkeys from firing on the key that was just bound.
+All three binds can be changed in Settings: click a keycap, press the new key, press `Escape` to cancel. `F`, `LeftShift`, `RightShift`, `Escape` and `Unknown` are reserved. A short post-capture lock keeps the main hotkeys from firing on the key that was just bound. The Extras tab reports invalid or duplicate binds and fixes conflicts by reverting the conflicting bind to its default (or leaving it unbound if the default is already used).
 
 ## What It Does
+
+**v1.5.0** adds the Extras tab and backend: persistent config and preset profiles, shareable learned-brain policies, opponent adaptation, combo practice, replay and telemetry export, auto-recover with optional rejoin and auto-wake, keybind conflict checks, plus a rebuilt six-tab interface.
 
 ### Humanized Auto Block
 
@@ -55,30 +59,47 @@ Adapted from Ayer's open-source M1AutoBlock, rewritten to run inside this script
 
 Runs and trains indefinitely while enabled. There is no run, turn, or time limit.
 
-- Hero Hunter (Garou) move library plus generic fallback plans: guard-up approach, spacing, strafing, retreat, bait, forward/back/side dashes, **ker dash** (forward dash curving behind the enemy to bypass block range), **hook dash** (side dash cutting inward), side evade, M1 x3, M1 x4, M1 x3 > skill 1, M1 x2 > skill 2, M1 x3 > skill 3, **uppercut > skill 1** and **uppercut > skill 2** with separate fall-timing windows, **uppercut > 1 > side dash > 2**, **downslam > 3 > M1 > side dash catch > continue**, and **Prey's Peril counter** gated to incoming pressure (enemy dashing, closing fast, or recently hitting you)
+- Hero Hunter (Garou) move library plus generic fallback plans: guard-up approach, spacing, strafing, retreat, bait, **ker dash** (forward dash curving behind the enemy to bypass block range), **hook dash** (side dash cutting inward), side evade, M1 x3, M1 x4, M1 x3 > skill 1, M1 x2 > skill 2, M1 x3 > skill 3, **uppercut > skill 1** and **uppercut > skill 2** with separate fall-timing windows, **uppercut > 1 > side dash > 2**, **downslam > 3 > M1 > side dash catch > continue**, and **Prey's Peril counter** gated to incoming pressure (enemy dashing, closing fast, or recently hitting you), plus **Twisted Tech** (M1 x4, then an immediate forward dash as soon as the 4th M1 lands, then continue the combo), **Kyoto Tech (Unshiftlock)** (unshiftlock, M1 x3, then Flowing Water, hold A or D during Flowing Water, and at move end press Q + skill 2 together while the direction is held), **Kyoto Tech (Shiftlock)** (shiftlock on, M1 x3, Flowing Water, at move end flick the camera 90 degrees, press Q + skill 2 together, then flick 90 degrees back to the initial direction), and **Reverse Kyoto Tech** (M1 x3, Lethal Whirlwind Stream, then Flowing Water timed as the launched target falls back to your level)
 - Continuous movement/guard intent layer: W/A/S/D and F are held down across steps and refreshed each heartbeat instead of being tapped by short move plans, so approaches stay smooth
-- Per-slot cooldowns: separate forward/back dash (5 s), side dash (2 s), and Hero Hunter skill cooldowns (Flowing Water 17 s, Lethal Whirlwind Stream 20 s, Hunter's Grasp 15 s, Prey's Peril 17 s)
-- Humanized aiming: reaction delay, dead zone, capped root/camera turn rate with easing, occasional glance and overshoot, and minimal root turning only at attack prep instead of per-frame aimlock; root turning yields to Auto Block rotation while blocking
-- Hit-confirmed combo executor: every strike aligns root and camera, clicks once, polls the target's health for a real hit, and settles for the next gap before continuing. Uppercut holds Space through the 4th M1 press and hit; downslam jumps, holds S with `AutoRotate` locked off while aligned, and restores it after the hit or on cancel. Uppercut, downslam, side-dash catch, and follow-up steps abort cleanly when a hit whiffs instead of firing the rest blind.
-- Plan costs are bounded 1-5 and every plan carries a `maxTime`, so a stuck step can never hold the runner. `M1 x3 > 1 > 2 > jump + 3` is intentionally not a built-in plan; it can be taught later through the input recorder.
-- Contextual UCB1 bandit: 256-context cap built from distance bucket, enemy stunned, enemy blocking, enemy low, and self-stunned, with intentional plan bias, UCB exploration, an untrusted-plan bonus and a `TRAIL_WINDOW` of 1.35 s so combo tail damage credits the plan that started it
-- Learn From Me: when ON, the brain biases toward plans the recorder has mined from your manual inputs and uses your median M1 gap, uppercut-to-skill, downslam-to-skill and jump-to-M1 timings
-- Reward: damage dealt - 0.7 x damage taken + kill bonus - death penalty, one reward per executed plan
+- Per-slot cooldowns: separate forward dash (5 s), side dash (2 s), and Hero Hunter skill cooldowns (Flowing Water 17 s, Lethal Whirlwind Stream 20 s, Hunter's Grasp 15 s, Prey's Peril 17 s)
+- Humanized aiming: reaction delay, dead zone, capped root/camera turn rate with easing, occasional glance and overshoot, and continuous eased root turning toward the target unless stunned or Auto Block is rotating; attack-prep focus tightens the root dead zone, raises its turn rate, and pauses camera aim and glances
+- Hit-confirmed combo executor: every strike aligns root and camera, clicks once, polls the target's health for a real hit, and settles for the next gap before continuing. Uppercut holds Space through the 4th M1 press and hit; downslam jumps, holds S with `AutoRotate` locked off while aligned, and restores it after the hit or on cancel. Uppercut, downslam, side-dash catch, and follow-up steps abort cleanly when a hit whiffs instead of firing the rest blind. M1 chains advance toward the target between hits (step-in) so later hits, including the 4th M1 after knockback, still land.
+- Plan costs are bounded 1-5 and every plan carries a `maxTime`, so a stuck step can never hold the runner. `M1 x3 > 1 > 2 > jump + 3` is intentionally not a built-in plan.
+- Contextual UCB1 bandit: 256-context cap built from distance bucket, enemy stunned, enemy blocking, and enemy low, with intentional plan bias, UCB exploration, an untrusted-plan bonus and a `TAIL_WINDOW` of 1.35 s so combo tail damage credits the plan that started it
+- Learn From Me: when `CONFIG.Brain.LearnFromMe` is true (default `false`), the brain biases toward plans the recorder has mined from your manual inputs and uses your median M1 gap, uppercut-to-skill, downslam-to-skill, jump-to-M1, twisted dash delay, Kyoto cancel and reverse Kyoto wait timings
+- Training Focus: `CONFIG.Brain.LearnEverything` (default `true`) trains every plan and recorder pattern; `CONFIG.Brain.TrainTypes` holds the seven categories `sideDashes`, `dashes`, `combos`, `twistedTech`, `kyotoTech`, `reverseKyotoTech`, `otherGarou` (all `true` by default). With Training ON and Learn Everything off, auto-training plan selection only uses plans in the selected categories and falls back to utility approach/guard plans only when no focused plan is eligible; Learn From Me pattern mining and bonuses only count selected categories. Toggling all seven categories back on restores Learn Everything
+- Reward (only while Training Mode is ON): a plan with damage dealt/taken, kills/deaths, or an attempted aggressive plan scores dealt / 25 - 0.7 x taken / 25 + 4 x kills - 3 x deaths, plus +0.06 when damage was dealt or -0.2 when an aggressive plan was attempted with no damage; each executed plan settles once (guarded against double settlement) after the 1.35 s tail window or when the trail exceeds 8 entries, and pending trail entries are settled on disable, stop, reset and session clear
 - Humanized pacing: APM governor (320 default), reaction delays, key hold jitter, occasional slips
+- Speed and timing: 30 Hz decision accumulator, shorter post-plan decision gaps, quickened execution holds for dashes, skills and M1s, and reduced guard/approach bias so dash and tech plans fire instead of constant blocking or approaching; approach plans align camera and root toward the enemy while moving, and input taps, clicks and Q dashes use slightly quicker holds
 - Style bias: Normal, Adaptive, Defensive, Aggressive
 - Capability toggles: Skills, Combos, Techs, Dashes, Side Dashes, Auto Aim, Human Aim, Guard Approach, Moveset, plus Aggression, Dash Cooldown, Skill Cooldown
 - Training Mode ON updates learned values after every fight; OFF keeps fighting with learned weights and freezes learning
 - Persistence to `SigmaAndSkibidiFights/brain_v2.json` when the executor exposes `writefile` / `readfile`; loads legacy `brain_v1.json` when v2 is absent; safe no-op when file access is unavailable
 - Live stats: fights, wins, losses, kills, deaths, damage dealt, average reward, context count, last plan, busy state, and a sorted plan score table (plays, mean, UCB, eligible dot)
+- Brain policy sharing: `Brain.exportPolicy()` emits the learned bandit contexts and stats; `Brain.importPolicy(decoded, "merge")` folds incoming plan values in by count-weighted mean, and `Brain.importPolicy(decoded, "replace")` loads the incoming policy after sanitizing contexts, plan ids and numeric bounds. Payloads must be version 2 with table `contexts` and `stats`, and a nonempty context table that sanitizes to zero valid contexts is rejected before any data changes. Export deep-copies contexts so saves and exports never expose live bandit tables. Export/import works through the Extras tab using `brain_shared_v1.json` or the clipboard
+- Opponent adaptation biases plan choice without changing learned values: while Fights are armed and Opponent Adaptation is ON, the current target (the locked Target-mode key, or the sticky nearest Auto target) is sampled every 0.45 s, smoothed into per-player profiles (`blockRate`, `dashRate`, `pressureRate`, `closeRate`, `stunRate`) and tagged `turtle`, `rush`, `pressure` or `neutral`. Pressure uses distance, dashing state and computed closing speed. `Extras.adaptBias` adds a bounded bonus to matching plans (`AdaptStrength` 0..0.6, default 0.18), profiles persist to `adapt_v1.json`, and the current sample clears when disabled, when no target resolves, or when no master is running
+- Combo practice: when enabled in Extras, plan selection forces the chosen practice target (for example M1 x3, Twisted Tech, Kyoto Tech or Reverse Kyoto Tech; `Extras.practiceTarget()`) whenever it is eligible, taking precedence over Training Focus, and falls back to a utility plan when it is not. Launched reps and landed (dealt > 0) reps are counted in live practice stats
 
 ### Learn From Me Recorder
 
 - Switch on the right half of the Brain tab card. When enabled and Auto Fight is not running, it listens to your manual inputs: `W A S D Q F Space 1 2 3 4 G R` and Left Mouse Button
 - Ignores GUI typing, captured keybind prompts, game-processed input, and keys/mouse events sent by the script itself, so it never learns from synthetic input
 - Stores timestamped press/release events (up to 4000, oldest 25% dropped when full) and autosaves to `SigmaAndSkibidiFights/input_v1.json` every 2.5 s and on stop/unload
-- Mines recorded sequences into plan counts and median timings (`m1Gap`, `upperS1`, `upperS2`, `downslamS3`, `jumpToM1`): uppercut combos, uppercut > 1 > 2, downslam > 3, M1 x3 > 1 / 2 / 3, M1 x4, ker dash, hook dash, side evade, Prey's Peril counter
-- Feeds the brain through `Recorder.planBonus` scaled by `Brain.PatternWeight` (0.45 default); requires `MinSamples` (2 default) occurrences before a pattern counts
+- Mines recorded sequences into plan counts and median timings (`m1Gap`, `upperS1`, `upperS2`, `downslamS3`, `jumpToM1`, `twistedDashDelay`, `kyotoCancel`, `reverseKyotoWait`): uppercut combos, uppercut > 1 > 2, downslam > 3, M1 x3, M1 x3 > 1, M1 x2 > 2, M1 x3 > 3, M1 x4, ker dash, hook dash, side evade, Prey's Peril counter, Twisted Tech (`twisted_tech`: Q dash delay after the 4th M1), Kyoto Tech (`kyoto_tech`, `kyoto_shiftlock`: cancel timing from skill 1 to skill 2) and Reverse Kyoto Tech (`reverse_kyoto_tech`: wait from skill 2 to Flowing Water)
+- Feeds the brain through `Recorder.planBonus` scaled by `Brain.PatternWeight` (0.45 default), filtered by Training Focus and applied only when `Brain.LearnFromMe` is true; requires `MinSamples` (2 default) occurrences before a pattern counts
 - Brain tab shows recorder state (`OFF`, `REC`, `PAUSED` during fights) and a live inputs/patterns hint; `CLEAR MY INPUTS` wipes saved recordings after a two-click confirm
+- Replay sharing: `Recorder.getEvents()` returns the stored input spans, `Recorder.exportReplay()` emits `{ format = "ssf-replay", version = 1, eventCount, duration, events }` with timestamps rebased to zero, and `Recorder.importReplay(decoded)` requires that exact format and a numeric version 1, validates every event in the capped `MaxEvents` window (non-negative finite timestamps, whitelisted keys `W A S D Q F Space 1 2 3 4 G R M1`, clamped holds) before mutating anything, then clears active input state, replaces the buffer, re-mines patterns and saves. `Recorder.clear()` clears events, active input state and mined patterns, performs a best-effort save, and returns true whenever memory was cleared. Extras export/import uses `replay_v1.json` or the clipboard
+
+### Extras (v1.5.0)
+
+- **Persistent config and profiles**: preferences (fight options, auto block tuning, brain tuning and training focus, recorder limits, keybinds, extras options; never master toggles) auto-save to `SigmaAndSkibidiFights/config_v1.json` when file access is available and reload on start. Saving is debounced after changes and fingerprinted. Built-in presets are `balanced`, `rush`, `turtle`, `techlab` and `chaos`; applying one resets tuning to its preset while preserving keybinds and forcing all master toggles OFF. Reset Preferences restores defaults and clears the active profile to Custom
+- **Extras import validation**: brain and replay imports try the share/replay file first and fall back to clipboard JSON when the file is missing, stale, or fails validation; existing data is preserved until one candidate passes, and a failure is reported only after both candidates fail
+- **Brain sharing**: export the learned policy to `brain_shared_v1.json` and the clipboard; import merge or replace from the share file or clipboard, with sanitized contexts, plans, numeric bounds and cap enforcement
+- **Opponent adaptation**: per-target profiles in `adapt_v1.json`, live tracked count/name/tag/samples, toggle and reset in Extras, bounded plan bias injected into the bandit planner; samples the locked Target-mode key or the sticky Auto target and clears current state when disabled or when no target resolves
+- **Combo practice**: enable, cycle through 12 practice targets, reset counters, and read reps, landed reps and hit rate; practice target takes precedence over Training Focus while eligible
+- **Replay and telemetry export**: replay export/import plus a JSON telemetry snapshot to `telemetry_v1.json` (or clipboard) containing runtime state, preferences, brain stats, plan scores, recorder stats, auto block stats, adaptation, practice, recovery, keybind report and export status
+- **Auto-recover and auto-wake**: watches the local humanoid `Died` signal; when Auto Recover is ON it records the death and waits for respawn, and when Rejoin After Recovery is also ON it schedules `TeleportService:Teleport(game.PlaceId, player)` after `RecoverDelay` (0.5..15 s), retrying failed teleports up to 3 total attempts before entering `rejoin failed`. A successful respawn cancels pending or in-flight rejoin state and resets the attempt counter; turning Auto Recover, Rejoin or Auto Wake off clears queued wake/rejoin flags. Auto Wake taps `Space` on respawn and while stunned (up to 4 attempts per stun, `WakeInterval` 0.2..2 s) only while Auto Wake is ON and Fights or Auto Block is running; Wake Now taps immediately. All recovery connections stop on unload and stop also resets transient recovery state and status to idle
+- **Keybind conflict check**: reports invalid reserved keys and duplicate bindings, and Fix Conflicts repairs them and saves config. `KeybindGuard` (default ON) also enforces valid non-conflicting bindings on config load, reset, profile apply, and periodically (about once per second) while the script is running; when OFF, enforcement only runs through the explicit Fix Conflicts action
 
 ### Targeting
 
@@ -90,13 +111,14 @@ Runs and trains indefinitely while enabled. There is no run, turn, or time limit
 
 ### Interface
 
-Dark Fights panel (920 x 600) with a 232 px sidebar and five tabs, built only with Roblox instances, `UDim2`, `Color3` and `TweenService`. Text uses Rajdhani with Roblox FontWeight (SemiBold headings, Bold labels, Regular body), resolved at runtime with an Oswald/Gotham fallback when Rajdhani is unavailable:
+Dark blackflash-inspired Fights control panel (920 x 600) with a 232 px sidebar and six tabs, built only with Roblox instances, `UDim2`, `Color3` and `TweenService`. Text uses Rajdhani with Roblox FontWeight (SemiBold headings, Bold labels, Regular body), resolved at runtime with an Oswald/Gotham fallback when Rajdhani is unavailable. The v1.5.0 visual pass adds layered gradients, a subtle background dot matrix, lightning/energy accents, ambient glow, sheen highlights, custom vector/instance-drawn tab and emblem icons, status chips, ping indicator and version badge:
 
 - **Home** - Fights Home layout: IN SERVER count, FIGHTS hero/profile banner with live auto block metrics (`REACTION`, `SLOW EXTRA`, `M1 DELAY`) and ping, SERVER CONTROL card with Rejoin Server and Server Hop, LIVE STATUS card, and CONTRIBUTORS credits card including the exact Ayer attribution row
 - **Main** - one Auto Fight master switch, Target Selector button and Auto button, a read-only target status card, and a short usage note
 - **Block** - master switch, block triggers, behavior toggles, rotation method, humanization switch and sliders, reset defaults
-- **Brain** - split card with Training Mode switch and Learn From Me recorder switch, learning sliders, live stats, plan scores scroll list, save brain, reset learning (two-click confirm), clear my inputs (two-click confirm) with live learning/recorder hint
-- **Settings** - keybind capture rows, status HUD overlay switch, license and credits card, save brain, unload script (two-click confirm)
+- **Brain** - training card at top with Training Mode and Learn From Me recorder switches, a Training Focus card (LEARN EVERYTHING chip plus 7 category chips: SIDE DASHES, DASHES, COMBOS, TWISTED TECH, KYOTO TECH, REVERSE KYOTO, OTHER GAROU, with a live hint showing ALL CATEGORIES or N / 7 SELECTED; clicking a category while Learn Everything is active focuses only that category, and toggling all 7 back on restores Learn Everything), Learning Tuning sliders, live stats, plan scores scroll list, save brain, reset learning (two-click confirm), clear my inputs (two-click confirm) with live learning/recorder hint
+- **Extras** - persistent config/profile card (preset buttons, Save Config, Reset Config, config info), Brain Sharing card (Export, Import Merge, Import Replace, share info), Combo Practice card (toggle, cycle target, reset, reps/landed/rate), Opponent Adaptation card (toggle, tracked/name/tag/samples, reset), Recover and Wake card (Auto Recover, Rejoin, Auto Wake, Wake Now, stats), Replay and Telemetry card (Export Replay, Import Replay, Export Telemetry, stats), and Keybind Conflict card (report summary, Fix Conflicts)
+- **Settings** - keybind capture rows with conflict status, status HUD overlay switch, license and credits card, save brain, unload script (two-click confirm)
 
 The window is draggable, scales down on small viewports, and the hidden `S&S` chip is draggable and remembers its saved position in `getgenv().sigmaandskibidifights_restore_pos`.
 
@@ -105,8 +127,8 @@ The SERVER CONTROL shortcuts use the executor HTTP API when present (`request`, 
 ## Re-running and Unloading
 
 - Re-running the script calls the previous `getgenv().sigmaandskibidifights_unload` first, stops any legacy `M1AutoBlock`, removes stale GUI instances, then builds fresh
-- Public API is exposed at `getgenv().sigmaandskibidifights` (`version`, `name`, `config`, `humanize`, `world`, `input`, `recorder`, `autoblock`, `brain`, `gui`, `setEnabled`, `setAutoBlock`, `setTraining`, `setRecorder`, `clearRecording`, `setTargetMode`, `setAutoTarget`, `saveBrain`, `resetBrain`, `toggle`, `toggleAutoBlock`, `unload`)
-- Unload stops every module, disconnects all GUI connections, releases all inputs, removes GUI and HUD, and clears the public globals
+- Public API is exposed at `getgenv().sigmaandskibidifights` (`version`, `name`, `config`, `humanize`, `world`, `input`, `recorder`, `autoblock`, `brain`, `extras`, `gui`, `setEnabled`, `setAutoBlock`, `setTraining`, `setRecorder`, `clearRecording`, `setTargetMode`, `setAutoTarget`, `saveBrain`, `resetBrain`, `exportBrain`, `importBrain`, `applyProfile`, `saveConfig`, `resetConfig`, `toggle`, `toggleAutoBlock`, `unload`). `resetBrain` returns the actual boolean result from `Brain.resetLearning()` and `clearRecording` returns `Recorder.clear()`'s boolean. After unload, mutating API calls are no-ops returning false, even through retained function references, so stopped modules cannot be restarted
+- Unload stops every module, disconnects all GUI connections, releases all inputs, removes GUI and HUD, forces masters off and `api.enabled = false`, and clears the public globals
 
 ## Repository Layout
 
@@ -119,8 +141,9 @@ The SERVER CONTROL shortcuts use the executor HTTP API when present (`request`, 
 | `src/input.luau` | Continuous key holds, idempotent keyDown, bounded taps and auto-release |
 | `src/recorder.luau` | Manual input recorder, pattern miner, learned timing provider |
 | `src/autoblock.luau` | Humanized auto block |
-| `src/brain.luau` | Contextual UCB1 fight brain, Hero Hunter plan library, intent layer and humanized aim |
-| `src/gui.luau` | Fights control panel with runtime Rajdhani font resolver |
+| `src/brain.luau` | Contextual UCB1 fight brain, Hero Hunter plan library (including Twisted, Kyoto and Reverse Kyoto techs), intent layer and humanized aim |
+| `src/extras.luau` | Persistent config and profiles, brain sharing, opponent adaptation, combo practice, replay/telemetry export, recovery/wake, keybind guard |
+| `src/gui.luau` | Six-tab Fights control panel with custom tab icons and runtime Rajdhani font resolver |
 | `src/main.luau` | Wiring, hotkeys, public API, unload |
 | `tools/build_ssf.py` | Bundles `src/` into `sigmaandskibidifights.lua` |
 | `tools/check_ssf.py` | Luau compile and analyzer checks |
@@ -135,11 +158,13 @@ The bundled `sigmaandskibidifights.lua` is checked as ASCII only, UTF-8 without 
 - `luau-lsp analyze --platform=roblox` with Roblox definitions, default solver exit 0
 - Same analyzer with `--flag:LuauSolverV2=True` exit 0
 
+`tools/check_ssf.py` prints each compile and analyzer exit code and exits non-zero if any of them fail.
+
 Rebuild and re-check locally:
 
 ```powershell
 python .\tools\build_ssf.py
-python .\tools\check_ssf.py build_header.lua humanize.luau world.luau input.luau recorder.luau autoblock.luau brain.luau gui.luau main.luau
+python .\tools\check_ssf.py build_header.lua humanize.luau world.luau input.luau recorder.luau autoblock.luau brain.luau extras.luau gui.luau main.luau
 ```
 
 ## License

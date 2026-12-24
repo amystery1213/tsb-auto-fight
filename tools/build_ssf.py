@@ -10,12 +10,13 @@ HEADER = """--[[
   SigmaAndSkibidi Fights
   TSB auto-fight script with a humanized auto block and a self-learning fight brain.
 
-  Auto block: Original work by Ayer (@aristooey)
+  Auto Block: Original work by Ayer (@aristooey)
   Source: https://gitlab.com/aristooey/open-source
   License: MIT License with Attribution Requirement (see LICENSE)
 
   This file keeps the credit "Original work by Ayer (@aristooey)" visibly in the
-  script interface (Home tab) and in the repository README and LICENSE.
+  script interface (Home tab, Settings tab, sidebar footer) and in the repository
+  README and LICENSE.
 ]]
 
 """
@@ -28,6 +29,7 @@ MODULES = [
     "recorder.luau",
     "autoblock.luau",
     "brain.luau",
+    "extras.luau",
     "gui.luau",
     "main.luau",
 ]

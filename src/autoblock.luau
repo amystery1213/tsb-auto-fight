@@ -31,7 +31,9 @@ end
 local lastPing = 0
 local pingItem: any = (Stats :: any).PerformanceStats and (Stats :: any).PerformanceStats.Ping
 
-local function pingMilliseconds()
+local pingMilliseconds: any
+
+pingMilliseconds = function()
     if pingItem then
         local read, value = pcall(pingItem.GetValue, pingItem)
         if read then
@@ -43,11 +45,15 @@ end
 
 pingMilliseconds()
 
-local function flat(vector: any)
+local flat: any
+
+flat = function(vector: any)
     return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function rootOf(character: any)
+local rootOf: any
+
+rootOf = function(character: any)
     return character and character:FindFirstChild("HumanoidRootPart")
 end
 
@@ -219,11 +225,15 @@ local moveData = {
 local moves = {}
 local byAnimation = {}
 
-local function addMove(move: any)
+local addMove: any
+
+addMove = function(move: any)
     byAnimation[move.animation] = move
 end
 
-local function boxFor(character: any, weapon: any, number: any)
+local boxFor: any
+
+boxFor = function(character: any, weapon: any, number: any)
     local entry = moveData.boxes.characters[character]
     entry = weapon and entry[weapon] or entry
     return {
@@ -250,7 +260,9 @@ for character, entries in moveData.characters do
     end
 end
 
-local function widestBack()
+local widestBack: any
+
+widestBack = function()
     local widest = 0
     for _, entry in moveData.boxes.characters do
         if entry.back then
@@ -355,16 +367,22 @@ do
     end
 end
 
-local function communicate()
+local communicate: any
+
+communicate = function()
     local character = LocalPlayer.Character
     return character and character:FindFirstChild("Communicate")
 end
 
-local function userHoldsBlock()
+local userHoldsBlock: any
+
+userHoldsBlock = function()
     return UserInputService:IsKeyDown(BLOCK_KEY) and not UserInputService:GetFocusedTextBox()
 end
 
-local function canAct(character: any)
+local canAct: any
+
+canAct = function(character: any)
     if not actionCheck then
         return true
     end
@@ -378,7 +396,9 @@ end
 
 block.canBlock = canAct
 
-local function canRetry(character: any)
+local canRetry: any
+
+canRetry = function(character: any)
     if not character then
         return false
     end
@@ -388,14 +408,18 @@ local function canRetry(character: any)
     return canAct(character)
 end
 
-local function press(remote: any, retry: any)
+local press: any
+
+press = function(remote: any, retry: any)
     remote:FireServer({Tick = 1, Goal = "KeyPress", Key = BLOCK_KEY, MousePos = Mouse.Hit})
     if block.onPress then
         block.onPress(retry)
     end
 end
 
-local function releaseKey()
+local releaseKey: any
+
+releaseKey = function()
     pressed = false
     if userHoldsBlock() then
         return false
@@ -428,7 +452,9 @@ function block.hold(seconds: any)
     return true
 end
 
-local function endBlock(reacted: any)
+local endBlock: any
+
+endBlock = function(reacted: any)
     if releaseKey() and reacted and block.onReacted then
         block.onReacted()
     end
@@ -450,7 +476,9 @@ function block.isPressed()
     return pressed
 end
 
-local function onBlockHeartbeat()
+local onBlockHeartbeat: any
+
+onBlockHeartbeat = function()
     if not pressed then
         return
     end
@@ -505,7 +533,9 @@ local threatEpoch = 0
 local watcherConnections = {}
 local watcherTokens = {}
 
-local function connectThreat(signal: any, callback: any)
+local connectThreat: any
+
+connectThreat = function(signal: any, callback: any)
     local connection = signal:Connect(callback)
     if not threatsActive then
         connection:Disconnect()
@@ -514,11 +544,15 @@ local function connectThreat(signal: any, callback: any)
     table.insert(threatConnections, connection)
 end
 
-local function watcherAlive(character: any, epoch: any, token: any)
+local watcherAlive: any
+
+watcherAlive = function(character: any, epoch: any, token: any)
     return epoch == threatEpoch and threatsActive and watcherTokens[character] == token and character.Parent ~= nil
 end
 
-local function dropWatcher(character: any)
+local dropWatcher: any
+
+dropWatcher = function(character: any)
     watcherTokens[character] = nil
     local connections = watcherConnections[character]
     if connections then
@@ -529,7 +563,9 @@ local function dropWatcher(character: any)
     end
 end
 
-local function connectWatcher(character: any, epoch: any, token: any, signal: any, callback: any)
+local connectWatcher: any
+
+connectWatcher = function(character: any, epoch: any, token: any, signal: any, callback: any)
     if not watcherAlive(character, epoch, token) then
         return
     end
@@ -553,20 +589,28 @@ local decisions = {}
 
 local FORWARD_DASH_ATTRIBUTE = "JustForwardDashed"
 
-local function isDashAttribute(name: any)
+local isDashAttribute: any
+
+isDashAttribute = function(name: any)
     return name == FORWARD_DASH_ATTRIBUTE
 end
 
-local function frameYaw(frame: any)
+local frameYaw: any
+
+frameYaw = function(frame: any)
     local look = frame.LookVector
     return math.atan2(-look.X, -look.Z)
 end
 
-local function wrapAngle(angle: any)
+local wrapAngle: any
+
+wrapAngle = function(angle: any)
     return (angle + math.pi) % (2 * math.pi) - math.pi
 end
 
-local function trackMotion()
+local trackMotion: any
+
+trackMotion = function()
     if not threatsActive then
         return
     end
@@ -587,7 +631,9 @@ local function trackMotion()
     end
 end
 
-local function estimateMotion(model: any, now: any)
+local estimateMotion: any
+
+estimateMotion = function(model: any, now: any)
     local history = motion[model]
     local newest = history and history[#history]
     if not newest then
@@ -609,26 +655,36 @@ local function estimateMotion(model: any, now: any)
     return velocity, math.clamp(turn, -MAX_TURN_RATE, MAX_TURN_RATE)
 end
 
-local function fasterOf(measured: any, reported: any)
+local fasterOf: any
+
+fasterOf = function(measured: any, reported: any)
     return reported.Magnitude > measured.Magnitude and reported or measured
 end
 
-local function predictFrame(root: any, velocity: any, turn: any, horizon: any)
+local predictFrame: any
+
+predictFrame = function(root: any, velocity: any, turn: any, horizon: any)
     local angle = math.clamp(turn * horizon, -MAX_TURN, MAX_TURN)
     return CFrame.new(root.Position + velocity * horizon) * CFrame.Angles(0, angle, 0) * root.CFrame.Rotation
 end
 
-local function inRange(minePosition: any, theirPosition: any, box: any)
+local inRange: any
+
+inRange = function(minePosition: any, theirPosition: any, box: any)
     return (minePosition - theirPosition).Magnitude <= box.forward + MARGIN
 end
 
-local function insideBox(frame: any, position: any, box: any)
+local insideBox: any
+
+insideBox = function(frame: any, position: any, box: any)
     local offset = frame:PointToObjectSpace(position)
     local forward = -offset.Z
     return forward >= -box.back and forward <= box.forward + MARGIN and math.abs(offset.X) <= box.side + MARGIN / 2
 end
 
-local function inReachBox(character: any, frame: any, shift: any, box: any)
+local inReachBox: any
+
+inReachBox = function(character: any, frame: any, shift: any, box: any)
     local found = false
     for _, part in character:GetChildren() do
         if part:IsA("BasePart") and part.Name:sub(1, #HITBOX_PREFIX) == HITBOX_PREFIX then
@@ -641,18 +697,24 @@ local function inReachBox(character: any, frame: any, shift: any, box: any)
     return not found and insideBox(frame, rootOf(character).Position + shift, box)
 end
 
-local function reaches(character: any, frame: any, shift: any, box: any)
+local reaches: any
+
+reaches = function(character: any, frame: any, shift: any, box: any)
     if CONFIG.AutoBlock.facingCheck then
         return inReachBox(character, frame, shift, box)
     end
     return inRange(rootOf(character).Position + shift, frame.Position, box)
 end
 
-local function inDashLane(distance: any, dash: any)
+local inDashLane: any
+
+inDashLane = function(distance: any, dash: any)
     return distance >= dash.forwardMin and distance <= dash.forwardMax + MARGIN
 end
 
-local function facesToward(frame: any, from: any, target: any, limit: any)
+local facesToward: any
+
+facesToward = function(frame: any, from: any, target: any, limit: any)
     local look = flat(frame.LookVector)
     local offset = flat(target - from)
     if offset.Magnitude < 0.1 or look.Magnitude < 0.1 then
@@ -661,7 +723,9 @@ local function facesToward(frame: any, from: any, target: any, limit: any)
     return look.Unit:Dot(offset.Unit) >= math.cos(limit)
 end
 
-local function dashFacesMe(threat: any, mine: any, theirs: any, now: any)
+local dashFacesMe: any
+
+dashFacesMe = function(threat: any, mine: any, theirs: any, now: any)
     local limit = math.rad(threat.move.dash.facing)
     if facesToward(theirs.CFrame, theirs.Position, mine.Position, limit) then
         return true
@@ -673,7 +737,9 @@ local function dashFacesMe(threat: any, mine: any, theirs: any, now: any)
     return facesToward(predicted, predicted.Position, mine.Position + flat(mine.AssemblyLinearVelocity) * horizon, limit)
 end
 
-local function inCloseSnap(mine: any, theirs: any, box: any)
+local inCloseSnap: any
+
+inCloseSnap = function(mine: any, theirs: any, box: any)
     local offset = flat(mine.Position - theirs.Position)
     if offset.Magnitude > box.forward + moveData.closeSnap.extra + MARGIN then
         return false
@@ -681,7 +747,9 @@ local function inCloseSnap(mine: any, theirs: any, box: any)
     return facesToward(theirs.CFrame, theirs.Position, mine.Position, math.rad(moveData.closeSnap.angle))
 end
 
-local function resolve(threat: any)
+local resolve: any
+
+resolve = function(threat: any)
     local now = os.clock()
     local mine, theirs = rootOf(LocalPlayer.Character), rootOf(threat.character)
     local facingCheck = CONFIG.AutoBlock.facingCheck
@@ -735,7 +803,9 @@ local KIND_FLAGS = {
     bindingCloth = "blockBindingCloth",
 }
 
-local function openDecision(character: any, move: any, track: any)
+local openDecision: any
+
+openDecision = function(character: any, move: any, track: any)
     local c: any = CONFIG.AutoBlock
     if not (threatsActive and c.Enabled) then
         return
@@ -758,7 +828,9 @@ local function openDecision(character: any, move: any, track: any)
     end
 end
 
-local function resolvePending()
+local resolvePending: any
+
+resolvePending = function()
     if not threatsActive then
         return
     end
@@ -769,7 +841,9 @@ local function resolvePending()
     end
 end
 
-local function watchAttacker(character: any, epoch: any, token: any)
+local watchAttacker: any
+
+watchAttacker = function(character: any, epoch: any, token: any)
     connectWatcher(character, epoch, token, character.AttributeChanged, function(name: any)
         if watcherAlive(character, epoch, token) and isDashAttribute(name) then
             dashAt[character] = os.clock()
@@ -805,7 +879,8 @@ function threats.start(callbacks: any)
     threatsActive = true
     threatEpoch += 1
     local epoch = threatEpoch
-    local function consider(character: any)
+    local consider: any
+    consider = function(character: any)
         if character ~= LocalPlayer.Character and character:IsA("Model") then
             dropWatcher(character)
             local token = {}
@@ -856,14 +931,18 @@ local reaction = {}
 local attributeConnection: RBXScriptConnection? = nil
 local characterConnection: RBXScriptConnection? = nil
 
-local function disconnectAttribute()
+local disconnectAttribute: any
+
+disconnectAttribute = function()
     if attributeConnection then
         attributeConnection:Disconnect()
         attributeConnection = nil
     end
 end
 
-local function watchReaction(character: any, onReaction: any)
+local watchReaction: any
+
+watchReaction = function(character: any, onReaction: any)
     disconnectAttribute()
     attributeConnection = character:GetAttributeChangedSignal("BlockReact"):Connect(function()
         if math.abs(character:GetAttribute("BlockReact") or 0) > 0 then
@@ -940,19 +1019,27 @@ local rotateEnabled, selectedMethod = false, rotate.methods[1]
 local session
 local controllers
 
-local function yawOf(direction: any)
+local yawOf: any
+
+yawOf = function(direction: any)
     return math.atan2(-direction.X, -direction.Z)
 end
 
-local function isCameraInput(object: any)
+local isCameraInput: any
+
+isCameraInput = function(object: any)
     return type(rawget(object, "getRotation")) == "function" and type(rawget(object, "getZoomDelta")) == "function"
 end
 
-local function isCameraModule(object: any)
+local isCameraModule: any
+
+isCameraModule = function(object: any)
     return rawget(object, "activeMouseLockController") ~= nil and rawget(object, "cameraTypeChangedConn") ~= nil
 end
 
-local function findCameraControllers()
+local findCameraControllers: any
+
+findCameraControllers = function()
     local found = {} :: {input: any, module: any}
     local scanned, objects = pcall(function()
         return getgc(true)
@@ -972,7 +1059,9 @@ local function findCameraControllers()
     return found
 end
 
-local function predictedPosition(aim: any)
+local predictedPosition: any
+
+predictedPosition = function(aim: any)
     local lead = math.clamp(pingMilliseconds() / 1000, MIN_LEAD, MAX_LEAD) + LAG
     if CONFIG.AutoBlock.Humanize then
         lead = math.max(MIN_LEAD, lead + Human.jitter(AIM_LEAD_JITTER))
@@ -989,7 +1078,9 @@ local function predictedPosition(aim: any)
     return aim.Position + shift
 end
 
-local function steering(character: any)
+local steering: any
+
+steering = function(character: any)
     local root = rootOf(character)
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if root and humanoid and not character:FindFirstChild("Ragdoll") then
@@ -998,7 +1089,9 @@ local function steering(character: any)
     return nil
 end
 
-local function newAutoRotateLock()
+local newAutoRotateLock: any
+
+newAutoRotateLock = function()
     local locked, original
     return {
         hold = function(humanoid: any)
@@ -1029,7 +1122,9 @@ function constructors.BodyGyro()
     local autoRotate = newAutoRotateLock()
     local heldRoot, heldRotation, beforePhysics
 
-    local function idle()
+    local idle: any
+
+    idle = function()
         heldRoot, heldRotation = nil, nil
         if beforePhysics then
             beforePhysics:Disconnect()
@@ -1039,7 +1134,9 @@ function constructors.BodyGyro()
         gyro.Parent = nil
     end
 
-    local function holdHeading(root: any, heading: any)
+    local holdHeading: any
+
+    holdHeading = function(root: any, heading: any)
         heldRoot, heldRotation = root, heading.Rotation
         if not beforePhysics then
             beforePhysics = RunService.PreSimulation:Connect(function()
@@ -1083,7 +1180,9 @@ function constructors.Camera()
     local original = input and input.getRotation
     local pending, locking = Vector2.zero, false
 
-    local function hook(...)
+    local hook: any
+
+    hook = function(...)
         local rotation = original(...)
         if typeof(rotation) ~= "Vector2" then
             return rotation
@@ -1102,18 +1201,24 @@ function constructors.Camera()
 
     local engaged, seenLocked, stopped = false, false, false
 
-    local function shiftlockOn()
+    local shiftlockOn: any
+
+    shiftlockOn = function()
         return UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
     end
 
-    local function toggleMouseLock()
+    local toggleMouseLock: any
+
+    toggleMouseLock = function()
         local controller = module and module.activeMouseLockController
         if type(controller) == "table" and not controller:GetIsMouseLocked() then
             controller:OnMouseLockToggled()
         end
     end
 
-    local function holdShiftlock()
+    local holdShiftlock: any
+
+    holdShiftlock = function()
         if not engaged then
             engaged = true
             if not shiftlockOn() then
@@ -1128,17 +1233,23 @@ function constructors.Camera()
         return not stopped
     end
 
-    local function drop()
+    local drop: any
+
+    drop = function()
         locking = false
         pending = Vector2.zero
     end
 
-    local function idle()
+    local idle: any
+
+    idle = function()
         engaged, seenLocked, stopped = false, false, false
         drop()
     end
 
-    local function aimCamera(camera: any, origin: any, point: any)
+    local aimCamera: any
+
+    aimCamera = function(camera: any, origin: any, point: any)
         local wanted = flat(point - origin)
         if wanted.Magnitude < MIN_OFFSET then
             return
@@ -1176,7 +1287,10 @@ function constructors.Camera()
 end
 
 
-local function stopSession()
+local stopSession: any
+
+
+stopSession = function()
     if session then
         RunService:UnbindFromRenderStep(BINDING)
         session.release()
@@ -1184,7 +1298,9 @@ local function stopSession()
     end
 end
 
-local function stepSession()
+local stepSession: any
+
+stepSession = function()
     if not running or not CONFIG.AutoBlock.Enabled or not CONFIG.AutoBlock.rotate then
         stopSession()
         return
@@ -1194,7 +1310,9 @@ local function stepSession()
     end
 end
 
-local function startSession()
+local startSession: any
+
+startSession = function()
     stopSession()
     local c = CONFIG.AutoBlock
     if not (running and c.Enabled and c.rotate and rotateEnabled) then
@@ -1270,7 +1388,10 @@ function physics.stop()
 end
 
 
-local function aliveCharacter()
+local aliveCharacter: any
+
+
+aliveCharacter = function()
     local character = LocalPlayer.Character
     if not character or not character.Parent then
         return nil
@@ -1288,7 +1409,9 @@ function autoM1.remember(attacker: any)
     blockedAttacker = attacker
 end
 
-local function counterRange()
+local counterRange: any
+
+counterRange = function()
     local c = CONFIG.AutoBlock
     local a = tonumber(c.CounterDelayMin) or 0
     local b = tonumber(c.CounterDelayMax) or 0
@@ -1378,7 +1501,9 @@ local interrupts = {}
 local holds = {}
 local holdConnections = {}
 
-local function dropHold(token: any)
+local dropHold: any
+
+dropHold = function(token: any)
     holds[token] = nil
     local connection = holdConnections[token]
     if connection then
@@ -1387,7 +1512,9 @@ local function dropHold(token: any)
     end
 end
 
-local function pruneHolds(now: any)
+local pruneHolds: any
+
+pruneHolds = function(now: any)
     for token, endsAt in holds do
         if endsAt <= now then
             dropHold(token)
@@ -1395,7 +1522,9 @@ local function pruneHolds(now: any)
     end
 end
 
-local function holdsRemain()
+local holdsRemain: any
+
+holdsRemain = function()
     local now = os.clock()
     for token, endsAt in holds do
         if endsAt <= now then
@@ -1464,7 +1593,8 @@ function consecutivePunches.follow(character: any, barrage: any, track: any, not
     local connections = {}
     followers[character] = connections
     local gen = generation
-    local function finish()
+    local finish: any
+    finish = function()
         if gen ~= generation or followers[character] ~= connections then
             return
         end
@@ -1512,7 +1642,8 @@ function lethalWhirlwindStream.follow(character: any, stream: any, track: any, l
     streamFollowers[character] = connections
     local gen = generation
     local started = false
-    local function finish()
+    local finish: any
+    finish = function()
         if gen ~= generation or streamFollowers[character] ~= connections then
             return
         end
@@ -1520,7 +1651,8 @@ function lethalWhirlwindStream.follow(character: any, stream: any, track: any, l
         rotate.release(character)
         block.release()
     end
-    local function followUp(sequel: any)
+    local followUp: any
+    followUp = function(sequel: any)
         started = true
         table.insert(connections, sequel.Stopped:Once(function()
             task.delay(stream.settle, finish)
@@ -1582,7 +1714,8 @@ function bindingCloth.follow(character: any, cloth: any, track: any, lifetime: a
     clothFollowers[character] = connections
     local gen = generation
     local grabbed = false
-    local function finish(counter: any)
+    local finish: any
+    finish = function(counter: any)
         if gen ~= generation or clothFollowers[character] ~= connections then
             return
         end
@@ -1594,7 +1727,8 @@ function bindingCloth.follow(character: any, cloth: any, track: any, lifetime: a
             block.cancel()
         end
     end
-    local function onGrab()
+    local onGrab: any
+    onGrab = function()
         grabbed = true
         finish(false)
     end
@@ -1635,13 +1769,18 @@ function bindingCloth.stop()
 end
 
 
-local function stopFollowers()
+local stopFollowers: any
+
+
+stopFollowers = function()
     consecutivePunches.stop()
     lethalWhirlwindStream.stop()
     bindingCloth.stop()
 end
 
-local function applyReaction(record: any)
+local applyReaction: any
+
+applyReaction = function(record: any)
     local character = record.character
     if pendingReactions[character] ~= record then
         return
@@ -1692,7 +1831,9 @@ local function applyReaction(record: any)
     end
 end
 
-local function onThreat(character: any, move: any, hitAt: any, endsAt: any, track: any)
+local onThreat: any
+
+onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: any)
     local c = CONFIG.AutoBlock
     if not (running and c.Enabled) then
         return
@@ -1758,7 +1899,9 @@ local function onThreat(character: any, move: any, hitAt: any, endsAt: any, trac
     end
 end
 
-local function onReaction()
+local onReaction: any
+
+onReaction = function()
     if not running or not CONFIG.AutoBlock.Enabled then
         return
     end
@@ -1771,7 +1914,10 @@ local function onReaction()
 end
 
 
-local function suspend()
+local suspend: any
+
+
+suspend = function()
     generation += 1
     table.clear(pendingReactions)
     blockedAttacker = nil
@@ -1782,11 +1928,15 @@ local function suspend()
     physics.stop()
 end
 
-local function resolveRotateMethod(value: any)
+local resolveRotateMethod: any
+
+resolveRotateMethod = function(value: any)
     return constructors[value] and value or rotate.methods[1]
 end
 
-local function applyRuntimeState()
+local applyRuntimeState: any
+
+applyRuntimeState = function()
     if not running then
         return
     end

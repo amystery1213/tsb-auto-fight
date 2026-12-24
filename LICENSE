@@ -30,6 +30,7 @@ SOFTWARE.
 
 SigmaAndSkibidi Fights includes an adapted version of the auto block from
 https://gitlab.com/aristooey/open-source (M1AutoBlock). The required credit
-"Original work by Ayer (@aristooey)" is shown in the script's Home tab and in
-README.md. The humanization layer, fight brain, input layer and GUI in this
-repository are original additions released under the same license terms.
+"Original work by Ayer (@aristooey)" is shown in the script's Home tab,
+Settings tab, sidebar footer, and in README.md. The humanization layer, fight
+brain, input layer and GUI in this repository are original additions released
+under the same license terms.

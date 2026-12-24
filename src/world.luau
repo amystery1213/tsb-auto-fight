@@ -35,29 +35,39 @@ local DUMMY_LIFETIME = 0.25
 local MAX_SCAN_VISITS = 6000
 local MAX_SCAN_DEPTH = 8
 
-local function rootOf(character: any)
+local rootOf: any
+
+rootOf = function(character: any)
 	if not character then
 		return nil
 	end
 	return character:FindFirstChild("HumanoidRootPart")
 end
 
-local function humanoidOf(character: any)
+local humanoidOf: any
+
+humanoidOf = function(character: any)
 	if not character then
 		return nil
 	end
 	return character:FindFirstChildOfClass("Humanoid")
 end
 
-local function flat(vector: any)
+local flat: any
+
+flat = function(vector: any)
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function wrapAngle(angle: any)
+local wrapAngle: any
+
+wrapAngle = function(angle: any)
 	return (angle + math.pi) % (math.pi * 2) - math.pi
 end
 
-local function playerLabel(player: any)
+local playerLabel: any
+
+playerLabel = function(player: any)
 	local display = player.DisplayName
 	if type(display) == "string" and #display > 0 then
 		return display
@@ -65,17 +75,23 @@ local function playerLabel(player: any)
 	return player.Name
 end
 
-local function playerKey(player: any)
+local playerKey: any
+
+playerKey = function(player: any)
 	return "player:" .. tostring(player.UserId)
 end
 
-local function dummyKey(character: any)
+local dummyKey: any
+
+dummyKey = function(character: any)
 	local fullName = character:GetFullName()
 	fullName = string.gsub(fullName, "^Workspace%.", "")
 	return "dummy:" .. fullName
 end
 
-local function characterKey(character: any)
+local characterKey: any
+
+characterKey = function(character: any)
 	local player = Players:GetPlayerFromCharacter(character)
 	if player then
 		return playerKey(player), "player", playerLabel(player)
@@ -168,7 +184,9 @@ function World.charStyle(character: any)
 	return "Unknown"
 end
 
-local function sameTeam(character: any)
+local sameTeam: any
+
+sameTeam = function(character: any)
 	local mine = LocalPlayer.Team
 	local player = Players:GetPlayerFromCharacter(character)
 	if mine and player and player.Team and player.Team == mine then
@@ -177,7 +195,9 @@ local function sameTeam(character: any)
 	return false
 end
 
-local function scanNonPlayerCharacters(): { any }
+local scanNonPlayerCharacters: any
+
+scanNonPlayerCharacters = function(): { any }
 	local now = os.clock()
 	if dummyCache ~= nil and now - dummyCacheAt < DUMMY_LIFETIME then
 		local valid = true
@@ -194,7 +214,8 @@ local function scanNonPlayerCharacters(): { any }
 	local list: { any } = {}
 	local seen = {}
 	local visits = 0
-	local function walk(container: any, depth: any)
+	local walk: any
+	walk = function(container: any, depth: any)
 		if depth > MAX_SCAN_DEPTH or visits >= MAX_SCAN_VISITS then
 			return
 		end
@@ -233,10 +254,13 @@ local function scanNonPlayerCharacters(): { any }
 	return list
 end
 
-local function collectEnemyCharacters(): { any }
+local collectEnemyCharacters: any
+
+collectEnemyCharacters = function(): { any }
 	local list: { any } = {}
 	local seen = {}
-	local function add(character: any)
+	local add: any
+	add = function(character: any)
 		if not character or seen[character] then
 			return
 		end
@@ -270,7 +294,9 @@ local function collectEnemyCharacters(): { any }
 	return list
 end
 
-local function describe(character: any, mineRoot: any, now: any)
+local describe: any
+
+describe = function(character: any, mineRoot: any, now: any)
 	local root = rootOf(character)
 	local humanoid = humanoidOf(character)
 	if not root or not humanoid then
@@ -328,7 +354,9 @@ local function describe(character: any, mineRoot: any, now: any)
 	}
 end
 
-local function deadEntry(key: any, kind: any, label: any, character: any, mineRoot: any)
+local deadEntry: any
+
+deadEntry = function(key: any, kind: any, label: any, character: any, mineRoot: any)
 	local distance = 999
 	if character then
 		local root = rootOf(character)
@@ -478,7 +506,8 @@ function World.roster(refresh: any)
 	local mine = LocalPlayer.Character
 	local mineRoot = rootOf(mine)
 	local entries = {}
-	local function addPlayerEntry(player: any)
+	local addPlayerEntry: any
+	addPlayerEntry = function(player: any)
 		local character = player.Character
 		local humanoid = humanoidOf(character)
 		local root = rootOf(character)

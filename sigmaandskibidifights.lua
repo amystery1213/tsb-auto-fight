@@ -2,19 +2,20 @@
   SigmaAndSkibidi Fights
   TSB auto-fight script with a humanized auto block and a self-learning fight brain.
 
-  Auto block: Original work by Ayer (@aristooey)
+  Auto Block: Original work by Ayer (@aristooey)
   Source: https://gitlab.com/aristooey/open-source
   License: MIT License with Attribution Requirement (see LICENSE)
 
   This file keeps the credit "Original work by Ayer (@aristooey)" visibly in the
-  script interface (Home tab) and in the repository README and LICENSE.
+  script interface (Home tab, Settings tab, sidebar footer) and in the repository
+  README and LICENSE.
 ]]
 
 -- module: build_header.lua
 local SSF: any = {}
 local ipairs: any = ipairs
 local pairs: any = pairs
-SSF.Version = "1.3.0"
+SSF.Version = "1.5.0"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -111,6 +112,16 @@ SSF.Config = {
 		AimStyle = "Human",
 		LearnFromMe = false,
 		PatternWeight = 0.45,
+		LearnEverything = true,
+		TrainTypes = {
+			sideDashes = true,
+			dashes = true,
+			combos = true,
+			twistedTech = true,
+			kyotoTech = true,
+			reverseKyotoTech = true,
+			otherGarou = true,
+		},
 	},
 	Recorder = {
 		Enabled = false,
@@ -122,6 +133,20 @@ SSF.Config = {
 		Gui = "RightControl",
 		AutoBlock = "B",
 	},
+	Extras = {
+		AutoPersist = true,
+		ActiveProfile = "custom",
+		OpponentAdaptation = true,
+		AdaptStrength = 0.18,
+		ComboPractice = false,
+		ComboTarget = "m1_chain_3",
+		AutoRecover = false,
+		RecoverRejoin = false,
+		RecoverDelay = 2.5,
+		AutoWake = false,
+		WakeInterval = 0.55,
+		KeybindGuard = true,
+	},
 }
 
 local CONFIG = SSF.Config
@@ -132,7 +157,11 @@ SSF.Defaults = {
 	Brain = table.clone(CONFIG.Brain),
 	Recorder = table.clone(CONFIG.Recorder),
 	Keys = table.clone(CONFIG.Keys),
+	Extras = table.clone(CONFIG.Extras),
 }
+SSF.Defaults.Brain.TrainTypes = table.clone(CONFIG.Brain.TrainTypes)
+SSF.Defaults.Brain.SkillCooldowns = nil
+SSF.Defaults.Fights.SkillCooldowns = table.clone(CONFIG.Fights.SkillCooldowns)
 
 -- module: humanize.luau
 do
@@ -350,29 +379,39 @@ local DUMMY_LIFETIME = 0.25
 local MAX_SCAN_VISITS = 6000
 local MAX_SCAN_DEPTH = 8
 
-local function rootOf(character: any)
+local rootOf: any
+
+rootOf = function(character: any)
 	if not character then
 		return nil
 	end
 	return character:FindFirstChild("HumanoidRootPart")
 end
 
-local function humanoidOf(character: any)
+local humanoidOf: any
+
+humanoidOf = function(character: any)
 	if not character then
 		return nil
 	end
 	return character:FindFirstChildOfClass("Humanoid")
 end
 
-local function flat(vector: any)
+local flat: any
+
+flat = function(vector: any)
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function wrapAngle(angle: any)
+local wrapAngle: any
+
+wrapAngle = function(angle: any)
 	return (angle + math.pi) % (math.pi * 2) - math.pi
 end
 
-local function playerLabel(player: any)
+local playerLabel: any
+
+playerLabel = function(player: any)
 	local display = player.DisplayName
 	if type(display) == "string" and #display > 0 then
 		return display
@@ -380,17 +419,23 @@ local function playerLabel(player: any)
 	return player.Name
 end
 
-local function playerKey(player: any)
+local playerKey: any
+
+playerKey = function(player: any)
 	return "player:" .. tostring(player.UserId)
 end
 
-local function dummyKey(character: any)
+local dummyKey: any
+
+dummyKey = function(character: any)
 	local fullName = character:GetFullName()
 	fullName = string.gsub(fullName, "^Workspace%.", "")
 	return "dummy:" .. fullName
 end
 
-local function characterKey(character: any)
+local characterKey: any
+
+characterKey = function(character: any)
 	local player = Players:GetPlayerFromCharacter(character)
 	if player then
 		return playerKey(player), "player", playerLabel(player)
@@ -483,7 +528,9 @@ function World.charStyle(character: any)
 	return "Unknown"
 end
 
-local function sameTeam(character: any)
+local sameTeam: any
+
+sameTeam = function(character: any)
 	local mine = LocalPlayer.Team
 	local player = Players:GetPlayerFromCharacter(character)
 	if mine and player and player.Team and player.Team == mine then
@@ -492,7 +539,9 @@ local function sameTeam(character: any)
 	return false
 end
 
-local function scanNonPlayerCharacters(): { any }
+local scanNonPlayerCharacters: any
+
+scanNonPlayerCharacters = function(): { any }
 	local now = os.clock()
 	if dummyCache ~= nil and now - dummyCacheAt < DUMMY_LIFETIME then
 		local valid = true
@@ -509,7 +558,8 @@ local function scanNonPlayerCharacters(): { any }
 	local list: { any } = {}
 	local seen = {}
 	local visits = 0
-	local function walk(container: any, depth: any)
+	local walk: any
+	walk = function(container: any, depth: any)
 		if depth > MAX_SCAN_DEPTH or visits >= MAX_SCAN_VISITS then
 			return
 		end
@@ -548,10 +598,13 @@ local function scanNonPlayerCharacters(): { any }
 	return list
 end
 
-local function collectEnemyCharacters(): { any }
+local collectEnemyCharacters: any
+
+collectEnemyCharacters = function(): { any }
 	local list: { any } = {}
 	local seen = {}
-	local function add(character: any)
+	local add: any
+	add = function(character: any)
 		if not character or seen[character] then
 			return
 		end
@@ -585,7 +638,9 @@ local function collectEnemyCharacters(): { any }
 	return list
 end
 
-local function describe(character: any, mineRoot: any, now: any)
+local describe: any
+
+describe = function(character: any, mineRoot: any, now: any)
 	local root = rootOf(character)
 	local humanoid = humanoidOf(character)
 	if not root or not humanoid then
@@ -643,7 +698,9 @@ local function describe(character: any, mineRoot: any, now: any)
 	}
 end
 
-local function deadEntry(key: any, kind: any, label: any, character: any, mineRoot: any)
+local deadEntry: any
+
+deadEntry = function(key: any, kind: any, label: any, character: any, mineRoot: any)
 	local distance = 999
 	if character then
 		local root = rootOf(character)
@@ -793,7 +850,8 @@ function World.roster(refresh: any)
 	local mine = LocalPlayer.Character
 	local mineRoot = rootOf(mine)
 	local entries = {}
-	local function addPlayerEntry(player: any)
+	local addPlayerEntry: any
+	addPlayerEntry = function(player: any)
 		local character = player.Character
 		local humanoid = humanoidOf(character)
 		local root = rootOf(character)
@@ -1016,11 +1074,15 @@ local mouseToken = 0
 local lastWatchdog = 0
 local KEY_WATCHDOG = 3.0
 
-local function noteSynthetic()
+local noteSynthetic: any
+
+noteSynthetic = function()
 	Input.syntheticUntil = math.max(Input.syntheticUntil or 0, os.clock() + 0.12)
 end
 
-local function sendKey(isDown: any, keyCode: any)
+local sendKey: any
+
+sendKey = function(isDown: any, keyCode: any)
 	if not keyCode then
 		return false
 	end
@@ -1030,7 +1092,9 @@ local function sendKey(isDown: any, keyCode: any)
 	end)
 end
 
-local function pressMouseButton()
+local pressMouseButton: any
+
+pressMouseButton = function()
 	noteSynthetic()
 	if type(mouse1press) == "function" then
 		local nativeOk = pcall(mouse1press)
@@ -1043,7 +1107,9 @@ local function pressMouseButton()
 	end)
 end
 
-local function releaseMouseButton()
+local releaseMouseButton: any
+
+releaseMouseButton = function()
 	noteSynthetic()
 	if type(mouse1release) == "function" then
 		local nativeOk = pcall(mouse1release)
@@ -1096,7 +1162,7 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 	if not keyCode then
 		return
 	end
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.045, 0.095), 0.02, 1.5)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.04, 0.085), 0.02, 1.5)
 	local token = (tapToken[keyCode] or 0) + 1
 	tapToken[keyCode] = token
 	Input.keyDown(keyCode, hold + 0.3)
@@ -1108,7 +1174,7 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 end
 
 function Input.click(holdSeconds: any)
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.07, 0.13), 0.02, 2)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.06, 0.105), 0.02, 2)
 	mouseToken += 1
 	local token = mouseToken
 	if mouseDown then
@@ -1139,11 +1205,11 @@ function Input.dash(dirKeyCode: any)
 	if temp then
 		Input.keyDown(dir, 0.4)
 	end
-	task.delay(Humanize.range(0.025, 0.055), function()
-		Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.06, 0.11))
+	task.delay(Humanize.range(0.012, 0.03), function()
+		Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.04, 0.075))
 	end)
 	if temp then
-		task.delay(Humanize.range(0.18, 0.26), function()
+		task.delay(Humanize.range(0.11, 0.17), function()
 			if heldKeys[dir] and temp then
 				Input.keyUp(dir)
 			end
@@ -1219,11 +1285,74 @@ local KEY_EVENTS = {
 	[Enum.KeyCode.R] = "R",
 }
 
+local VALID_KEY_CODES = {
+	W = true,
+	A = true,
+	S = true,
+	D = true,
+	Q = true,
+	F = true,
+	Space = true,
+	["1"] = true,
+	["2"] = true,
+	["3"] = true,
+	["4"] = true,
+	G = true,
+	R = true,
+	M1 = true,
+}
+
+local isValidKeyCode: any
+
+isValidKeyCode = function(code: any): boolean
+	return type(code) == "string" and VALID_KEY_CODES[code] == true
+end
+
 local PATTERN_IDS = {
 	"uppercut_1", "uppercut_2", "upper_1_2", "downslam_3",
 	"m1_3_1", "m1_2_2", "m1_3_grasp", "m1_chain_3", "m1_four",
 	"ker_dash", "hook_dash", "side_evade", "counter_prey",
+	"twisted_tech", "kyoto_tech", "kyoto_shiftlock", "reverse_kyoto_tech",
 }
+
+local FOCUS_CATEGORIES = {
+	sideDashes = { "hook_dash", "side_evade" },
+	dashes = { "ker_dash", "hook_dash" },
+	combos = { "m1_chain_3", "m1_four", "m1_3_1", "m1_2_2", "m1_3_grasp" },
+	twistedTech = { "twisted_tech" },
+	kyotoTech = { "kyoto_tech", "kyoto_shiftlock" },
+	reverseKyotoTech = { "reverse_kyoto_tech" },
+	otherGarou = { "uppercut_1", "uppercut_2", "upper_1_2", "downslam_3", "counter_prey" },
+}
+
+local allowedByFocus: any
+
+allowedByFocus = function(patternId: any): any
+	if type(patternId) ~= "string" then
+		return false
+	end
+	local brain = nil
+	if CONFIG ~= nil then
+		brain = CONFIG.Brain
+	end
+	if brain == nil or brain.LearnEverything ~= false then
+		return true
+	end
+	local trainTypes = brain.TrainTypes
+	if type(trainTypes) ~= "table" then
+		return false
+	end
+	for category, ids in pairs(FOCUS_CATEGORIES) do
+		if trainTypes[category] == true then
+			for _, id in ipairs(ids) do
+				if id == patternId then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
 
 local events = {}
 local active = {}
@@ -1237,7 +1366,9 @@ local endedConn = nil
 local heartbeatConn = nil
 local lastSaveAt = 0
 
-local function fsFunction(name: any)
+local fsFunction: any
+
+fsFunction = function(name: any)
 	local ok, fn = pcall(function()
 		local env = _G
 		if type(env) == "table" then
@@ -1263,19 +1394,25 @@ local function fsFunction(name: any)
 	return nil
 end
 
-local function maxEventsValue()
+local maxEventsValue: any
+
+maxEventsValue = function()
 	local cfg = CONFIG.Recorder
 	local n = cfg and tonumber(cfg.MaxEvents) or DEFAULT_MAX_EVENTS
 	return math.clamp(math.floor(n), 64, 20000)
 end
 
-local function minSamplesValue()
+local minSamplesValue: any
+
+minSamplesValue = function()
 	local cfg = CONFIG.Recorder
 	local n = cfg and tonumber(cfg.MinSamples) or DEFAULT_MIN_SAMPLES
 	return math.clamp(math.floor(n), 1, 20)
 end
 
-local function codeOf(inputObject: any)
+local codeOf: any
+
+codeOf = function(inputObject: any)
 	if inputObject == nil then
 		return nil
 	end
@@ -1289,7 +1426,9 @@ local function codeOf(inputObject: any)
 	return KEY_EVENTS[inputObject.KeyCode]
 end
 
-local function guiCapturing()
+local guiCapturing: any
+
+guiCapturing = function()
 	local ok, api = pcall(function()
 		return getgenv().sigmaandskibidifights
 	end)
@@ -1304,7 +1443,9 @@ local function guiCapturing()
 	return okCap and capturing == true
 end
 
-local function canRecord()
+local canRecord: any
+
+canRecord = function()
 	if not started then
 		return false
 	end
@@ -1327,7 +1468,9 @@ local function canRecord()
 	return true
 end
 
-local function syntheticBlocked(now: any)
+local syntheticBlocked: any
+
+syntheticBlocked = function(now: any)
 	local untilAt = 0
 	if Input ~= nil then
 		untilAt = tonumber(Input.syntheticUntil) or 0
@@ -1335,7 +1478,9 @@ local function syntheticBlocked(now: any)
 	return now < untilAt
 end
 
-local function trimEvents()
+local trimEvents: any
+
+trimEvents = function()
 	local maxEvents = maxEventsValue()
 	if #events <= maxEvents then
 		return
@@ -1348,7 +1493,9 @@ local function trimEvents()
 	events = kept
 end
 
-local function onBegan(inputObject: any, gameProcessed: any)
+local onBegan: any
+
+onBegan = function(inputObject: any, gameProcessed: any)
 	if gameProcessed then
 		return
 	end
@@ -1371,7 +1518,9 @@ local function onBegan(inputObject: any, gameProcessed: any)
 	minedDirty = true
 end
 
-local function onEnded(inputObject: any, gameProcessed: any)
+local onEnded: any
+
+onEnded = function(inputObject: any, gameProcessed: any)
 	local code = codeOf(inputObject)
 	if code == nil then
 		return
@@ -1394,7 +1543,9 @@ local function onEnded(inputObject: any, gameProcessed: any)
 	dirty = true
 end
 
-local function readSave()
+local readSave: any
+
+readSave = function()
 	local readFn = fsFunction("readfile")
 	if readFn == nil then
 		return nil
@@ -1419,7 +1570,9 @@ local function readSave()
 	return decoded
 end
 
-local function sanitizeLoaded(decoded: any)
+local sanitizeLoaded: any
+
+sanitizeLoaded = function(decoded: any)
 	if type(decoded) ~= "table" or decoded.version ~= SAVE_VERSION then
 		return false
 	end
@@ -1440,7 +1593,7 @@ local function sanitizeLoaded(decoded: any)
 			local t = tonumber(item.t)
 			local k = item.k
 			local hold = tonumber(item.hold) or 0
-			if t ~= nil and t == t and t ~= math.huge and t ~= -math.huge and type(k) == "string" and (#k == 1 or k == "Space" or k == "M1") then
+			if t ~= nil and t == t and t ~= math.huge and t ~= -math.huge and isValidKeyCode(k) then
 				if hold ~= hold or hold == math.huge or hold == -math.huge then
 					hold = 0
 				end
@@ -1454,6 +1607,7 @@ local function sanitizeLoaded(decoded: any)
 	end
 	if #clean == 0 then
 		events = {}
+		active = {}
 		return true
 	end
 	local shift = os.clock() - maxT - 0.25
@@ -1465,7 +1619,9 @@ local function sanitizeLoaded(decoded: any)
 	return true
 end
 
-local function median(values: any)
+local median: any
+
+median = function(values: any)
 	local n = #values
 	if n == 0 then
 		return nil
@@ -1485,7 +1641,9 @@ local function median(values: any)
 	return (values[n // 2] + values[n // 2 + 1]) * 0.5
 end
 
-local function newCounter()
+local newCounter: any
+
+newCounter = function()
 	local counts = {}
 	local timings = {
 		m1Gap = {},
@@ -1493,24 +1651,35 @@ local function newCounter()
 		upperS1 = {},
 		upperS2 = {},
 		downslamS3 = {},
+		twistedDashDelay = {},
+		kyotoCancel = {},
+		reverseKyotoWait = {},
 	}
 	return counts, timings
 end
 
-local function nextEventAfter(source: any, startIndex: any, accepted: any, maxGap: any)
+local nextEventAfter: any
+
+nextEventAfter = function(source: any, startIndex: any, accepted: any, maxGap: any)
 	for i = startIndex + 1, #source do
 		local item = source[i]
 		if item.t - source[startIndex].t > maxGap then
 			break
 		end
-		if accepted[item.k] then
+		if type(accepted) == "function" then
+			if accepted(item) then
+				return item
+			end
+		elseif type(accepted) == "table" and accepted[item.k] then
 			return item
 		end
 	end
 	return nil
 end
 
-local function nextEventOfKey(source: any, startIndex: any, key: any, maxGap: any)
+local nextEventOfKey: any
+
+nextEventOfKey = function(source: any, startIndex: any, key: any, maxGap: any)
 	for i = startIndex + 1, #source do
 		local item = source[i]
 		if item.t - source[startIndex].t > maxGap then
@@ -1523,13 +1692,16 @@ local function nextEventOfKey(source: any, startIndex: any, key: any, maxGap: an
 	return nil
 end
 
-local function heldAt(source: any, key: any, at: any)
+local heldAt: any
+
+heldAt = function(source: any, key: any, at: any, window: any)
+	local lookback = window or 0.7
 	for i = #source, 1, -1 do
 		local item = source[i]
 		if item.t > at + 0.03 then
 			continue
 		end
-		if item.t < at - 0.7 then
+		if item.t < at - lookback then
 			break
 		end
 		if item.k == key then
@@ -1542,7 +1714,34 @@ local function heldAt(source: any, key: any, at: any)
 	return false
 end
 
-local function spacePressFor(source: any, m1Event: any)
+local HELD_WINDOW = 5.1
+
+local directionHeld: any
+
+directionHeld = function(source: any, at: any): any
+	return heldAt(source, "W", at, HELD_WINDOW) or heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
+end
+
+local sideOrBackHeld: any
+
+sideOrBackHeld = function(source: any, at: any): any
+	return heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
+end
+
+local firstEventInWindow: any
+
+firstEventInWindow = function(source: any, key: any, minT: any, maxT: any): any
+	for _, item in ipairs(source) do
+		if item.k == key and item.t >= minT and item.t <= maxT then
+			return item
+		end
+	end
+	return nil
+end
+
+local spacePressFor: any
+
+spacePressFor = function(source: any, m1Event: any)
 	local best = nil
 	for i = #source, 1, -1 do
 		local item = source[i]
@@ -1562,7 +1761,9 @@ local function spacePressFor(source: any, m1Event: any)
 	return best
 end
 
-local function analyze()
+local analyze: any
+
+analyze = function()
 	if not minedDirty and mined ~= nil then
 		return mined
 	end
@@ -1680,6 +1881,80 @@ local function analyze()
 			end
 		end
 	end
+	for runIndex, run in ipairs(runs) do
+		if #run >= 4 then
+			local m4 = run[4]
+			local nextRun = runs[runIndex + 1]
+			local limit = nextRun ~= nil and nextRun[1].t or math.huge
+			local chosenQ = nil
+			for _, item in ipairs(events) do
+				if item.k == "Q" and item.t >= m4.t + 0.02 and item.t <= math.min(m4.t + 0.55, limit) then
+					if heldAt(events, "W", item.t, HELD_WINDOW) or not directionHeld(events, item.t) then
+						if chosenQ == nil or item.t < chosenQ.t then
+							chosenQ = item
+						end
+					end
+				end
+			end
+			if chosenQ ~= nil then
+				counts.twisted_tech = (counts.twisted_tech or 0) + 1
+				timings.twistedDashDelay[#timings.twistedDashDelay + 1] = chosenQ.t - m4.t
+			end
+		end
+	end
+	for runIndex, run in ipairs(runs) do
+		if #run >= 3 then
+			local nextRun = runs[runIndex + 1]
+			local limit = math.huge
+			if nextRun ~= nil then
+				limit = nextRun[1].t
+			end
+			local lastHit = run[#run]
+			local one = firstEventInWindow(events, "1", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
+			if one ~= nil then
+				local two = firstEventInWindow(events, "2", one.t + 0.35, math.min(one.t + 2.9, limit))
+				if two ~= nil then
+					local techQ = nil
+					local techDist = nil
+					local shiftQ = nil
+					local shiftDist = nil
+					for _, item in ipairs(events) do
+						if item.k == "Q" then
+							if item.t >= one.t + 0.25 and item.t <= math.min(two.t + 0.25, limit) and sideOrBackHeld(events, item.t) then
+								local dist = math.abs(item.t - two.t)
+								if techDist == nil or dist < techDist then
+									techQ = item
+									techDist = dist
+								end
+							end
+							if item.t >= one.t and item.t <= limit and math.abs(item.t - two.t) <= 0.22 and not directionHeld(events, item.t) then
+								local dist = math.abs(item.t - two.t)
+								if shiftDist == nil or dist < shiftDist then
+									shiftQ = item
+									shiftDist = dist
+								end
+							end
+						end
+					end
+					if techQ ~= nil then
+						counts.kyoto_tech = (counts.kyoto_tech or 0) + 1
+						timings.kyotoCancel[#timings.kyotoCancel + 1] = two.t - one.t
+					end
+					if shiftQ ~= nil then
+						counts.kyoto_shiftlock = (counts.kyoto_shiftlock or 0) + 1
+					end
+				end
+			end
+			local two = firstEventInWindow(events, "2", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
+			if two ~= nil then
+				local reverseOne = firstEventInWindow(events, "1", two.t + 0.4, math.min(two.t + 2.9, limit))
+				if reverseOne ~= nil then
+					counts.reverse_kyoto_tech = (counts.reverse_kyoto_tech or 0) + 1
+					timings.reverseKyotoWait[#timings.reverseKyotoWait + 1] = reverseOne.t - two.t
+				end
+			end
+		end
+	end
 	local recentActionAt = -99
 	for index, item in ipairs(events) do
 		if item.k == "M1" or item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Space" then
@@ -1697,7 +1972,8 @@ local function analyze()
 					counts.side_evade = (counts.side_evade or 0) + 1
 				end
 			end
-		elseif item.k == "4" then
+		end
+		if item.k == "4" then
 			counts.counter_prey = (counts.counter_prey or 0) + 1
 		end
 		if item.k == "G" or item.k == "R" then
@@ -1724,6 +2000,9 @@ function Recorder.planBonus(planId: any)
 	if type(planId) ~= "string" then
 		return 0
 	end
+	if not allowedByFocus(planId) then
+		return 0
+	end
 	local result = analyze()
 	local count = tonumber(result.counts[planId]) or 0
 	local minSamples = minSamplesValue()
@@ -1738,9 +2017,11 @@ function Recorder.getPatterns()
 	local result = analyze()
 	local out = {}
 	for _, id in ipairs(PATTERN_IDS) do
-		local count = tonumber(result.counts[id]) or 0
-		if count > 0 then
-			out[id] = count
+		if allowedByFocus(id) then
+			local count = tonumber(result.counts[id]) or 0
+			if count > 0 then
+				out[id] = count
+			end
 		end
 	end
 	return out
@@ -1799,7 +2080,8 @@ function Recorder.clear()
 	mined = nil
 	minedDirty = true
 	dirty = true
-	return Recorder.save()
+	Recorder.save()
+	return true
 end
 
 Recorder.reset = Recorder.clear
@@ -1810,11 +2092,13 @@ function Recorder.getStats()
 	local patternCount = 0
 	local sampleCount = 0
 	for _, id in ipairs(PATTERN_IDS) do
-		local count = tonumber(result.counts[id]) or 0
-		if count >= minSamples then
-			patternCount += 1
+		if allowedByFocus(id) then
+			local count = tonumber(result.counts[id]) or 0
+			if count >= minSamples then
+				patternCount += 1
+			end
+			sampleCount += count
 		end
-		sampleCount += count
 	end
 	local timingCount = 0
 	for _ in pairs(result.timings) do
@@ -1830,6 +2114,84 @@ function Recorder.getStats()
 		samples = sampleCount,
 		timings = timingCount,
 	}
+end
+
+function Recorder.getEvents()
+	local out = {}
+	for index, item in ipairs(events) do
+		out[index] = { t = item.t, k = item.k, hold = item.hold }
+	end
+	return out
+end
+
+function Recorder.exportReplay()
+	local out = {}
+	local firstT = #events > 0 and events[1].t or 0
+	local duration = 0
+	for index, item in ipairs(events) do
+		local t = math.max(0, item.t - firstT)
+		if t > duration then
+			duration = t
+		end
+		out[index] = { t = t, k = item.k, hold = item.hold }
+	end
+	return {
+		format = "ssf-replay",
+		version = 1,
+		exportedAt = os.time(),
+		eventCount = #out,
+		duration = duration,
+		events = out,
+	}
+end
+
+function Recorder.importReplay(decoded: any): (boolean, string)
+	if type(decoded) ~= "table" then
+		return false, "Invalid replay data."
+	end
+	if decoded.format ~= "ssf-replay" then
+		return false, "Unsupported replay format."
+	end
+	if tonumber(decoded.version) ~= 1 then
+		return false, "Unsupported replay version."
+	end
+	local raw = decoded.events
+	if type(raw) ~= "table" or #raw == 0 then
+		return false, "Replay has no events."
+	end
+	local cleanRaw = {}
+	local maxCount = maxEventsValue()
+	local startIndex = 1
+	if #raw > maxCount then
+		startIndex = #raw - maxCount + 1
+	end
+	for index = startIndex, #raw do
+		local item = raw[index]
+		if type(item) ~= "table" then
+			return false, "Replay has invalid events."
+		end
+		local t = tonumber(item.t)
+		local k = item.k
+		local hold = tonumber(item.hold) or 0
+		if t == nil or t ~= t or t == math.huge or t == -math.huge or t < 0 or not isValidKeyCode(k) then
+			return false, "Replay has invalid events."
+		end
+		if hold ~= hold or hold == math.huge or hold == -math.huge then
+			hold = 0
+		end
+		cleanRaw[#cleanRaw + 1] = { t = t, k = k, hold = math.clamp(hold, 0, 5) }
+	end
+	if #cleanRaw == 0 then
+		return false, "Replay has no valid events."
+	end
+	local ok = sanitizeLoaded({ version = SAVE_VERSION, events = cleanRaw })
+	if not ok then
+		return false, "Replay could not be loaded."
+	end
+	minedDirty = true
+	dirty = true
+	pcall(Recorder.save)
+	return true, string.format("Imported %d replay events.", #events)
 end
 
 function Recorder.setEnabled(value: any)
@@ -1936,7 +2298,9 @@ end
 local lastPing = 0
 local pingItem: any = (Stats :: any).PerformanceStats and (Stats :: any).PerformanceStats.Ping
 
-local function pingMilliseconds()
+local pingMilliseconds: any
+
+pingMilliseconds = function()
     if pingItem then
         local read, value = pcall(pingItem.GetValue, pingItem)
         if read then
@@ -1948,11 +2312,15 @@ end
 
 pingMilliseconds()
 
-local function flat(vector: any)
+local flat: any
+
+flat = function(vector: any)
     return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function rootOf(character: any)
+local rootOf: any
+
+rootOf = function(character: any)
     return character and character:FindFirstChild("HumanoidRootPart")
 end
 
@@ -2124,11 +2492,15 @@ local moveData = {
 local moves = {}
 local byAnimation = {}
 
-local function addMove(move: any)
+local addMove: any
+
+addMove = function(move: any)
     byAnimation[move.animation] = move
 end
 
-local function boxFor(character: any, weapon: any, number: any)
+local boxFor: any
+
+boxFor = function(character: any, weapon: any, number: any)
     local entry = moveData.boxes.characters[character]
     entry = weapon and entry[weapon] or entry
     return {
@@ -2155,7 +2527,9 @@ for character, entries in moveData.characters do
     end
 end
 
-local function widestBack()
+local widestBack: any
+
+widestBack = function()
     local widest = 0
     for _, entry in moveData.boxes.characters do
         if entry.back then
@@ -2260,16 +2634,22 @@ do
     end
 end
 
-local function communicate()
+local communicate: any
+
+communicate = function()
     local character = LocalPlayer.Character
     return character and character:FindFirstChild("Communicate")
 end
 
-local function userHoldsBlock()
+local userHoldsBlock: any
+
+userHoldsBlock = function()
     return UserInputService:IsKeyDown(BLOCK_KEY) and not UserInputService:GetFocusedTextBox()
 end
 
-local function canAct(character: any)
+local canAct: any
+
+canAct = function(character: any)
     if not actionCheck then
         return true
     end
@@ -2283,7 +2663,9 @@ end
 
 block.canBlock = canAct
 
-local function canRetry(character: any)
+local canRetry: any
+
+canRetry = function(character: any)
     if not character then
         return false
     end
@@ -2293,14 +2675,18 @@ local function canRetry(character: any)
     return canAct(character)
 end
 
-local function press(remote: any, retry: any)
+local press: any
+
+press = function(remote: any, retry: any)
     remote:FireServer({Tick = 1, Goal = "KeyPress", Key = BLOCK_KEY, MousePos = Mouse.Hit})
     if block.onPress then
         block.onPress(retry)
     end
 end
 
-local function releaseKey()
+local releaseKey: any
+
+releaseKey = function()
     pressed = false
     if userHoldsBlock() then
         return false
@@ -2333,7 +2719,9 @@ function block.hold(seconds: any)
     return true
 end
 
-local function endBlock(reacted: any)
+local endBlock: any
+
+endBlock = function(reacted: any)
     if releaseKey() and reacted and block.onReacted then
         block.onReacted()
     end
@@ -2355,7 +2743,9 @@ function block.isPressed()
     return pressed
 end
 
-local function onBlockHeartbeat()
+local onBlockHeartbeat: any
+
+onBlockHeartbeat = function()
     if not pressed then
         return
     end
@@ -2410,7 +2800,9 @@ local threatEpoch = 0
 local watcherConnections = {}
 local watcherTokens = {}
 
-local function connectThreat(signal: any, callback: any)
+local connectThreat: any
+
+connectThreat = function(signal: any, callback: any)
     local connection = signal:Connect(callback)
     if not threatsActive then
         connection:Disconnect()
@@ -2419,11 +2811,15 @@ local function connectThreat(signal: any, callback: any)
     table.insert(threatConnections, connection)
 end
 
-local function watcherAlive(character: any, epoch: any, token: any)
+local watcherAlive: any
+
+watcherAlive = function(character: any, epoch: any, token: any)
     return epoch == threatEpoch and threatsActive and watcherTokens[character] == token and character.Parent ~= nil
 end
 
-local function dropWatcher(character: any)
+local dropWatcher: any
+
+dropWatcher = function(character: any)
     watcherTokens[character] = nil
     local connections = watcherConnections[character]
     if connections then
@@ -2434,7 +2830,9 @@ local function dropWatcher(character: any)
     end
 end
 
-local function connectWatcher(character: any, epoch: any, token: any, signal: any, callback: any)
+local connectWatcher: any
+
+connectWatcher = function(character: any, epoch: any, token: any, signal: any, callback: any)
     if not watcherAlive(character, epoch, token) then
         return
     end
@@ -2458,20 +2856,28 @@ local decisions = {}
 
 local FORWARD_DASH_ATTRIBUTE = "JustForwardDashed"
 
-local function isDashAttribute(name: any)
+local isDashAttribute: any
+
+isDashAttribute = function(name: any)
     return name == FORWARD_DASH_ATTRIBUTE
 end
 
-local function frameYaw(frame: any)
+local frameYaw: any
+
+frameYaw = function(frame: any)
     local look = frame.LookVector
     return math.atan2(-look.X, -look.Z)
 end
 
-local function wrapAngle(angle: any)
+local wrapAngle: any
+
+wrapAngle = function(angle: any)
     return (angle + math.pi) % (2 * math.pi) - math.pi
 end
 
-local function trackMotion()
+local trackMotion: any
+
+trackMotion = function()
     if not threatsActive then
         return
     end
@@ -2492,7 +2898,9 @@ local function trackMotion()
     end
 end
 
-local function estimateMotion(model: any, now: any)
+local estimateMotion: any
+
+estimateMotion = function(model: any, now: any)
     local history = motion[model]
     local newest = history and history[#history]
     if not newest then
@@ -2514,26 +2922,36 @@ local function estimateMotion(model: any, now: any)
     return velocity, math.clamp(turn, -MAX_TURN_RATE, MAX_TURN_RATE)
 end
 
-local function fasterOf(measured: any, reported: any)
+local fasterOf: any
+
+fasterOf = function(measured: any, reported: any)
     return reported.Magnitude > measured.Magnitude and reported or measured
 end
 
-local function predictFrame(root: any, velocity: any, turn: any, horizon: any)
+local predictFrame: any
+
+predictFrame = function(root: any, velocity: any, turn: any, horizon: any)
     local angle = math.clamp(turn * horizon, -MAX_TURN, MAX_TURN)
     return CFrame.new(root.Position + velocity * horizon) * CFrame.Angles(0, angle, 0) * root.CFrame.Rotation
 end
 
-local function inRange(minePosition: any, theirPosition: any, box: any)
+local inRange: any
+
+inRange = function(minePosition: any, theirPosition: any, box: any)
     return (minePosition - theirPosition).Magnitude <= box.forward + MARGIN
 end
 
-local function insideBox(frame: any, position: any, box: any)
+local insideBox: any
+
+insideBox = function(frame: any, position: any, box: any)
     local offset = frame:PointToObjectSpace(position)
     local forward = -offset.Z
     return forward >= -box.back and forward <= box.forward + MARGIN and math.abs(offset.X) <= box.side + MARGIN / 2
 end
 
-local function inReachBox(character: any, frame: any, shift: any, box: any)
+local inReachBox: any
+
+inReachBox = function(character: any, frame: any, shift: any, box: any)
     local found = false
     for _, part in character:GetChildren() do
         if part:IsA("BasePart") and part.Name:sub(1, #HITBOX_PREFIX) == HITBOX_PREFIX then
@@ -2546,18 +2964,24 @@ local function inReachBox(character: any, frame: any, shift: any, box: any)
     return not found and insideBox(frame, rootOf(character).Position + shift, box)
 end
 
-local function reaches(character: any, frame: any, shift: any, box: any)
+local reaches: any
+
+reaches = function(character: any, frame: any, shift: any, box: any)
     if CONFIG.AutoBlock.facingCheck then
         return inReachBox(character, frame, shift, box)
     end
     return inRange(rootOf(character).Position + shift, frame.Position, box)
 end
 
-local function inDashLane(distance: any, dash: any)
+local inDashLane: any
+
+inDashLane = function(distance: any, dash: any)
     return distance >= dash.forwardMin and distance <= dash.forwardMax + MARGIN
 end
 
-local function facesToward(frame: any, from: any, target: any, limit: any)
+local facesToward: any
+
+facesToward = function(frame: any, from: any, target: any, limit: any)
     local look = flat(frame.LookVector)
     local offset = flat(target - from)
     if offset.Magnitude < 0.1 or look.Magnitude < 0.1 then
@@ -2566,7 +2990,9 @@ local function facesToward(frame: any, from: any, target: any, limit: any)
     return look.Unit:Dot(offset.Unit) >= math.cos(limit)
 end
 
-local function dashFacesMe(threat: any, mine: any, theirs: any, now: any)
+local dashFacesMe: any
+
+dashFacesMe = function(threat: any, mine: any, theirs: any, now: any)
     local limit = math.rad(threat.move.dash.facing)
     if facesToward(theirs.CFrame, theirs.Position, mine.Position, limit) then
         return true
@@ -2578,7 +3004,9 @@ local function dashFacesMe(threat: any, mine: any, theirs: any, now: any)
     return facesToward(predicted, predicted.Position, mine.Position + flat(mine.AssemblyLinearVelocity) * horizon, limit)
 end
 
-local function inCloseSnap(mine: any, theirs: any, box: any)
+local inCloseSnap: any
+
+inCloseSnap = function(mine: any, theirs: any, box: any)
     local offset = flat(mine.Position - theirs.Position)
     if offset.Magnitude > box.forward + moveData.closeSnap.extra + MARGIN then
         return false
@@ -2586,7 +3014,9 @@ local function inCloseSnap(mine: any, theirs: any, box: any)
     return facesToward(theirs.CFrame, theirs.Position, mine.Position, math.rad(moveData.closeSnap.angle))
 end
 
-local function resolve(threat: any)
+local resolve: any
+
+resolve = function(threat: any)
     local now = os.clock()
     local mine, theirs = rootOf(LocalPlayer.Character), rootOf(threat.character)
     local facingCheck = CONFIG.AutoBlock.facingCheck
@@ -2640,7 +3070,9 @@ local KIND_FLAGS = {
     bindingCloth = "blockBindingCloth",
 }
 
-local function openDecision(character: any, move: any, track: any)
+local openDecision: any
+
+openDecision = function(character: any, move: any, track: any)
     local c: any = CONFIG.AutoBlock
     if not (threatsActive and c.Enabled) then
         return
@@ -2663,7 +3095,9 @@ local function openDecision(character: any, move: any, track: any)
     end
 end
 
-local function resolvePending()
+local resolvePending: any
+
+resolvePending = function()
     if not threatsActive then
         return
     end
@@ -2674,7 +3108,9 @@ local function resolvePending()
     end
 end
 
-local function watchAttacker(character: any, epoch: any, token: any)
+local watchAttacker: any
+
+watchAttacker = function(character: any, epoch: any, token: any)
     connectWatcher(character, epoch, token, character.AttributeChanged, function(name: any)
         if watcherAlive(character, epoch, token) and isDashAttribute(name) then
             dashAt[character] = os.clock()
@@ -2710,7 +3146,8 @@ function threats.start(callbacks: any)
     threatsActive = true
     threatEpoch += 1
     local epoch = threatEpoch
-    local function consider(character: any)
+    local consider: any
+    consider = function(character: any)
         if character ~= LocalPlayer.Character and character:IsA("Model") then
             dropWatcher(character)
             local token = {}
@@ -2761,14 +3198,18 @@ local reaction = {}
 local attributeConnection: RBXScriptConnection? = nil
 local characterConnection: RBXScriptConnection? = nil
 
-local function disconnectAttribute()
+local disconnectAttribute: any
+
+disconnectAttribute = function()
     if attributeConnection then
         attributeConnection:Disconnect()
         attributeConnection = nil
     end
 end
 
-local function watchReaction(character: any, onReaction: any)
+local watchReaction: any
+
+watchReaction = function(character: any, onReaction: any)
     disconnectAttribute()
     attributeConnection = character:GetAttributeChangedSignal("BlockReact"):Connect(function()
         if math.abs(character:GetAttribute("BlockReact") or 0) > 0 then
@@ -2845,19 +3286,27 @@ local rotateEnabled, selectedMethod = false, rotate.methods[1]
 local session
 local controllers
 
-local function yawOf(direction: any)
+local yawOf: any
+
+yawOf = function(direction: any)
     return math.atan2(-direction.X, -direction.Z)
 end
 
-local function isCameraInput(object: any)
+local isCameraInput: any
+
+isCameraInput = function(object: any)
     return type(rawget(object, "getRotation")) == "function" and type(rawget(object, "getZoomDelta")) == "function"
 end
 
-local function isCameraModule(object: any)
+local isCameraModule: any
+
+isCameraModule = function(object: any)
     return rawget(object, "activeMouseLockController") ~= nil and rawget(object, "cameraTypeChangedConn") ~= nil
 end
 
-local function findCameraControllers()
+local findCameraControllers: any
+
+findCameraControllers = function()
     local found = {} :: {input: any, module: any}
     local scanned, objects = pcall(function()
         return getgc(true)
@@ -2877,7 +3326,9 @@ local function findCameraControllers()
     return found
 end
 
-local function predictedPosition(aim: any)
+local predictedPosition: any
+
+predictedPosition = function(aim: any)
     local lead = math.clamp(pingMilliseconds() / 1000, MIN_LEAD, MAX_LEAD) + LAG
     if CONFIG.AutoBlock.Humanize then
         lead = math.max(MIN_LEAD, lead + Human.jitter(AIM_LEAD_JITTER))
@@ -2894,7 +3345,9 @@ local function predictedPosition(aim: any)
     return aim.Position + shift
 end
 
-local function steering(character: any)
+local steering: any
+
+steering = function(character: any)
     local root = rootOf(character)
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if root and humanoid and not character:FindFirstChild("Ragdoll") then
@@ -2903,7 +3356,9 @@ local function steering(character: any)
     return nil
 end
 
-local function newAutoRotateLock()
+local newAutoRotateLock: any
+
+newAutoRotateLock = function()
     local locked, original
     return {
         hold = function(humanoid: any)
@@ -2934,7 +3389,9 @@ function constructors.BodyGyro()
     local autoRotate = newAutoRotateLock()
     local heldRoot, heldRotation, beforePhysics
 
-    local function idle()
+    local idle: any
+
+    idle = function()
         heldRoot, heldRotation = nil, nil
         if beforePhysics then
             beforePhysics:Disconnect()
@@ -2944,7 +3401,9 @@ function constructors.BodyGyro()
         gyro.Parent = nil
     end
 
-    local function holdHeading(root: any, heading: any)
+    local holdHeading: any
+
+    holdHeading = function(root: any, heading: any)
         heldRoot, heldRotation = root, heading.Rotation
         if not beforePhysics then
             beforePhysics = RunService.PreSimulation:Connect(function()
@@ -2988,7 +3447,9 @@ function constructors.Camera()
     local original = input and input.getRotation
     local pending, locking = Vector2.zero, false
 
-    local function hook(...)
+    local hook: any
+
+    hook = function(...)
         local rotation = original(...)
         if typeof(rotation) ~= "Vector2" then
             return rotation
@@ -3007,18 +3468,24 @@ function constructors.Camera()
 
     local engaged, seenLocked, stopped = false, false, false
 
-    local function shiftlockOn()
+    local shiftlockOn: any
+
+    shiftlockOn = function()
         return UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
     end
 
-    local function toggleMouseLock()
+    local toggleMouseLock: any
+
+    toggleMouseLock = function()
         local controller = module and module.activeMouseLockController
         if type(controller) == "table" and not controller:GetIsMouseLocked() then
             controller:OnMouseLockToggled()
         end
     end
 
-    local function holdShiftlock()
+    local holdShiftlock: any
+
+    holdShiftlock = function()
         if not engaged then
             engaged = true
             if not shiftlockOn() then
@@ -3033,17 +3500,23 @@ function constructors.Camera()
         return not stopped
     end
 
-    local function drop()
+    local drop: any
+
+    drop = function()
         locking = false
         pending = Vector2.zero
     end
 
-    local function idle()
+    local idle: any
+
+    idle = function()
         engaged, seenLocked, stopped = false, false, false
         drop()
     end
 
-    local function aimCamera(camera: any, origin: any, point: any)
+    local aimCamera: any
+
+    aimCamera = function(camera: any, origin: any, point: any)
         local wanted = flat(point - origin)
         if wanted.Magnitude < MIN_OFFSET then
             return
@@ -3081,7 +3554,10 @@ function constructors.Camera()
 end
 
 
-local function stopSession()
+local stopSession: any
+
+
+stopSession = function()
     if session then
         RunService:UnbindFromRenderStep(BINDING)
         session.release()
@@ -3089,7 +3565,9 @@ local function stopSession()
     end
 end
 
-local function stepSession()
+local stepSession: any
+
+stepSession = function()
     if not running or not CONFIG.AutoBlock.Enabled or not CONFIG.AutoBlock.rotate then
         stopSession()
         return
@@ -3099,7 +3577,9 @@ local function stepSession()
     end
 end
 
-local function startSession()
+local startSession: any
+
+startSession = function()
     stopSession()
     local c = CONFIG.AutoBlock
     if not (running and c.Enabled and c.rotate and rotateEnabled) then
@@ -3175,7 +3655,10 @@ function physics.stop()
 end
 
 
-local function aliveCharacter()
+local aliveCharacter: any
+
+
+aliveCharacter = function()
     local character = LocalPlayer.Character
     if not character or not character.Parent then
         return nil
@@ -3193,7 +3676,9 @@ function autoM1.remember(attacker: any)
     blockedAttacker = attacker
 end
 
-local function counterRange()
+local counterRange: any
+
+counterRange = function()
     local c = CONFIG.AutoBlock
     local a = tonumber(c.CounterDelayMin) or 0
     local b = tonumber(c.CounterDelayMax) or 0
@@ -3283,7 +3768,9 @@ local interrupts = {}
 local holds = {}
 local holdConnections = {}
 
-local function dropHold(token: any)
+local dropHold: any
+
+dropHold = function(token: any)
     holds[token] = nil
     local connection = holdConnections[token]
     if connection then
@@ -3292,7 +3779,9 @@ local function dropHold(token: any)
     end
 end
 
-local function pruneHolds(now: any)
+local pruneHolds: any
+
+pruneHolds = function(now: any)
     for token, endsAt in holds do
         if endsAt <= now then
             dropHold(token)
@@ -3300,7 +3789,9 @@ local function pruneHolds(now: any)
     end
 end
 
-local function holdsRemain()
+local holdsRemain: any
+
+holdsRemain = function()
     local now = os.clock()
     for token, endsAt in holds do
         if endsAt <= now then
@@ -3369,7 +3860,8 @@ function consecutivePunches.follow(character: any, barrage: any, track: any, not
     local connections = {}
     followers[character] = connections
     local gen = generation
-    local function finish()
+    local finish: any
+    finish = function()
         if gen ~= generation or followers[character] ~= connections then
             return
         end
@@ -3417,7 +3909,8 @@ function lethalWhirlwindStream.follow(character: any, stream: any, track: any, l
     streamFollowers[character] = connections
     local gen = generation
     local started = false
-    local function finish()
+    local finish: any
+    finish = function()
         if gen ~= generation or streamFollowers[character] ~= connections then
             return
         end
@@ -3425,7 +3918,8 @@ function lethalWhirlwindStream.follow(character: any, stream: any, track: any, l
         rotate.release(character)
         block.release()
     end
-    local function followUp(sequel: any)
+    local followUp: any
+    followUp = function(sequel: any)
         started = true
         table.insert(connections, sequel.Stopped:Once(function()
             task.delay(stream.settle, finish)
@@ -3487,7 +3981,8 @@ function bindingCloth.follow(character: any, cloth: any, track: any, lifetime: a
     clothFollowers[character] = connections
     local gen = generation
     local grabbed = false
-    local function finish(counter: any)
+    local finish: any
+    finish = function(counter: any)
         if gen ~= generation or clothFollowers[character] ~= connections then
             return
         end
@@ -3499,7 +3994,8 @@ function bindingCloth.follow(character: any, cloth: any, track: any, lifetime: a
             block.cancel()
         end
     end
-    local function onGrab()
+    local onGrab: any
+    onGrab = function()
         grabbed = true
         finish(false)
     end
@@ -3540,13 +4036,18 @@ function bindingCloth.stop()
 end
 
 
-local function stopFollowers()
+local stopFollowers: any
+
+
+stopFollowers = function()
     consecutivePunches.stop()
     lethalWhirlwindStream.stop()
     bindingCloth.stop()
 end
 
-local function applyReaction(record: any)
+local applyReaction: any
+
+applyReaction = function(record: any)
     local character = record.character
     if pendingReactions[character] ~= record then
         return
@@ -3597,7 +4098,9 @@ local function applyReaction(record: any)
     end
 end
 
-local function onThreat(character: any, move: any, hitAt: any, endsAt: any, track: any)
+local onThreat: any
+
+onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: any)
     local c = CONFIG.AutoBlock
     if not (running and c.Enabled) then
         return
@@ -3663,7 +4166,9 @@ local function onThreat(character: any, move: any, hitAt: any, endsAt: any, trac
     end
 end
 
-local function onReaction()
+local onReaction: any
+
+onReaction = function()
     if not running or not CONFIG.AutoBlock.Enabled then
         return
     end
@@ -3676,7 +4181,10 @@ local function onReaction()
 end
 
 
-local function suspend()
+local suspend: any
+
+
+suspend = function()
     generation += 1
     table.clear(pendingReactions)
     blockedAttacker = nil
@@ -3687,11 +4195,15 @@ local function suspend()
     physics.stop()
 end
 
-local function resolveRotateMethod(value: any)
+local resolveRotateMethod: any
+
+resolveRotateMethod = function(value: any)
     return constructors[value] and value or rotate.methods[1]
 end
 
-local function applyRuntimeState()
+local applyRuntimeState: any
+
+applyRuntimeState = function()
     if not running then
         return
     end
@@ -3828,7 +4340,7 @@ local Recorder = SSF.Recorder
 local FOLDER = "SigmaAndSkibidiFights"
 local SAVE_PATH = FOLDER .. "/brain_v2.json"
 local LEGACY_PATH = FOLDER .. "/brain_v1.json"
-local DECISION_INTERVAL = 1 / 15
+local DECISION_INTERVAL = 1 / 30
 local UPDATE_INTERVAL = 0.52
 local UNTRUSTED_BONUS = 0.05
 local MAX_CONTEXTS = 256
@@ -3844,6 +4356,7 @@ local D = Enum.KeyCode.D
 local Q = Enum.KeyCode.Q
 local FKEY = Enum.KeyCode.F
 local SPACE = Enum.KeyCode.Space
+local LEFTSHIFT = Enum.KeyCode.LeftShift
 
 local MOVE_SET = {
 	[W] = true,
@@ -3857,6 +4370,34 @@ local SKILL_KEYS = {
 	LethalWhirlwind = Enum.KeyCode.Two,
 	HuntersGrasp = Enum.KeyCode.Three,
 	PreysPeril = Enum.KeyCode.Four,
+}
+
+local PLAN_CATEGORIES = {
+	hook_dash = { "sideDashes", "dashes" },
+	side_evade = { "sideDashes" },
+	ker_dash = { "dashes" },
+	m1_chain_3 = { "combos" },
+	m1_four = { "combos" },
+	m1_3_1 = { "combos" },
+	m1_2_2 = { "combos" },
+	m1_3_grasp = { "combos" },
+	twisted_tech = { "twistedTech" },
+	kyoto_tech = { "kyotoTech" },
+	kyoto_shiftlock = { "kyotoTech" },
+	reverse_kyoto_tech = { "reverseKyotoTech" },
+	uppercut_1 = { "otherGarou" },
+	uppercut_2 = { "otherGarou" },
+	upper_1_2 = { "otherGarou" },
+	downslam_3 = { "otherGarou" },
+	counter_prey = { "otherGarou" },
+}
+
+local UTILITY_PLANS = {
+	guard_approach = true,
+	approach = true,
+	strafe_guard = true,
+	retreat_guard = true,
+	bait_guard = true,
 }
 
 local DEFAULT_SKILL_CD = {
@@ -3878,27 +4419,37 @@ local ATTACK_ROLES = {
 	punish = true,
 }
 
-local function flat(vector: any)
+local flat: any
+
+flat = function(vector: any)
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function wrapAngle(angle: any)
+local wrapAngle: any
+
+wrapAngle = function(angle: any)
 	return (angle + math.pi) % (math.pi * 2) - math.pi
 end
 
-local function nowFn()
+local nowFn: any
+
+nowFn = function()
 	if Humanizer ~= nil and Humanizer.now ~= nil then
 		return Humanizer.now()
 	end
 	return os.clock()
 end
 
-local function humanizeOn()
+local humanizeOn: any
+
+humanizeOn = function()
 	local brainCfg = CONFIG.Brain
 	return brainCfg == nil or brainCfg.Humanize ~= false
 end
 
-local function hRange(a: any, b: any)
+local hRange: any
+
+hRange = function(a: any, b: any)
 	a = tonumber(a) or 0
 	b = tonumber(b) or a
 	if b < a then
@@ -3910,7 +4461,9 @@ local function hRange(a: any, b: any)
 	return (a + b) * 0.5
 end
 
-local function hHold(a: any, b: any)
+local hHold: any
+
+hHold = function(a: any, b: any)
 	a = tonumber(a) or 0.07
 	b = tonumber(b) or a
 	if b < a then
@@ -3922,21 +4475,27 @@ local function hHold(a: any, b: any)
 	return (a + b) * 0.5
 end
 
-local function hChance(p: any)
+local hChance: any
+
+hChance = function(p: any)
 	if Humanizer ~= nil and humanizeOn() then
 		return Humanizer.chance(p)
 	end
 	return math.random() < p
 end
 
-local function hRng()
+local hRng: any
+
+hRng = function()
 	if Humanizer ~= nil and humanizeOn() then
 		return Humanizer.rng()
 	end
 	return math.random()
 end
 
-local function distBucket(d: any)
+local distBucket: any
+
+distBucket = function(d: any)
 	if d <= 5.5 then
 		return "P"
 	elseif d <= 9.5 then
@@ -3947,7 +4506,9 @@ local function distBucket(d: any)
 	return "F"
 end
 
-local function hpBucket(ratio: any)
+local hpBucket: any
+
+hpBucket = function(ratio: any)
 	if ratio < 0.35 then
 		return "L"
 	elseif ratio < 0.7 then
@@ -3956,7 +4517,9 @@ local function hpBucket(ratio: any)
 	return "H"
 end
 
-local function hpRatioOf(info: any)
+local hpRatioOf: any
+
+hpRatioOf = function(info: any)
 	local ratio = tonumber(info.hpRatio)
 	if ratio == nil then
 		local hp = tonumber(info.health) or 0
@@ -3966,7 +4529,9 @@ local function hpRatioOf(info: any)
 	return math.clamp(ratio, 0, 1)
 end
 
-local function targetDistance(e: any)
+local targetDistance: any
+
+targetDistance = function(e: any)
 	if e == nil then
 		return 999
 	end
@@ -3989,7 +4554,9 @@ local appliedMove = {}
 local guardDesired = false
 local guardApplied = false
 
-local function applyIntent()
+local applyIntent: any
+
+applyIntent = function()
 	for code in pairs(desired) do
 		if MOVE_SET[code] then
 			Input.keyDown(code, 0.4)
@@ -4011,7 +4578,9 @@ local function applyIntent()
 	end
 end
 
-local function clearIntent(hardStop: any)
+local clearIntent: any
+
+clearIntent = function(hardStop: any)
 	table.clear(desired)
 	guardDesired = false
 	if hardStop then
@@ -4030,7 +4599,9 @@ local function clearIntent(hardStop: any)
 	end
 end
 
-local function camBasis()
+local camBasis: any
+
+camBasis = function()
 	local look = Vector3.new(0, 0, -1)
 	local camera = Workspace.CurrentCamera
 	if camera ~= nil then
@@ -4042,7 +4613,34 @@ local function camBasis()
 	return look, Vector3.new(-look.Z, 0, look.X)
 end
 
-local function keysToward(worldDir: any, camLook: any, camRight: any)
+local shiftlockOn: any
+
+shiftlockOn = function()
+	local ok, behavior = pcall(function()
+		return UserInputService.MouseBehavior
+	end)
+	return ok and behavior == Enum.MouseBehavior.LockCenter
+end
+
+local flickBy: any
+
+flickBy = function(radians: any)
+	if math.abs(radians) < 0.001 then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	if camera ~= nil then
+		pcall(World.turnCamera, camera, radians)
+	end
+	local myChar = LocalPlayer.Character
+	if myChar ~= nil then
+		pcall(World.turnRoot, myChar, radians)
+	end
+end
+
+local keysToward: any
+
+keysToward = function(worldDir: any, camLook: any, camRight: any)
 	local keys = {}
 	local d = flat(worldDir)
 	if d.Magnitude < 0.01 then
@@ -4080,7 +4678,9 @@ local NUMERIC_STATS = {
 	"rewardCount", "lastReward", "updatedAt",
 }
 
-local function defaultStats()
+local defaultStats: any
+
+defaultStats = function()
 	return {
 		fights = 0,
 		wins = 0,
@@ -4141,7 +4741,9 @@ local renderConn = nil
 local apm = nil
 local lastApmLimit = nil
 
-local function resetSession()
+local resetSession: any
+
+resetSession = function()
 	rt.tracked = {}
 	rt.enemies = {}
 	rt.inFight = false
@@ -4198,7 +4800,8 @@ local aim = {
 -- ---------------------------------------------------------------------------
 -- Actions and skills
 -- ---------------------------------------------------------------------------
-local function currentMoveset()
+local currentMoveset: any
+currentMoveset = function()
 	local cfg = CONFIG.Fights and CONFIG.Fights.Moveset
 	if type(cfg) == "string" and cfg ~= "" and cfg ~= "Auto" then
 		return cfg
@@ -4212,13 +4815,17 @@ local function currentMoveset()
 	return "Generic"
 end
 
-local function skillCooldownOf(name: any)
+local skillCooldownOf: any
+
+skillCooldownOf = function(name: any)
 	local tableCfg = CONFIG.Fights and CONFIG.Fights.SkillCooldowns
 	local value = type(tableCfg) == "table" and tonumber(tableCfg[name]) or nil
 	return math.clamp(value or DEFAULT_SKILL_CD[name] or 15, 0.5, 90)
 end
 
-local function dashCooldownOf(slot: any)
+local dashCooldownOf: any
+
+dashCooldownOf = function(slot: any)
 	local f = CONFIG.Fights
 	if slot == "Side" then
 		return math.clamp(tonumber(f and f.SideDashCooldown) or DEFAULT_SIDE_CD, 0.2, 30)
@@ -4226,31 +4833,41 @@ local function dashCooldownOf(slot: any)
 	return math.clamp(tonumber(f and f.ForwardDashCooldown) or DEFAULT_FWD_CD, 0.5, 30)
 end
 
-local function markSkillUsed(name: any)
+local markSkillUsed: any
+
+markSkillUsed = function(name: any)
 	local now = nowFn()
 	rt.skillReadyAt[name] = now + skillCooldownOf(name)
 end
 
-local function markDashUsed(slot: any)
+local markDashUsed: any
+
+markDashUsed = function(slot: any)
 	local now = nowFn()
 	rt.dashReadyAt[slot] = now + dashCooldownOf(slot)
 end
 
-local function findRoot(character: any)
+local findRoot: any
+
+findRoot = function(character: any)
 	if character == nil then
 		return nil
 	end
 	return character:FindFirstChild("HumanoidRootPart")
 end
 
-local function findHumanoid(character: any)
+local findHumanoid: any
+
+findHumanoid = function(character: any)
 	if character == nil then
 		return nil
 	end
 	return character:FindFirstChildOfClass("Humanoid")
 end
 
-local function sampleEnemy()
+local sampleEnemy: any
+
+sampleEnemy = function()
 	local ch = rt.lockCharacter
 	if ch == nil or ch.Parent == nil then
 		return nil
@@ -4300,7 +4917,9 @@ local function sampleEnemy()
 	}
 end
 
-local function sampleMe()
+local sampleMe: any
+
+sampleMe = function()
 	local ch = LocalPlayer.Character
 	if ch == nil or ch.Parent == nil then
 		return nil
@@ -4326,7 +4945,9 @@ local function sampleMe()
 	}
 end
 
-local function dirFlat(fromPos: any, toPos: any)
+local dirFlat: any
+
+dirFlat = function(fromPos: any, toPos: any)
 	local d = flat(toPos - fromPos)
 	if d.Magnitude < 0.01 then
 		return Vector3.zero
@@ -4340,7 +4961,9 @@ end
 local PLANS: { any } = {}
 local PLAN_BY_ID: { [string]: any } = {}
 
-local function learnedTiming(name: any, minValue: any, maxValue: any)
+local learnedTiming: any
+
+learnedTiming = function(name: any, minValue: any, maxValue: any)
 	if CONFIG.Brain == nil or CONFIG.Brain.LearnFromMe ~= true then
 		return nil
 	end
@@ -4358,7 +4981,9 @@ local function learnedTiming(name: any, minValue: any, maxValue: any)
 	return math.clamp(value, minValue, maxValue)
 end
 
-local function restoreAutoRotate()
+local restoreAutoRotate: any
+
+restoreAutoRotate = function()
 	local lock = rt.autoRotateLock
 	if lock == nil then
 		return
@@ -4372,7 +4997,9 @@ local function restoreAutoRotate()
 	end
 end
 
-local function lockAutoRotate()
+local lockAutoRotate: any
+
+lockAutoRotate = function()
 	local me = sampleMe()
 	local hum = me ~= nil and me.humanoid or nil
 	if hum == nil then
@@ -4389,7 +5016,9 @@ local function lockAutoRotate()
 	end)
 end
 
-local function rotateToward(myChar: any, targetPos: any, maxTurn: any)
+local rotateToward: any
+
+rotateToward = function(myChar: any, targetPos: any, maxTurn: any)
 	if myChar == nil or targetPos == nil then
 		return
 	end
@@ -4400,7 +5029,9 @@ local function rotateToward(myChar: any, targetPos: any, maxTurn: any)
 	end
 end
 
-local function runApproach(guardUp: any, stopDist: any, timeout: any)
+local runApproach: any
+
+runApproach = function(guardUp: any, stopDist: any, timeout: any)
 	return function(ex: any)
 		local deadline = ex.now() + timeout
 		while ex.now() < deadline do
@@ -4415,14 +5046,18 @@ local function runApproach(guardUp: any, stopDist: any, timeout: any)
 			if en.flatDist <= stopDist or me.stunned then
 				break
 			end
+			ex.face(0.15)
+			ex.align(true)
 			ex.setWorldDir(en.dir, guardUp)
-			ex.wait(hRange(0.04, 0.07))
+			ex.wait(hRange(0.025, 0.045))
 		end
 		ex.stopMove()
 	end
 end
 
-local function runStrafeGuard(ex: any)
+local runStrafeGuard: any
+
+runStrafeGuard = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -4430,7 +5065,7 @@ local function runStrafeGuard(ex: any)
 	end
 	local dir = en.dir
 	local side = Vector3.new(-dir.Z, 0, dir.X) * (hChance(0.5) and 1 or -1)
-	local untilAt = ex.now() + hRange(0.28, 0.5)
+	local untilAt = ex.now() + hRange(0.24, 0.42)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -4443,13 +5078,15 @@ local function runStrafeGuard(ex: any)
 			break
 		end
 		ex.setWorldDir((side * 0.9 + en2.dir * 0.25).Unit, true)
-		ex.wait(hRange(0.04, 0.07))
+		ex.wait(hRange(0.025, 0.045))
 	end
 	ex.stopMove()
 end
 
-local function runRetreatGuard(ex: any)
-	local untilAt = ex.now() + hRange(0.32, 0.58)
+local runRetreatGuard: any
+
+runRetreatGuard = function(ex: any)
+	local untilAt = ex.now() + hRange(0.28, 0.48)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -4462,13 +5099,15 @@ local function runRetreatGuard(ex: any)
 			break
 		end
 		ex.setWorldDir(-en.dir, true)
-		ex.wait(hRange(0.04, 0.07))
+		ex.wait(hRange(0.025, 0.045))
 	end
 	ex.stopMove()
 end
 
-local function runBaitGuard(ex: any)
-	local untilAt = ex.now() + hRange(0.42, 0.78)
+local runBaitGuard: any
+
+runBaitGuard = function(ex: any)
+	local untilAt = ex.now() + hRange(0.36, 0.64)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -4485,12 +5124,14 @@ local function runBaitGuard(ex: any)
 		else
 			ex.guard(true)
 		end
-		ex.wait(hRange(0.04, 0.06))
+		ex.wait(hRange(0.025, 0.042))
 	end
 	ex.stopMove()
 end
 
-local function runKerDash(ex: any)
+local runKerDash: any
+
+runKerDash = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -4499,7 +5140,7 @@ local function runKerDash(ex: any)
 	ex.stopMove()
 	ex.face(0.22)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.07))
+	ex.wait(hRange(0.02, 0.04))
 	en = ex.enemy()
 	me = ex.me()
 	if en == nil or me == nil then
@@ -4561,13 +5202,15 @@ local function runKerDash(ex: any)
 				ex.setWorldDir(d2.Unit)
 			end
 		end
-		ex.wait(0.035)
+		ex.wait(0.022)
 	end
 	ex.stopMove()
 	ex.afterDashStrike()
 end
 
-local function runHookDash(ex: any)
+local runHookDash: any
+
+runHookDash = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -4576,7 +5219,7 @@ local function runHookDash(ex: any)
 	ex.stopMove()
 	ex.face(0.2)
 	ex.align(true)
-	ex.wait(hRange(0.03, 0.06))
+	ex.wait(hRange(0.018, 0.036))
 	en = ex.enemy()
 	me = ex.me()
 	if en == nil or me == nil then
@@ -4614,13 +5257,15 @@ local function runHookDash(ex: any)
 				ex.setWorldDir(d.Unit)
 			end
 		end
-		ex.wait(0.032)
+		ex.wait(0.02)
 	end
 	ex.stopMove()
 	ex.afterDashStrike()
 end
 
-local function runSideEvade(ex: any)
+local runSideEvade: any
+
+runSideEvade = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -4633,7 +5278,7 @@ local function runSideEvade(ex: any)
 	if not ex.beginDash("Side", side) then
 		return
 	end
-	ex.wait(hRange(0.07, 0.11))
+	ex.wait(hRange(0.045, 0.08))
 	if ex.dead then
 		return
 	end
@@ -4642,11 +5287,13 @@ local function runSideEvade(ex: any)
 		return
 	end
 	ex.setWorldDir((-en2.dir * 0.8 + side * 0.35).Unit, true)
-	ex.wait(hRange(0.14, 0.22))
+	ex.wait(hRange(0.11, 0.17))
 	ex.stopMove()
 end
 
-local function runM1Chain3(ex: any)
+local runM1Chain3: any
+
+runM1Chain3 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.45)
 	ex.align(true)
@@ -4654,23 +5301,31 @@ local function runM1Chain3(ex: any)
 	ex.m1Chain(3)
 end
 
-local function runM1Four(ex: any)
+local runM1Four: any
+
+runM1Four = function(ex: any)
 	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(3) then
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(3, { advance = true }) then
 		return
 	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stepIn(hRange(0.03, 0.05))
 	ex.strike({ retries = 0 })
 end
 
-local function runM1ThreeSkill(ex: any, skillName: any)
+local runM1ThreeSkill: any
+
+runM1ThreeSkill = function(ex: any, skillName: any)
 	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(3) then
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(3, { advance = true }) then
 		return
 	end
 	if ex.dead or not ex.canAct() then
@@ -4681,15 +5336,17 @@ local function runM1ThreeSkill(ex: any, skillName: any)
 	if not ex.skill(skillName, 0.05, 0.09) then
 		return
 	end
-	ex.wait(hRange(0.12, 0.2))
+	ex.wait(hRange(0.1, 0.17))
 end
 
-local function runM1TwoSkill2(ex: any)
+local runM1TwoSkill2: any
+
+runM1TwoSkill2 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(2) then
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(2, { advance = true }) then
 		return
 	end
 	if ex.dead or not ex.canAct() then
@@ -4700,10 +5357,12 @@ local function runM1TwoSkill2(ex: any)
 	if not ex.skill("LethalWhirlwind", 0.04, 0.08) then
 		return
 	end
-	ex.wait(hRange(0.12, 0.2))
+	ex.wait(hRange(0.1, 0.17))
 end
 
-local function learnedExtra(name: any, minValue: any, maxValue: any, overhead: any, floorValue: any, ceilingValue: any)
+local learnedExtra: any
+
+learnedExtra = function(name: any, minValue: any, maxValue: any, overhead: any, floorValue: any, ceilingValue: any)
 	local total = learnedTiming(name, minValue, maxValue)
 	if total == nil then
 		return nil
@@ -4711,7 +5370,9 @@ local function learnedExtra(name: any, minValue: any, maxValue: any, overhead: a
 	return math.clamp(total - overhead, floorValue, ceilingValue)
 end
 
-local function waitSkillAfterUppercut(ex: any, skillName: any)
+local waitSkillAfterUppercut: any
+
+waitSkillAfterUppercut = function(ex: any, skillName: any)
 	if skillName == "FlowingWater" then
 		local learned = learnedExtra("upperS1", 0.16, 0.42, 0.15, 0.05, 0.26)
 		ex.wait(learned or hRange(0.20, 0.30))
@@ -4721,7 +5382,9 @@ local function waitSkillAfterUppercut(ex: any, skillName: any)
 	end
 end
 
-local function runUppercutInto(ex: any, skillName: any)
+local runUppercutInto: any
+
+runUppercutInto = function(ex: any, skillName: any)
 	ex.stopMove()
 	ex.face(0.55)
 	ex.align(true)
@@ -4750,7 +5413,9 @@ local function runUppercutInto(ex: any, skillName: any)
 	ex.wait(hRange(0.18, 0.28))
 end
 
-local function runUppercut112(ex: any)
+local runUppercut112: any
+
+runUppercut112 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.55)
 	ex.align(true)
@@ -4798,7 +5463,9 @@ local function runUppercut112(ex: any)
 	end
 end
 
-local function runDownslam3(ex: any)
+local runDownslam3: any
+
+runDownslam3 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.55)
 	ex.align(true)
@@ -4882,7 +5549,9 @@ local function runDownslam3(ex: any)
 	end
 end
 
-local function runCounterPrey(ex: any)
+local runCounterPrey: any
+
+runCounterPrey = function(ex: any)
 	local en = ex.enemy()
 	if en == nil then
 		return
@@ -4925,6 +5594,229 @@ local function runCounterPrey(ex: any)
 		end
 	end
 	ex.afterDashStrike()
+end
+
+local runTwistedTech: any
+
+runTwistedTech = function(ex: any)
+	ex.stopMove()
+	ex.face(1.0)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(4, { advance = true, fastLast = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	local learned = learnedTiming("twistedDashDelay", 0.02, 0.55)
+	local delay = learned or hRange(0.09, 0.14)
+	local leadTime = hRange(0.012, 0.025)
+	local clickAt = tonumber(ex.lastStrikeAt) or ex.now()
+	local waitLeft = clickAt + delay - leadTime - ex.now()
+	if waitLeft > 0.005 then
+		ex.wait(waitLeft)
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	local en = ex.enemy()
+	local me = ex.me()
+	if en == nil or me == nil then
+		return
+	end
+	local dir = dirFlat(me.position, en.position + en.velocity * 0.06)
+	if dir == Vector3.zero then
+		dir = en.dir
+	end
+	ex.face(0.8)
+	ex.align(true)
+	if not ex.beginDash("Forward", dir, leadTime) then
+		return
+	end
+	if ex.dead then
+		return
+	end
+	ex.face(0.7)
+	ex.align(true)
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	local e2 = ex.enemy()
+	if e2 == nil then
+		return
+	end
+	ex.face(0.45)
+	ex.align(true)
+	if e2.blocked and ex.slotReady("FlowingWater") then
+		ex.skill("FlowingWater", 0.025, 0.05)
+	else
+		ex.stepIn(hRange(0.025, 0.045))
+		ex.strike({ range = STRIKE_RANGE + 0.35, retries = 0 })
+	end
+end
+
+local runKyotoUnshift: any
+
+runKyotoUnshift = function(ex: any)
+	ex.stopMove()
+	ex.face(1.5)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.setShiftlock(false) then
+		return
+	end
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stopMove()
+	ex.face(1.6)
+	ex.align(true)
+	local sideKey = hChance(0.5) and A or D
+	local pressAt = ex.now()
+	local hold = hHold(0.035, 0.06)
+	Input.keyDown(SKILL_KEYS.FlowingWater, hold + 0.3)
+	markSkillUsed("FlowingWater")
+	ex.wait(hold)
+	Input.keyUp(SKILL_KEYS.FlowingWater)
+	if ex.dead then
+		return
+	end
+	ex.face(0.35)
+	Input.keyDown(sideKey, 3.4)
+	local learned = learnedTiming("kyotoCancel", 0.35, 2.9)
+	local total = learned or hRange(0.98, 1.22)
+	local fireAt = pressAt + total + hRange(-0.012, 0.012)
+	while ex.now() < fireAt do
+		if ex.dead or not ex.check() then
+			Input.keyUp(sideKey)
+			return
+		end
+		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
+	end
+	if ex.dead then
+		Input.keyUp(sideKey)
+		return
+	end
+	local chordHold = hHold(0.04, 0.065)
+	Input.keyDown(Q, chordHold + 0.3)
+	Input.keyDown(SKILL_KEYS.LethalWhirlwind, chordHold + 0.3)
+	ex.wait(chordHold)
+	Input.keyUp(Q)
+	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
+	Input.keyUp(sideKey)
+	markDashUsed("Side")
+	markSkillUsed("LethalWhirlwind")
+	ex.wait(hRange(0.09, 0.14))
+end
+
+local runKyotoShiftlock: any
+
+runKyotoShiftlock = function(ex: any)
+	ex.stopMove()
+	ex.face(1.5)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.setShiftlock(true) then
+		return
+	end
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stopMove()
+	ex.face(1.6)
+	ex.align(true)
+	local pressAt = ex.now()
+	local hold = hHold(0.035, 0.06)
+	Input.keyDown(SKILL_KEYS.FlowingWater, hold + 0.3)
+	markSkillUsed("FlowingWater")
+	ex.wait(hold)
+	Input.keyUp(SKILL_KEYS.FlowingWater)
+	if ex.dead then
+		return
+	end
+	ex.face(1.1)
+	local learned = learnedTiming("kyotoCancel", 0.35, 2.9)
+	local total = learned or hRange(0.98, 1.22)
+	local fireAt = pressAt + total + hRange(-0.012, 0.012)
+	while ex.now() < fireAt do
+		if ex.dead or not ex.check() then
+			return
+		end
+		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
+	end
+	if ex.dead then
+		return
+	end
+	local sign = hChance(0.5) and 1 or -1
+	local angle = sign * (math.pi * 0.5)
+	ex.face(0.7)
+	flickBy(angle)
+	local chordHold = hHold(0.035, 0.06)
+	Input.keyDown(Q, chordHold + 0.3)
+	Input.keyDown(SKILL_KEYS.LethalWhirlwind, chordHold + 0.3)
+	ex.wait(chordHold)
+	Input.keyUp(Q)
+	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
+	markDashUsed("Side")
+	markSkillUsed("LethalWhirlwind")
+	flickBy(-angle)
+	ex.wait(hRange(0.09, 0.14))
+end
+
+local runReverseKyoto: any
+
+runReverseKyoto = function(ex: any)
+	ex.stopMove()
+	ex.face(1.3)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stopMove()
+	ex.face(1.6)
+	ex.align(true)
+	local pressAt = ex.now()
+	local hold = hHold(0.035, 0.06)
+	Input.keyDown(SKILL_KEYS.LethalWhirlwind, hold + 0.3)
+	markSkillUsed("LethalWhirlwind")
+	ex.wait(hold)
+	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
+	if ex.dead then
+		return
+	end
+	ex.face(1.2)
+	local learned = learnedTiming("reverseKyotoWait", 0.35, 2.85)
+	local total = learned or hRange(0.82, 1.02)
+	local fireAt = pressAt + total + hRange(-0.012, 0.012)
+	while ex.now() < fireAt do
+		if ex.dead or not ex.check() then
+			return
+		end
+		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.face(0.7)
+	ex.align(true)
+	if not ex.skill("FlowingWater", 0.02, 0.04) then
+		return
+	end
+	ex.wait(hRange(0.08, 0.13))
 end
 
 local PLAN_DEFS: { any } = {
@@ -5010,6 +5902,52 @@ local PLAN_DEFS: { any } = {
 		requirePressure = true,
 		dashSlots = { "Side" },
 		run = runSideEvade,
+	},
+	{
+		id = "twisted_tech",
+		name = "Twisted Tech",
+		role = "dash",
+		maxRange = 5.8,
+		maxTime = 4.4,
+		cost = 4,
+		tech = true,
+		dashSlots = { "Forward" },
+		run = runTwistedTech,
+	},
+	{
+		id = "kyoto_tech",
+		name = "Kyoto Tech (Unshiftlock)",
+		role = "skill",
+		maxRange = 5.8,
+		maxTime = 5.4,
+		cost = 4,
+		tech = true,
+		skills = { "FlowingWater", "LethalWhirlwind" },
+		dashSlots = { "Side" },
+		run = runKyotoUnshift,
+	},
+	{
+		id = "kyoto_shiftlock",
+		name = "Kyoto Tech (Shiftlock)",
+		role = "skill",
+		maxRange = 5.8,
+		maxTime = 5.4,
+		cost = 4,
+		tech = true,
+		skills = { "FlowingWater", "LethalWhirlwind" },
+		dashSlots = { "Side" },
+		run = runKyotoShiftlock,
+	},
+	{
+		id = "reverse_kyoto_tech",
+		name = "Reverse Kyoto Tech",
+		role = "combo",
+		maxRange = 5.8,
+		maxTime = 5.0,
+		cost = 4,
+		tech = true,
+		skills = { "LethalWhirlwind", "FlowingWater" },
+		run = runReverseKyoto,
 	},
 	{
 		id = "m1_chain_3",
@@ -5138,12 +6076,14 @@ end
 -- ---------------------------------------------------------------------------
 -- Executor helpers exposed to plans
 -- ---------------------------------------------------------------------------
-local function newExecutor(token: any, entry: any): any
-	local ex: any = {
+local newExecutor: any
+newExecutor = function(token: any, entry: any): any
+	local ex: {[string]: any} = {
 		token = token,
 		entry = entry,
 		dead = false,
 		deadline = nil,
+		lastStrikeAt = 0,
 	}
 	if entry ~= nil and entry.at ~= nil then
 		ex.deadline = entry.at + (tonumber(entry.maxTime) or 3.4)
@@ -5286,42 +6226,106 @@ local function newExecutor(token: any, entry: any): any
 			if hp0 == nil then
 				return false
 			end
-			local hold = hHold(opts.holdMin or 0.055, opts.holdMax or 0.10)
+			local hold = hHold(opts.holdMin or 0.04, opts.holdMax or 0.07)
 			local gap
-			local learnedGap = learnedTiming("m1Gap", 0.17, 0.38)
+			local learnedGap = learnedTiming("m1Gap", 0.12, 0.3)
 			if learnedGap ~= nil then
 				gap = learnedGap
 			else
-				gap = hRange(0.20, 0.28)
+				gap = hRange(0.16, 0.22)
 			end
 			local clickAt = nowFn()
+			ex.lastStrikeAt = clickAt
 			Input.click(hold)
 			if ex.entry ~= nil then
 				ex.entry.attempted = true
 			end
-			local timeout = opts.hitTimeout or math.min(0.42, math.max(0.24, gap + 0.14))
-			local hit = ex.pollDamage(hp0, timeout, 0.018)
+			local timeout = opts.hitTimeout or math.min(0.36, math.max(0.2, gap + 0.13))
+			local hit = ex.pollDamage(hp0, timeout, 0.014)
 			if hit then
+				if opts.noSettle then
+					ex.wait(hRange(0.004, 0.01))
+					return not ex.dead
+				end
 				local elapsed = nowFn() - clickAt
-				local settle = math.clamp(gap - elapsed, 0.02, 0.28)
-				ex.wait(settle + hRange(0, 0.016))
+				local settle = math.clamp(gap - elapsed, 0.018, 0.26)
+				ex.wait(settle + hRange(0, 0.012))
 				return not ex.dead
 			end
 			if attempt < attempts then
-				ex.wait(hRange(0.035, 0.065))
+				ex.wait(hRange(0.025, 0.05))
 			end
 		end
 		return false
 	end
 
+	function ex.stepIn(duration: any)
+		if ex.dead then
+			return
+		end
+		local en = sampleEnemy()
+		if en == nil then
+			return
+		end
+		if en.flatDist <= 3.25 or en.flatDist > STRIKE_RANGE + 0.8 then
+			return
+		end
+		local untilAt = nowFn() + (tonumber(duration) or 0.04)
+		while nowFn() < untilAt do
+			if ex.dead then
+				break
+			end
+			local e2 = sampleEnemy()
+			if e2 == nil or e2.flatDist <= 3.15 then
+				break
+			end
+			ex.setWorldDir(e2.dir, false)
+			ex.wait(0.016)
+		end
+		ex.stopMove()
+	end
+
 	function ex.m1Chain(count: any, opts: any)
 		count = math.floor(tonumber(count) or 1)
-		for _ = 1, count do
-			if not ex.strike(opts) then
+		local base = opts or {}
+		for i = 1, count do
+			if base.advance ~= false and i > 1 then
+				ex.stepIn(hRange(0.025, 0.045))
+			end
+			local stepOpts: any = {}
+			for key, value in pairs(base) do
+				stepOpts[key] = value
+			end
+			if i == count and base.fastLast == true then
+				stepOpts.noSettle = true
+			end
+			if not ex.strike(stepOpts) then
 				return false
 			end
 		end
 		return true
+	end
+
+	function ex.setShiftlock(on: any)
+		if ex.dead or not ex.check() then
+			return false
+		end
+		local want = on == true
+		if shiftlockOn() == want then
+			return true
+		end
+		local hold = hHold(0.04, 0.07)
+		Input.keyDown(LEFTSHIFT, hold + 0.3)
+		ex.wait(hold)
+		Input.keyUp(LEFTSHIFT)
+		local deadline = nowFn() + 0.12
+		while nowFn() < deadline do
+			if shiftlockOn() == want then
+				return true
+			end
+			ex.wait(0.012)
+		end
+		return shiftlockOn() == want
 	end
 
 	function ex.uppercutStrike()
@@ -5479,12 +6483,12 @@ local function newExecutor(token: any, entry: any): any
 		if not ex.canAct() then
 			return false
 		end
-		local hold = hHold(0.055, 0.095)
+		local hold = hHold(0.035, 0.06)
 		Input.keyDown(code, hold + 0.3)
+		markSkillUsed(name)
 		ex.wait(hold)
 		Input.keyUp(code)
-		markSkillUsed(name)
-		ex.wait(hRange(afterMin or 0.03, afterMax or 0.07))
+		ex.wait(hRange(afterMin or 0.015, afterMax or 0.035))
 		return true
 	end
 
@@ -5529,7 +6533,7 @@ local function newExecutor(token: any, entry: any): any
 		applyIntent()
 	end
 
-	function ex.beginDash(slot: any, worldDir: any)
+	function ex.beginDash(slot: any, worldDir: any, leadTime: any)
 		if ex.dead or not ex.check() then
 			return false
 		end
@@ -5547,16 +6551,20 @@ local function newExecutor(token: any, entry: any): any
 		end
 		guardDesired = false
 		applyIntent()
-		ex.wait(hRange(0.03, 0.055))
+		local lead = tonumber(leadTime)
+		if lead == nil then
+			lead = hRange(0.012, 0.025)
+		end
+		ex.wait(lead)
 		if ex.dead or not ex.check() then
 			return false
 		end
-		local hold = hHold(0.065, 0.105)
+		local hold = hHold(0.038, 0.065)
 		Input.keyDown(Q, hold + 0.3)
+		markDashUsed(slot)
 		ex.wait(hold)
 		Input.keyUp(Q)
-		markDashUsed(slot)
-		ex.wait(hRange(0.015, 0.035))
+		ex.wait(hRange(0.006, 0.016))
 		return true
 	end
 
@@ -5571,7 +6579,7 @@ local function newExecutor(token: any, entry: any): any
 				break
 			end
 			ex.setWorldDir(en.dir, guardUp == true)
-			ex.wait(hRange(0.035, 0.06))
+			ex.wait(hRange(0.022, 0.04))
 		end
 		ex.stopMove()
 	end
@@ -5620,14 +6628,14 @@ local function newExecutor(token: any, entry: any): any
 			if d2.Magnitude > 0.05 then
 				ex.setWorldDir(d2.Unit)
 			end
-			ex.wait(0.03)
+			ex.wait(0.018)
 		end
 		ex.stopMove()
 		return arrived
 	end
 
 	function ex.nudgeToward(duration: any, guardUp: any)
-		local untilAt = nowFn() + (tonumber(duration) or 0.12)
+		local untilAt = nowFn() + (tonumber(duration) or 0.1)
 		while nowFn() < untilAt do
 			if ex.dead or not ex.canAct() then
 				break
@@ -5637,7 +6645,7 @@ local function newExecutor(token: any, entry: any): any
 				break
 			end
 			ex.setWorldDir(en.dir, guardUp == true)
-			ex.wait(hRange(0.03, 0.05))
+			ex.wait(hRange(0.02, 0.035))
 		end
 		ex.stopMove()
 	end
@@ -5661,6 +6669,7 @@ local function newExecutor(token: any, entry: any): any
 		ex.stopMove()
 		ex.face(0.42)
 		ex.align(true)
+		ex.stepIn(hRange(0.02, 0.04))
 		if not ex.strike({ range = STRIKE_RANGE + 0.4, retries = 0 }) then
 			return
 		end
@@ -5674,7 +6683,7 @@ local function newExecutor(token: any, entry: any): any
 		if en.blocked and ex.slotReady("FlowingWater") then
 			ex.face(0.4)
 			ex.align(true)
-			ex.skill("FlowingWater", 0.04, 0.08)
+			ex.skill("FlowingWater", 0.025, 0.05)
 			return
 		end
 		ex.face(0.42)
@@ -5688,7 +6697,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Reward attribution and learning
 -- ---------------------------------------------------------------------------
-local function entryActive(e: any, now: any)
+local entryActive: any
+entryActive = function(e: any, now: any)
 	if e == nil then
 		return false
 	end
@@ -5698,7 +6708,9 @@ local function entryActive(e: any, now: any)
 	return now - e.endedAt <= TAIL_WINDOW
 end
 
-local function creditDealt(dmg: any, now: any)
+local creditDealt: any
+
+creditDealt = function(dmg: any, now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
 		if entryActive(e, now) and e.attempted then
@@ -5709,7 +6721,9 @@ local function creditDealt(dmg: any, now: any)
 	return nil
 end
 
-local function creditTaken(dmg: any, now: any)
+local creditTaken: any
+
+creditTaken = function(dmg: any, now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
 		if entryActive(e, now) then
@@ -5720,7 +6734,9 @@ local function creditTaken(dmg: any, now: any)
 	return nil
 end
 
-local function creditKill(now: any)
+local creditKill: any
+
+creditKill = function(now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
 		if entryActive(e, now) and e.attempted then
@@ -5736,7 +6752,9 @@ local function creditKill(now: any)
 	return nil
 end
 
-local function creditDeath(now: any)
+local creditDeath: any
+
+creditDeath = function(now: any)
 	local active = rt.activeEntry
 	if active ~= nil then
 		active.deaths += 1
@@ -5752,7 +6770,9 @@ local function creditDeath(now: any)
 	return nil
 end
 
-local function countContexts()
+local countContexts: any
+
+countContexts = function()
 	local total = 0
 	for _, cxt in pairs(bandit.contexts) do
 		if type(cxt) == "table" then
@@ -5767,19 +6787,9 @@ local function countContexts()
 	return total
 end
 
-local function ctxTotal(cxt: any)
-	local total = 0
-	if type(cxt) == "table" then
-		for _, entry in pairs(cxt) do
-			if type(entry) == "table" then
-				total += tonumber(entry.n) or 0
-			end
-		end
-	end
-	return total
-end
+local banditUpdate: any
 
-local function banditUpdate(ctxKey: any, planId: any, reward: any)
+banditUpdate = function(ctxKey: any, planId: any, reward: any)
 	if type(ctxKey) ~= "string" or ctxKey == "" or PLAN_BY_ID[planId] == nil then
 		return
 	end
@@ -5805,12 +6815,37 @@ local function banditUpdate(ctxKey: any, planId: any, reward: any)
 	stats.updatedAt = os.time()
 end
 
-local function settleEntry(e: any, now: any)
+local extrasCall: any
+
+extrasCall = function(name: any, ...: any): any
+	local extras = SSF.Extras
+	if type(extras) ~= "table" then
+		return nil
+	end
+	local fn = extras[name]
+	if type(fn) ~= "function" then
+		return nil
+	end
+	local ok, value = pcall(fn, ...)
+	if not ok then
+		return nil
+	end
+	return value
+end
+
+local settleEntry: any
+
+settleEntry = function(e: any, now: any)
+	if type(e) ~= "table" or e.settled then
+		return
+	end
+	e.settled = true
+	local dealt = e.dealt or 0
+	local taken = e.taken or 0
+	extrasCall("notePlanSettled", e.planId, dealt, taken)
 	if not state.training then
 		return
 	end
-	local dealt = e.dealt or 0
-	local taken = e.taken or 0
 	local kills = e.kills or 0
 	local deaths = e.deaths or 0
 	local aggressive = ATTACK_ROLES[e.role] == true
@@ -5832,24 +6867,47 @@ local function settleEntry(e: any, now: any)
 	banditUpdate(e.ctxKey, e.planId, reward)
 end
 
-local function flushTrail(now: any)
+local settleTrail: any
+
+settleTrail = function(now: any)
+	for _, e in ipairs(rt.trail) do
+		if type(e) == "table" and not e.settled then
+			settleEntry(e, now)
+		end
+	end
+	rt.trail = {}
+end
+
+local flushTrail: any
+
+flushTrail = function(now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
-		if e.endedAt ~= nil and now - e.endedAt > TAIL_WINDOW then
+		if type(e) == "table" and e.endedAt ~= nil and now - e.endedAt > TAIL_WINDOW then
 			settleEntry(e, now)
 			table.remove(rt.trail, i)
 		end
 	end
-	if #rt.trail > MAX_TRAIL then
-		local e = rt.trail[1]
-		if e ~= nil and e ~= rt.activeEntry then
-			settleEntry(e, now)
-			table.remove(rt.trail, 1)
+	while #rt.trail > MAX_TRAIL do
+		local removed = false
+		for i = 1, #rt.trail do
+			local e = rt.trail[i]
+			if e ~= rt.activeEntry then
+				settleEntry(e, now)
+				table.remove(rt.trail, i)
+				removed = true
+				break
+			end
+		end
+		if not removed then
+			break
 		end
 	end
 end
 
-local function finishEntry(now: any)
+local finishEntry: any
+
+finishEntry = function(now: any)
 	local e = rt.activeEntry
 	if e ~= nil and e.endedAt == nil then
 		e.endedAt = now
@@ -5857,7 +6915,9 @@ local function finishEntry(now: any)
 	rt.activeEntry = nil
 end
 
-local function noteCombat(now: any)
+local noteCombat: any
+
+noteCombat = function(now: any)
 	if not rt.inFight then
 		rt.inFight = true
 		rt.winRecorded = false
@@ -5868,7 +6928,9 @@ local function noteCombat(now: any)
 	rt.lastCombatAt = now
 end
 
-local function registerKill(now: any)
+local registerKill: any
+
+registerKill = function(now: any)
 	stats.kills += 1
 	creditKill(now)
 	if not rt.inFight then
@@ -5887,7 +6949,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Context, bias, selection
 -- ---------------------------------------------------------------------------
-local function buildContext(me: any, target: any, enemies: any)
+local buildContext: any
+buildContext = function(me: any, target: any, enemies: any)
 	local agg = math.clamp(tonumber(CONFIG.Fights.Aggression) or 0.55, 0, 1)
 	local style = tostring(CONFIG.Fights.Style or "Normal")
 	local now = nowFn()
@@ -5974,7 +7037,42 @@ local function buildContext(me: any, target: any, enemies: any)
 	return ctx
 end
 
-local function planEligible(plan: any, ctx: any, now: any)
+local trainingFocusActive: any
+
+trainingFocusActive = function()
+	local brainCfg = CONFIG.Brain
+	if brainCfg == nil or state.training ~= true then
+		return false
+	end
+	return brainCfg.LearnEverything == false
+end
+
+local planFocusAllowed: any
+
+planFocusAllowed = function(planId: any)
+	local brainCfg = CONFIG.Brain
+	if brainCfg == nil or brainCfg.LearnEverything ~= false then
+		return true
+	end
+	local categories = PLAN_CATEGORIES[planId]
+	if categories == nil then
+		return false
+	end
+	local trainTypes = brainCfg.TrainTypes
+	if type(trainTypes) ~= "table" then
+		return false
+	end
+	for _, category in ipairs(categories) do
+		if trainTypes[category] == true then
+			return true
+		end
+	end
+	return false
+end
+
+local planEligible: any
+
+planEligible = function(plan: any, ctx: any, now: any, skipRange: any)
 	local f = CONFIG.Fights
 	if f == nil then
 		return false
@@ -5986,6 +7084,9 @@ local function planEligible(plan: any, ctx: any, now: any)
 		return false
 	end
 	if plan.guard and f.GuardApproach == false then
+		return false
+	end
+	if plan.tech and f.UseTechs == false then
 		return false
 	end
 	if plan.needsSkills and f.UseSkills == false then
@@ -6021,13 +7122,15 @@ local function planEligible(plan: any, ctx: any, now: any)
 	if plan.requirePressure and not ctx.pressure then
 		return false
 	end
-	if ctx.distance < plan.minRange or ctx.distance > plan.maxRange then
+	if skipRange ~= true and (ctx.distance < plan.minRange or ctx.distance > plan.maxRange) then
 		return false
 	end
 	return true
 end
 
-local function planBias(plan: any, c: any)
+local planBias: any
+
+planBias = function(plan: any, c: any)
 	local agg = math.clamp(tonumber(c.agg) or 0.55, 0, 1)
 	local def = 1 - agg
 	if c.style == "Aggressive" then
@@ -6056,94 +7159,96 @@ local function planBias(plan: any, c: any)
 	if id == "guard_approach" or id == "approach" then
 		local guard = id == "guard_approach"
 		if d <= 5.6 then
-			b = 0.10 + 0.08 * agg
+			b = 0.04 + 0.05 * agg
 			if blocking then
-				b += 0.08
+				b += 0.05
 			end
 		elseif d <= 9.5 then
-			b = 0.95 + 0.18 * agg
+			b = 0.42 + 0.14 * agg
+			if guard then
+				b += 0.04 * def
+			end
 		elseif d <= 18 then
-			b = 1.05 + 0.18 * agg
+			b = 0.62 + 0.16 * agg
 		else
-			b = 1.25 + 0.18 * agg
+			b = 0.95 + 0.16 * agg
 		end
 		if guard then
-			b += 0.05 * def
 			if pressure then
-				b += 0.08
+				b += 0.06
 			end
 		elseif blocking then
-			b -= 0.12
+			b -= 0.10
 		end
 		if pressure and not guard then
-			b -= 0.08
+			b -= 0.06
 		end
 	elseif id == "strafe_guard" then
-		b = 0.10 + 0.20 * def
+		b = 0.06 + 0.12 * def
 		if blocking then
-			b += 0.12
+			b += 0.10
 		end
 		if stunned then
-			b -= 0.35
+			b -= 0.30
 		end
 		if pressure then
-			b += 0.08
+			b += 0.06
 		end
 	elseif id == "retreat_guard" then
-		b = 0.12 + 0.38 * def
+		b = 0.06 + 0.24 * def
 		if lowHp then
-			b += 0.40
+			b += 0.32
 		end
 		if c.crowd then
-			b += 0.25
+			b += 0.18
 		end
 		if enemyLow and not lowHp then
-			b -= 0.30
+			b -= 0.26
 		end
 		if stunned then
 			b -= 0.40
 		end
 	elseif id == "bait_guard" then
-		b = 0.08 + 0.14 * def
+		b = 0.04 + 0.08 * def
 		if blocking then
-			b += 0.22
+			b += 0.16
 		end
 		if pressure then
-			b += 0.10
+			b += 0.08
 		end
 		if stunned then
 			b -= 0.50
 		end
 		if enemyLow then
-			b -= 0.20
+			b -= 0.15
 		end
 	elseif id == "ker_dash" then
-		b = 0.40 + 0.22 * agg
-		if blocking then
-			b += 0.18
-		end
-		if stunned then
-			b -= 0.20
-		end
-		if d <= 5.6 then
-			b -= 0.20
-		end
-	elseif id == "hook_dash" then
-		b = 0.38 + 0.22 * agg
+		b = 0.86 + 0.26 * agg
 		if blocking then
 			b += 0.22
+		end
+		if stunned then
+			b -= 0.18
+		end
+		if d <= 5.6 then
+			b -= 0.22
+		end
+	elseif id == "hook_dash" then
+		b = 0.82 + 0.26 * agg
+		if blocking then
+			b += 0.25
 		end
 		if pressure then
 			b += 0.12
 		end
 		if stunned then
-			b -= 0.40
+			b -= 0.32
 		end
 		if enemyLow then
 			b += 0.08
 		end
 	elseif id == "side_evade" then
-		b = 0.32 + 0.22 * def
+		b = 0.38 + 0.2 * def
 		if pressure then
 			b += 0.25
 		end
@@ -6159,30 +7264,86 @@ local function planBias(plan: any, c: any)
 		if stunned then
 			b -= 0.50
 		end
-	elseif id == "m1_chain_3" then
-		b = 0.46 + 0.15 * agg
+	elseif id == "twisted_tech" then
+		b = 1.02 + 0.2 * agg
 		if blocking then
-			b -= 0.35
+			b += 0.16
+		end
+		if stunned then
+			b += 0.06
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b -= 0.55
+		end
+	elseif id == "kyoto_tech" then
+		b = 0.94 + 0.16 * agg
+		if blocking then
+			b += 0.20
+		end
+		if stunned then
+			b += 0.05
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b -= 0.45
+		end
+	elseif id == "kyoto_shiftlock" then
+		b = 0.90 + 0.16 * agg
+		if blocking then
+			b += 0.20
+		end
+		if stunned then
+			b += 0.05
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b -= 0.45
+		end
+	elseif id == "reverse_kyoto_tech" then
+		b = 0.96 + 0.16 * agg
+		if blocking then
+			b += 0.12
+		end
+		if stunned then
+			b += 0.08
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b += 0.22
+		end
+	elseif id == "m1_chain_3" then
+		b = 0.68 + 0.15 * agg
+		if blocking then
+			b -= 0.28
 		end
 		if enemyLow then
 			b += 0.08
 		end
 		if stunned then
-			b += 0.05
+			b += 0.06
 		end
 	elseif id == "m1_four" then
-		b = 0.50 + 0.15 * agg
+		b = 0.74 + 0.15 * agg
 		if enemyLow then
-			b += 0.15
+			b += 0.12
 		end
 		if blocking then
-			b -= 0.35
+			b -= 0.28
 		end
 		if stunned then
-			b += 0.05
+			b += 0.06
 		end
 	elseif id == "m1_3_1" then
-		b = 0.73 + 0.18 * agg
+		b = 0.88 + 0.16 * agg
 		if blocking then
 			b += 0.05
 		end
@@ -6193,18 +7354,18 @@ local function planBias(plan: any, c: any)
 			b += 0.05
 		end
 	elseif id == "m1_2_2" then
-		b = 0.69 + 0.18 * agg
+		b = 0.86 + 0.16 * agg
 		if stunned then
 			b += 0.10
 		end
 		if blocking then
-			b -= 0.35
+			b -= 0.28
 		end
 		if enemyLow then
 			b += 0.05
 		end
 	elseif id == "m1_3_grasp" then
-		b = 0.81 + 0.18 * agg
+		b = 0.92 + 0.16 * agg
 		if stunned then
 			b += 0.12
 		end
@@ -6294,7 +7455,9 @@ local function planBias(plan: any, c: any)
 	return b
 end
 
-local function ucbScore(entry: any, totalN: any, c: any)
+local ucbScore: any
+
+ucbScore = function(entry: any, totalN: any, c: any)
 	local n = 0
 	local mean = 0
 	if type(entry) == "table" then
@@ -6308,7 +7471,9 @@ local function ucbScore(entry: any, totalN: any, c: any)
 	return mean + c * math.sqrt(logTerm / n)
 end
 
-local function learnedBonus(plan: any)
+local learnedBonus: any
+
+learnedBonus = function(plan: any)
 	if CONFIG.Brain == nil or CONFIG.Brain.LearnFromMe ~= true then
 		return 0
 	end
@@ -6323,7 +7488,29 @@ local function learnedBonus(plan: any)
 	return weight * math.clamp(bonus, 0, 1)
 end
 
-local function eligibleTotalN(cxt: any, eligible: any)
+local adaptBonus: any
+
+adaptBonus = function(planId: any, ctx: any): number
+	local bonus = extrasCall("adaptBias", planId, ctx)
+	if type(bonus) ~= "number" or bonus ~= bonus then
+		return 0
+	end
+	return math.clamp(bonus, -0.6, 0.6)
+end
+
+local practiceTargetId: any
+
+practiceTargetId = function(): any
+	local id = extrasCall("practiceTarget")
+	if type(id) == "string" and PLAN_BY_ID[id] ~= nil then
+		return id
+	end
+	return nil
+end
+
+local eligibleTotalN: any
+
+eligibleTotalN = function(cxt: any, eligible: any)
 	local total = 0
 	if type(cxt) ~= "table" then
 		return 0
@@ -6337,18 +7524,63 @@ local function eligibleTotalN(cxt: any, eligible: any)
 	return total
 end
 
-local function selectPlan(ctx: any, now: any)
+local selectPlan: any
+
+selectPlan = function(ctx: any, now: any)
+	local practiceId = practiceTargetId()
+	if practiceId ~= nil then
+		local targetPlan = PLAN_BY_ID[practiceId]
+		if targetPlan ~= nil and planEligible(targetPlan, ctx, now) then
+			return targetPlan
+		end
+		local bestUtility = nil
+		local bestUtilityBias = -math.huge
+		for _, plan in ipairs(PLANS) do
+			if UTILITY_PLANS[plan.id] == true and planEligible(plan, ctx, now) then
+				local bias = planBias(plan, ctx)
+				if bias > bestUtilityBias then
+					bestUtilityBias = bias
+					bestUtility = plan
+				end
+			end
+		end
+		return bestUtility
+	end
 	local eligible = {}
 	local biases = {}
 	local pool = {}
+	local focusOn = trainingFocusActive()
+	local fallback = {}
 	for _, plan in ipairs(PLANS) do
 		if planEligible(plan, ctx, now) then
-			eligible[#eligible + 1] = plan
+			local allowed = not focusOn or planFocusAllowed(plan.id)
+			if allowed then
+				eligible[#eligible + 1] = plan
+				local bias = planBias(plan, ctx)
+				biases[plan.id] = bias
+				if bias >= 0.1 then
+					pool[#pool + 1] = plan
+				end
+			elseif focusOn and UTILITY_PLANS[plan.id] == true then
+				fallback[#fallback + 1] = plan
+			end
+		elseif focusOn and UTILITY_PLANS[plan.id] == true and planEligible(plan, ctx, now, true) then
+			fallback[#fallback + 1] = plan
+		end
+	end
+	if #eligible == 0 and focusOn and #fallback > 0 then
+		local bestFallback = nil
+		local bestFallbackBias = -math.huge
+		for _, plan in ipairs(fallback) do
 			local bias = planBias(plan, ctx)
 			biases[plan.id] = bias
-			if bias >= 0.1 then
-				pool[#pool + 1] = plan
+			if bias > bestFallbackBias then
+				bestFallbackBias = bias
+				bestFallback = plan
 			end
+		end
+		if bestFallback ~= nil then
+			return bestFallback
 		end
 	end
 	local count = #eligible
@@ -6379,7 +7611,7 @@ local function selectPlan(ctx: any, now: any)
 		if type(cxt) == "table" then
 			entry = cxt[plan.id]
 		end
-		local score = ucbScore(entry, totalN, c) + (biases[plan.id] or 0) + learnedBonus(plan) + hRange(-0.01, 0.01)
+		local score = ucbScore(entry, totalN, c) + (biases[plan.id] or 0) + learnedBonus(plan) + adaptBonus(plan.id, ctx) + hRange(-0.01, 0.01)
 		if score > bestScore then
 			bestScore = score
 			bestPlan = plan
@@ -6391,7 +7623,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Target resolution
 -- ---------------------------------------------------------------------------
-local function safeMe()
+local safeMe: any
+safeMe = function()
 	local ok, me = pcall(World.me)
 	if ok and type(me) == "table" then
 		return me
@@ -6399,7 +7632,9 @@ local function safeMe()
 	return nil
 end
 
-local function safeEnemies()
+local safeEnemies: any
+
+safeEnemies = function()
 	local ok, list = pcall(World.enemies)
 	if ok and type(list) == "table" then
 		return list
@@ -6407,21 +7642,27 @@ local function safeEnemies()
 	return {}
 end
 
-local function targetMode()
+local targetMode: any
+
+targetMode = function()
 	if CONFIG.Fights ~= nil and CONFIG.Fights.TargetMode == "Target" then
 		return "Target"
 	end
 	return "Auto"
 end
 
-local function targetKey()
+local targetKey: any
+
+targetKey = function()
 	if CONFIG.Fights ~= nil then
 		return tostring(CONFIG.Fights.TargetKey or "")
 	end
 	return ""
 end
 
-local function resolveTargetInfo(preferStunned: any)
+local resolveTargetInfo: any
+
+resolveTargetInfo = function(preferStunned: any)
 	local mode = targetMode()
 	local key = mode == "Target" and targetKey() or ""
 	if mode == "Target" then
@@ -6448,14 +7689,18 @@ local function resolveTargetInfo(preferStunned: any)
 	return nil, mode, key
 end
 
-local function currentContext()
+local currentContext: any
+
+currentContext = function()
 	local me = safeMe()
 	local target = resolveTargetInfo(true)
 	local enemies = safeEnemies()
 	return buildContext(me, target, enemies)
 end
 
-local function cancelPlan(now: any, releaseKeys: any)
+local cancelPlan: any
+
+cancelPlan = function(now: any, releaseKeys: any)
 	restoreAutoRotate()
 	state.gen += 1
 	rt.runner = nil
@@ -6465,7 +7710,9 @@ local function cancelPlan(now: any, releaseKeys: any)
 	rt.faceUntil = 0
 end
 
-local function decide(now: any)
+local decide: any
+
+decide = function(now: any)
 	local me = safeMe()
 	if me == nil or me.alive ~= true then
 		rt.lastTargetName = "none"
@@ -6527,11 +7774,14 @@ local function decide(now: any)
 	return plan, ctx
 end
 
-local function launchPlan(plan: any, ctx: any, now: any)
+local launchPlan: any
+
+launchPlan = function(plan: any, ctx: any, now: any)
 	state.gen += 1
 	local token = state.gen
 	rt.active = plan
 	stats.lastPlan = plan.id
+	extrasCall("notePlanLaunched", plan.id)
 	local entry = {
 		planId = plan.id,
 		ctxKey = ctx.key,
@@ -6548,7 +7798,10 @@ local function launchPlan(plan: any, ctx: any, now: any)
 	rt.trail[#rt.trail + 1] = entry
 	rt.activeEntry = entry
 	if #rt.trail > MAX_TRAIL then
-		table.remove(rt.trail, 1)
+		local evicted = table.remove(rt.trail, 1)
+		if evicted ~= nil and evicted ~= rt.activeEntry then
+			settleEntry(evicted, now)
+		end
 	end
 	local co = coroutine.create(function()
 		plan.run(newExecutor(token, entry))
@@ -6556,7 +7809,9 @@ local function launchPlan(plan: any, ctx: any, now: any)
 	rt.runner = { co = co, token = token, wakeAt = now }
 end
 
-local function resumeRunner(now: any)
+local resumeRunner: any
+
+resumeRunner = function(now: any)
 	local r = rt.runner
 	if r == nil then
 		return
@@ -6569,7 +7824,7 @@ local function resumeRunner(now: any)
 	if not ok then
 		pcall(warn, "SigmaAndSkibidiFights brain runner error: " .. tostring(wakeAt))
 		cancelPlan(now, true)
-		rt.nextDecisionAt = now + hRange(0.08, 0.16)
+		rt.nextDecisionAt = now + hRange(0.05, 0.1)
 		return
 	end
 	if coroutine.status(r.co) == "dead" then
@@ -6577,7 +7832,7 @@ local function resumeRunner(now: any)
 		rt.active = nil
 		finishEntry(now)
 		clearIntent(false)
-		rt.nextDecisionAt = now + hRange(0.03, 0.08)
+		rt.nextDecisionAt = now + hRange(0.012, 0.035)
 	else
 		r.wakeAt = tonumber(wakeAt) or now
 	end
@@ -6586,7 +7841,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Perception and session bookkeeping
 -- ---------------------------------------------------------------------------
-local function perception(now: any)
+local perception: any
+perception = function(now: any)
 	local me = safeMe()
 	local enemies = safeEnemies()
 	rt.enemies = enemies
@@ -6687,7 +7943,9 @@ local function perception(now: any)
 	end
 end
 
-local function ensureApm(limit: any)
+local ensureApm: any
+
+ensureApm = function(limit: any)
 	if apm ~= nil then
 		return
 	end
@@ -6703,7 +7961,9 @@ local function ensureApm(limit: any)
 	end
 end
 
-local function syncConfig()
+local syncConfig: any
+
+syncConfig = function()
 	local brainCfg = CONFIG.Brain
 	if brainCfg == nil then
 		return
@@ -6728,7 +7988,9 @@ local function syncConfig()
 	end
 end
 
-local function onHeartbeat(dt: any)
+local onHeartbeat: any
+
+onHeartbeat = function(dt: any)
 	local now = nowFn()
 	dt = tonumber(dt) or 0
 	if dt < 0 then
@@ -6741,6 +8003,7 @@ local function onHeartbeat(dt: any)
 	if not enabled then
 		if rt.sessionActive or rt.runner ~= nil or rt.active ~= nil or #rt.trail > 0 or next(desired) ~= nil or guardDesired then
 			cancelPlan(now, true)
+			settleTrail(now)
 			resetSession()
 			if dirty then
 				Brain.save()
@@ -6807,7 +8070,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Aim tick (RenderStepped): human facing with lag, glances, slight overshoot
 -- ---------------------------------------------------------------------------
-local function legacyAimTick(step: any)
+local legacyAimTick: any
+legacyAimTick = function(step: any)
 	local target = rt.lockCharacter
 	if target == nil or target.Parent == nil then
 		return
@@ -6848,7 +8112,9 @@ local function legacyAimTick(step: any)
 	pcall(World.rotateRootToward, myChar, targetPos, 22 * step)
 end
 
-local function aimTick(dt: any)
+local aimTick: any
+
+aimTick = function(dt: any)
 	if not state.started then
 		return
 	end
@@ -6983,7 +8249,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Persistence
 -- ---------------------------------------------------------------------------
-local function fsFunction(name: any)
+local fsFunction: any
+fsFunction = function(name: any)
 	local ok, fn = pcall(function()
 		local env = _G
 		if type(env) == "table" then
@@ -7009,11 +8276,34 @@ local function fsFunction(name: any)
 	return nil
 end
 
-local function buildPayload()
+local copyContexts: any
+
+copyContexts = function(source: any): any
+	local out = {}
+	if type(source) ~= "table" then
+		return out
+	end
+	for key, plans in pairs(source) do
+		if type(key) == "string" and type(plans) == "table" then
+			local planCopy = {}
+			for planId, entry in pairs(plans) do
+				if type(planId) == "string" and type(entry) == "table" then
+					planCopy[planId] = { n = entry.n, mean = entry.mean }
+				end
+			end
+			out[key] = planCopy
+		end
+	end
+	return out
+end
+
+local buildPayload: any
+
+buildPayload = function()
 	return {
 		version = 2,
 		updatedAt = os.time(),
-		contexts = bandit.contexts,
+		contexts = copyContexts(bandit.contexts),
 		stats = {
 			fights = stats.fights,
 			wins = stats.wins,
@@ -7032,47 +8322,56 @@ local function buildPayload()
 	}
 end
 
-local function applyLoaded(decoded: any)
-	if type(decoded) ~= "table" then
-		return false
-	end
+local cleanContexts: any
+
+cleanContexts = function(rawContexts: any): (any, number)
 	local newContexts = {}
-	local rawContexts = decoded.contexts
-	if type(rawContexts) == "table" then
-		local contextCount = 0
-		for key, plans in pairs(rawContexts) do
-			if contextCount >= MAX_CONTEXTS then
-				break
-			end
-			if type(key) == "string" and #key > 0 and #key <= 24 and type(plans) == "table" then
-				local clean = {}
-				local any = false
-				for planId, entry in pairs(plans) do
-					if type(planId) == "string" and PLAN_BY_ID[planId] ~= nil and type(entry) == "table" then
-						local n = tonumber(entry.n)
-						local mean = tonumber(entry.mean)
-						if n ~= nil and mean ~= nil and n == n and mean == mean and n > 0 then
-							n = math.floor(n)
-							if n > 100000000 then
-								n = 100000000
-							end
-							if mean > 100000 then
-								mean = 100000
-							elseif mean < -100000 then
-								mean = -100000
-							end
-							clean[planId] = { n = n, mean = mean }
-							any = true
+	local contextCount = 0
+	if type(rawContexts) ~= "table" then
+		return newContexts, 0
+	end
+	for key, plans in pairs(rawContexts) do
+		if contextCount >= MAX_CONTEXTS then
+			break
+		end
+		if type(key) == "string" and #key > 0 and #key <= 24 and type(plans) == "table" then
+			local clean = {}
+			local any = false
+			for planId, entry in pairs(plans) do
+				if type(planId) == "string" and PLAN_BY_ID[planId] ~= nil and type(entry) == "table" then
+					local n = tonumber(entry.n)
+					local mean = tonumber(entry.mean)
+					if n ~= nil and mean ~= nil and n == n and mean == mean and n > 0 then
+						n = math.floor(n)
+						if n > 100000000 then
+							n = 100000000
 						end
+						if mean > 100000 then
+							mean = 100000
+						elseif mean < -100000 then
+							mean = -100000
+						end
+						clean[planId] = { n = n, mean = mean }
+						any = true
 					end
 				end
-				if any then
-					newContexts[key] = clean
-					contextCount += 1
-				end
+			end
+			if any then
+				newContexts[key] = clean
+				contextCount += 1
 			end
 		end
 	end
+	return newContexts, contextCount
+end
+
+local applyLoaded: any
+
+applyLoaded = function(decoded: any)
+	if type(decoded) ~= "table" then
+		return false
+	end
+	local newContexts = cleanContexts(decoded.contexts)
 	local newStats = defaultStats()
 	local rawStats = decoded.stats
 	if type(rawStats) == "table" then
@@ -7110,7 +8409,9 @@ local function applyLoaded(decoded: any)
 	return true
 end
 
-local function readSave(path: any)
+local readSave: any
+
+readSave = function(path: any)
 	local readFn = fsFunction("readfile")
 	if readFn == nil then
 		return nil
@@ -7169,6 +8470,7 @@ function Brain.stop()
 		CONFIG.Fights.Enabled = false
 	end
 	cancelPlan(now, true)
+	settleTrail(now)
 	resetSession()
 	aim.character = nil
 	rt.uiAcc = 0
@@ -7189,6 +8491,7 @@ function Brain.setEnabled(value: any)
 	else
 		local now = nowFn()
 		cancelPlan(now, true)
+		settleTrail(now)
 		resetSession()
 		if dirty then
 			Brain.save()
@@ -7238,13 +8541,15 @@ function Brain.setTargetMode(mode: any, key: any, label: any)
 end
 
 function Brain.resetLearning()
-	cancelPlan(nowFn(), true)
+	local now = nowFn()
+	cancelPlan(now, true)
+	settleTrail(now)
 	resetSession()
 	bandit.contexts = {}
 	stats = defaultStats()
 	updatesSinceSave = 0
 	dirty = true
-	Brain.save()
+	return Brain.save()
 end
 
 function Brain.save()
@@ -7288,6 +8593,113 @@ function Brain.load()
 	return changed
 end
 
+function Brain.exportPolicy()
+	return {
+		format = "ssf-brain-policy",
+		version = 1,
+		exportedAt = os.time(),
+		source = SSF.Name,
+		scriptVersion = SSF.Version,
+		payload = buildPayload(),
+	}
+end
+
+local policyPayload: any
+
+policyPayload = function(decoded: any)
+	if type(decoded) ~= "table" then
+		return nil
+	end
+	local payload = decoded
+	if decoded.format == "ssf-brain-policy" then
+		if decoded.version ~= nil and tonumber(decoded.version) ~= 1 then
+			return nil
+		end
+		payload = decoded.payload
+	end
+	if type(payload) ~= "table" or tonumber(payload.version) ~= 2 then
+		return nil
+	end
+	if type(payload.contexts) ~= "table" or type(payload.stats) ~= "table" then
+		return nil
+	end
+	local rawContexts = 0
+	for _ in pairs(payload.contexts) do
+		rawContexts += 1
+	end
+	if rawContexts > 0 then
+		local _, validContexts = cleanContexts(payload.contexts)
+		if validContexts == 0 then
+			return nil
+		end
+	end
+	return payload
+end
+
+local mergePolicy: any
+
+mergePolicy = function(payload: any): (number, number, number)
+	local incoming, incomingCount = cleanContexts(payload.contexts)
+	local addedContexts = 0
+	local mergedPlans = 0
+	for key, plans in pairs(incoming) do
+		local target = bandit.contexts[key]
+		if type(target) ~= "table" then
+			if countContexts() < MAX_CONTEXTS then
+				bandit.contexts[key] = plans
+				addedContexts += 1
+				for _ in pairs(plans) do
+					mergedPlans += 1
+				end
+			end
+		else
+			for planId, entry in pairs(plans) do
+				local existing = target[planId]
+				local nIn = tonumber(entry.n) or 0
+				local mIn = tonumber(entry.mean) or 0
+				if type(existing) == "table" then
+					local nOld = tonumber(existing.n) or 0
+					local mOld = tonumber(existing.mean) or 0
+					local total = nOld + nIn
+					if total > 0 then
+						local weighted = (nOld * mOld + nIn * mIn) / total
+						existing.mean = math.clamp(weighted, -100000, 100000)
+						existing.n = math.min(100000000, total)
+					end
+				else
+					target[planId] = { n = math.min(100000000, math.floor(nIn)), mean = math.clamp(mIn, -100000, 100000) }
+				end
+				mergedPlans += 1
+			end
+		end
+	end
+	return addedContexts, mergedPlans, incomingCount
+end
+
+function Brain.importPolicy(decoded: any, mode: any): (boolean, string)
+	local payload = policyPayload(decoded)
+	if payload == nil then
+		return false, "Invalid shared brain data."
+	end
+	if mode == "replace" then
+		if not applyLoaded(payload) then
+			return false, "Shared brain data could not be loaded."
+		end
+		dirty = true
+		updatesSinceSave = 0
+		Brain.save()
+		return true, string.format("Replaced learned policy (%d contexts).", countContexts())
+	end
+	local addedContexts, mergedPlans, incomingCount = mergePolicy(payload)
+	if incomingCount == 0 or mergedPlans == 0 then
+		return false, "Shared brain has no learned entries."
+	end
+	dirty = true
+	updatesSinceSave = 0
+	Brain.save()
+	return true, string.format("Merged %d new contexts and %d plan entries.", addedContexts, mergedPlans)
+end
+
 function Brain.isBusy()
 	return rt.runner ~= nil or rt.active ~= nil
 end
@@ -7326,9 +8738,22 @@ function Brain.getPlanScores()
 	local now = nowFn()
 	local ctx = currentContext()
 	local cxt = bandit.contexts[ctx.key]
-	local totalN = ctxTotal(cxt)
 	local c = math.clamp(tonumber(CONFIG.Brain.Exploration) or 0.06, 0, 3)
+	local practiceId = practiceTargetId()
+	local practicePlan = practiceId ~= nil and PLAN_BY_ID[practiceId] or nil
+	local practiceUsable = practicePlan ~= nil and planEligible(practicePlan, ctx, now)
+	local focusOn = practiceId == nil and trainingFocusActive()
+	local anyFocusedEligible = false
+	if focusOn then
+		for _, plan in ipairs(PLANS) do
+			if planFocusAllowed(plan.id) and planEligible(plan, ctx, now) then
+				anyFocusedEligible = true
+				break
+			end
+		end
+	end
 	local out = {}
+	local eligiblePlans = {}
 	for _, plan in ipairs(PLANS) do
 		local entry = nil
 		if type(cxt) == "table" then
@@ -7340,14 +8765,43 @@ function Brain.getPlanScores()
 			plays = tonumber(entry.n) or 0
 			mean = tonumber(entry.mean) or 0
 		end
+		local baseEligible = planEligible(plan, ctx, now)
+		local eligible = baseEligible
+		if practiceId ~= nil then
+			if plan.id == practiceId then
+				eligible = baseEligible
+			elseif UTILITY_PLANS[plan.id] == true and not practiceUsable then
+				eligible = planEligible(plan, ctx, now)
+			else
+				eligible = false
+			end
+		elseif focusOn then
+			if planFocusAllowed(plan.id) then
+				eligible = baseEligible
+			elseif UTILITY_PLANS[plan.id] == true and not anyFocusedEligible then
+				eligible = planEligible(plan, ctx, now, true)
+			else
+				eligible = false
+			end
+		end
+		if eligible then
+			eligiblePlans[#eligiblePlans + 1] = plan
+		end
 		out[#out + 1] = {
 			id = plan.id,
 			name = plan.name,
 			plays = plays,
 			mean = mean,
-			ucb = ucbScore(entry, totalN, c),
-			eligible = planEligible(plan, ctx, now),
+			eligible = eligible,
 		}
+	end
+	local totalN = eligibleTotalN(cxt, eligiblePlans)
+	for _, row in ipairs(out) do
+		local entry = nil
+		if type(cxt) == "table" then
+			entry = cxt[row.id]
+		end
+		row.ucb = ucbScore(entry, totalN, c)
 	end
 	return out
 end
@@ -7355,12 +8809,1961 @@ end
 SSF.Brain = Brain
 end
 
+-- module: extras.luau
+do
+-- Extras: persistent preferences, brain sharing, adaptation, practice, exports, recovery, keybind checks
+local Extras: any = {}
+
+local httpService = SSF.Services.HttpService
+local runService = SSF.Services.RunService
+local teleportService = SSF.Services.TeleportService
+local World = SSF.World
+local Input = SSF.Input
+local Brain = SSF.Brain
+local Recorder = SSF.Recorder
+local AutoBlock = SSF.AutoBlock
+local player = SSF.LocalPlayer
+
+local FOLDER = "SigmaAndSkibidiFights"
+local CONFIG_PATH = FOLDER .. "/config_v1.json"
+local ADAPT_PATH = FOLDER .. "/adapt_v1.json"
+local SHARE_PATH = FOLDER .. "/brain_shared_v1.json"
+local REPLAY_PATH = FOLDER .. "/replay_v1.json"
+local TELEMETRY_PATH = FOLDER .. "/telemetry_v1.json"
+local MAX_ADAPT_PROFILES = 24
+local CONFIG_VERSION = 1
+
+local PRACTICE_LIST = {
+	{ id = "m1_chain_3", label = "M1 x3" },
+	{ id = "m1_four", label = "M1 x4 Knockback" },
+	{ id = "m1_3_1", label = "M1 x3 > Skill 1" },
+	{ id = "m1_2_2", label = "M1 x2 > Skill 2" },
+	{ id = "m1_3_grasp", label = "M1 x3 > Skill 3" },
+	{ id = "twisted_tech", label = "Twisted Tech" },
+	{ id = "kyoto_tech", label = "Kyoto Tech (Unshiftlock)" },
+	{ id = "kyoto_shiftlock", label = "Kyoto Tech (Shiftlock)" },
+	{ id = "reverse_kyoto_tech", label = "Reverse Kyoto Tech" },
+	{ id = "uppercut_1", label = "Uppercut > Skill 1" },
+	{ id = "upper_1_2", label = "Uppercut > 1 > 2" },
+	{ id = "downslam_3", label = "Downslam > 3 > Catch" },
+}
+local PRACTICE_BY_ID = {}
+for _, item in ipairs(PRACTICE_LIST) do
+	PRACTICE_BY_ID[item.id] = item
+end
+
+local FIGHTS_BOOL = { "UseSkills", "UseCombos", "UseTechs", "UseDashes", "UseSideDashes", "AutoAim", "HumanAim", "GuardApproach" }
+local FIGHTS_NUM = {
+	Aggression = { 0, 1 },
+	DashCooldown = { 0.5, 30 },
+	SkillCooldown = { 0.5, 30 },
+	ForwardDashCooldown = { 0.5, 30 },
+	SideDashCooldown = { 0.2, 30 },
+}
+local SKILL_CD_FIELDS = { "FlowingWater", "LethalWhirlwind", "HuntersGrasp", "PreysPeril" }
+local BLOCK_BOOL = {
+	"blockM1", "blockDash", "blockConsecutivePunches", "blockLethalWhirlwindStream",
+	"blockBindingCloth", "facingCheck", "autoM1", "rotate", "Humanize",
+}
+local BLOCK_NUM = {
+	rescale = { 0.25, 2.5 },
+	ReactionMin = { 0.04, 1.0 },
+	ReactionMax = { 0.05, 1.5 },
+	SlowChance = { 0, 0.5 },
+	SlowExtraMax = { 0, 0.5 },
+	MissChance = { 0, 0.5 },
+	HoldJitter = { 0, 0.25 },
+	CounterDelayMin = { 0.02, 0.8 },
+	CounterDelayMax = { 0.03, 1.0 },
+}
+local BRAIN_BOOL = { "Humanize", "LearnEverything" }
+local BRAIN_NUM = {
+	LearningRate = { 0.001, 1 },
+	Exploration = { 0, 1 },
+	SaveEvery = { 1, 200 },
+	APMLimit = { 30, 1000 },
+	PatternWeight = { 0, 2 },
+}
+local TRAIN_FIELDS = { "sideDashes", "dashes", "combos", "twistedTech", "kyotoTech", "reverseKyotoTech", "otherGarou" }
+local RECORDER_NUM = { MaxEvents = { 64, 20000 }, MinSamples = { 1, 20 } }
+local EXTRAS_BOOL = {
+	"AutoPersist", "OpponentAdaptation", "ComboPractice",
+	"AutoRecover", "RecoverRejoin", "AutoWake", "KeybindGuard",
+}
+local EXTRAS_NUM = {
+	AdaptStrength = { 0, 0.6 },
+	RecoverDelay = { 0.5, 15 },
+	WakeInterval = { 0.2, 2 },
+}
+
+local STYLE_VALUES = { Normal = true, Adaptive = true, Defensive = true, Aggressive = true }
+local ROTATE_VALUES = { BodyGyro = true, Camera = true }
+local TAG_VALUES = { neutral = true, turtle = true, rush = true, pressure = true }
+
+local PROFILE_ORDER = { "balanced", "rush", "turtle", "techlab", "chaos" }
+local PROFILE_LABELS = {
+	balanced = "BALANCED",
+	rush = "RUSH",
+	turtle = "TURTLE",
+	techlab = "TECH LAB",
+	chaos = "CHAOS",
+	custom = "CUSTOM",
+}
+local PROFILE_OVERRIDES = {
+	balanced = {},
+	rush = {
+		Fights = {
+			Style = "Aggressive",
+			Aggression = 0.8,
+			DashCooldown = 2.5,
+			SkillCooldown = 3.0,
+			ForwardDashCooldown = 3.5,
+			SideDashCooldown = 1.4,
+			SkillCooldowns = { FlowingWater = 13.0, LethalWhirlwind = 15.0, HuntersGrasp = 11.0, PreysPeril = 13.0 },
+		},
+		AutoBlock = { ReactionMin = 0.1, ReactionMax = 0.18, SlowChance = 0.04, MissChance = 0.015 },
+		Brain = { LearningRate = 0.45, Exploration = 0.1, APMLimit = 420 },
+		Extras = { AdaptStrength = 0.24, AutoWake = true },
+	},
+	turtle = {
+		Fights = {
+			Style = "Defensive",
+			Aggression = 0.36,
+			GuardApproach = true,
+			DashCooldown = 4.0,
+			SkillCooldown = 5.0,
+			ForwardDashCooldown = 6.0,
+			SideDashCooldown = 2.4,
+		},
+		AutoBlock = { ReactionMin = 0.12, ReactionMax = 0.2, MissChance = 0.01, SlowChance = 0.05 },
+		Brain = { LearningRate = 0.28, Exploration = 0.04, APMLimit = 260 },
+		Extras = { AdaptStrength = 0.22 },
+	},
+	techlab = {
+		Fights = {
+			Style = "Adaptive",
+			Aggression = 0.5,
+			ForwardDashCooldown = 3.2,
+			SideDashCooldown = 1.4,
+			SkillCooldowns = { FlowingWater = 11.0, LethalWhirlwind = 12.0, HuntersGrasp = 9.0, PreysPeril = 11.0 },
+		},
+		Brain = { LearningRate = 0.5, Exploration = 0.14, APMLimit = 480, LearnEverything = true },
+		Extras = { AdaptStrength = 0.24, AutoWake = true },
+	},
+	chaos = {
+		Fights = {
+			Style = "Aggressive",
+			Aggression = 0.9,
+			DashCooldown = 1.8,
+			SkillCooldown = 2.0,
+			ForwardDashCooldown = 2.2,
+			SideDashCooldown = 1.0,
+			SkillCooldowns = { FlowingWater = 9.0, LethalWhirlwind = 9.0, HuntersGrasp = 6.0, PreysPeril = 8.0 },
+		},
+		AutoBlock = {
+			ReactionMin = 0.07, ReactionMax = 0.13, SlowChance = 0.02, MissChance = 0.01,
+			CounterDelayMin = 0.04, CounterDelayMax = 0.09,
+		},
+		Brain = { LearningRate = 0.65, Exploration = 0.22, APMLimit = 600, LearnEverything = true },
+		Extras = {
+			AdaptStrength = 0.36,
+			ComboPractice = true,
+			ComboTarget = "twisted_tech",
+			AutoRecover = true,
+			RecoverRejoin = true,
+			RecoverDelay = 1.5,
+			AutoWake = true,
+			WakeInterval = 0.35,
+		},
+	},
+}
+
+local KEY_ORDER = { "Toggle", "Gui", "AutoBlock" }
+local KEY_DEFAULTS = { Toggle = "E", Gui = "RightControl", AutoBlock = "B" }
+local KEY_RESERVED = { F = true, LeftShift = true, RightShift = true, Escape = true, Unknown = true }
+local VALID_KEY_NAMES = {}
+do
+	local ok, items = pcall(function()
+		return Enum.KeyCode:GetEnumItems()
+	end)
+	if ok and type(items) == "table" then
+		for _, item in ipairs(items) do
+			if item ~= nil and type(item.Name) == "string" then
+				VALID_KEY_NAMES[item.Name] = true
+			end
+		end
+	end
+end
+
+local started = false
+local heartbeatConn = nil
+local charAddedConn = nil
+local humanoidConn = nil
+local watchedCharacter = nil
+local loadedConfig = false
+local configSavedAt = 0
+local lastFingerprint = ""
+local lastConfigCheck = 0
+local lastKeybindCheck = 0
+local pendingSaveAt = 0
+local savingConfig = false
+local applyingProfile = false
+local shareInfo = { action = "idle", message = "No export yet.", at = 0, path = SHARE_PATH }
+local exportInfo = { action = "idle", message = "No export yet.", at = 0 }
+
+local adapt = {
+	profiles = {},
+	currentKey = "",
+	currentTag = "neutral",
+	stickyCharacter = nil,
+	samples = 0,
+	lastSampleAt = 0,
+	lastUpdatedAt = 0,
+	lastSaveAt = 0,
+	dirty = false,
+}
+local practice = {
+	target = "m1_chain_3",
+	reps = 0,
+	landed = 0,
+	lastResult = "idle",
+	lastDealt = 0,
+	lastAt = 0,
+}
+local recovery = {
+	deaths = 0,
+	recoveries = 0,
+	wakes = 0,
+	rejoinAttempts = 0,
+	status = "idle",
+	diedAt = 0,
+	awaitingRespawn = false,
+	pendingRejoinAt = 0,
+	rejoinTries = 0,
+	rejoinInFlight = false,
+	rejoinToken = 0,
+	wakeAt = 0,
+	nextWakeAt = 0,
+	wakeAttempts = 0,
+	wasStunned = false,
+	lastWakeAt = 0,
+}
+
+local MAX_REJOIN_ATTEMPTS = 3
+
+local fsFunction: any
+
+fsFunction = function(name: any): any
+	local ok, fn = pcall(function()
+		if type(_G) == "table" then
+			local f = _G[name]
+			if type(f) == "function" then
+				return f
+			end
+		end
+		if type(getgenv) == "function" then
+			local g = getgenv()
+			if type(g) == "table" then
+				local f = g[name]
+				if type(f) == "function" then
+					return f
+				end
+			end
+		end
+		return nil
+	end)
+	if ok and type(fn) == "function" then
+		return fn
+	end
+	return nil
+end
+
+local encodeJson: any
+
+encodeJson = function(value: any): any
+	local ok, encoded = pcall(function()
+		return httpService:JSONEncode(value)
+	end)
+	if ok and type(encoded) == "string" then
+		return encoded
+	end
+	return nil
+end
+
+local decodeJson: any
+
+decodeJson = function(text: any): any
+	if type(text) ~= "string" or #text == 0 or #text > 2000000 then
+		return nil
+	end
+	local ok, decoded = pcall(function()
+		return httpService:JSONDecode(text)
+	end)
+	if ok and type(decoded) == "table" then
+		return decoded
+	end
+	return nil
+end
+
+local readTextFile: any
+
+readTextFile = function(path: any): any
+	local readFn = fsFunction("readfile")
+	if readFn == nil then
+		return nil
+	end
+	local isFn = fsFunction("isfile")
+	if isFn ~= nil then
+		local okExists, exists = pcall(isFn, path)
+		if not okExists or exists ~= true then
+			return nil
+		end
+	end
+	local ok, raw = pcall(readFn, path)
+	if ok and type(raw) == "string" and #raw > 0 then
+		return raw
+	end
+	return nil
+end
+
+local writeTextFile: any
+
+writeTextFile = function(path: any, text: any): boolean
+	if type(text) ~= "string" then
+		return false
+	end
+	local writeFn = fsFunction("writefile")
+	if writeFn == nil then
+		return false
+	end
+	local makeFn = fsFunction("makefolder")
+	if makeFn ~= nil then
+		pcall(makeFn, FOLDER)
+	end
+	local ok = pcall(writeFn, path, text)
+	return ok == true
+end
+
+local readJsonFile: any
+
+readJsonFile = function(path: any): any
+	local raw = readTextFile(path)
+	if raw == nil then
+		return nil
+	end
+	return decodeJson(raw)
+end
+
+local writeJsonFile: any
+
+writeJsonFile = function(path: any, value: any): (boolean, string)
+	local encoded = encodeJson(value)
+	if encoded == nil then
+		return false, "JSON encode failed."
+	end
+	if writeTextFile(path, encoded) then
+		return true, path
+	end
+	return false, "File access is not enabled."
+end
+
+local clipboardWrite: any
+
+clipboardWrite = function(text: any): boolean
+	local fn = fsFunction("setclipboard")
+	if fn == nil then
+		return false
+	end
+	local ok = pcall(fn, text)
+	return ok == true
+end
+
+local clipboardRead: any
+
+clipboardRead = function(): any
+	local fn = fsFunction("getclipboard")
+	if fn == nil then
+		return nil
+	end
+	local ok, text = pcall(fn)
+	if ok and type(text) == "string" then
+		return text
+	end
+	return nil
+end
+
+local finiteNumber: any
+
+finiteNumber = function(value: any, lo: any, hi: any, fallback: any): number
+	local n = tonumber(value)
+	if n == nil or n ~= n or n == math.huge or n == -math.huge then
+		return fallback
+	end
+	return math.clamp(n, lo, hi)
+end
+
+local cleanString: any
+
+cleanString = function(value: any, fallback: any, maxLength: any): string
+	if type(value) ~= "string" then
+		return fallback
+	end
+	if #value == 0 or #value > maxLength then
+		return fallback
+	end
+	return value
+end
+
+local niceName: any
+
+niceName = function(value: any): string
+	if type(value) ~= "string" then
+		return "enemy"
+	end
+	local cleaned = string.gsub(value, "[%c]", " ")
+	cleaned = string.sub(cleaned, 1, 40)
+	if cleaned == "" then
+		return "enemy"
+	end
+	return cleaned
+end
+
+local isValidKeyName: any
+
+isValidKeyName = function(name: any): boolean
+	if type(name) ~= "string" or #name == 0 or #name > 32 or KEY_RESERVED[name] then
+		return false
+	end
+	if next(VALID_KEY_NAMES) ~= nil then
+		return VALID_KEY_NAMES[name] == true
+	end
+	return string.match(name, "^[%w_]+$") ~= nil
+end
+
+local isUsableOrUnbound: any
+
+isUsableOrUnbound = function(name: any): boolean
+	return name == "" or isValidKeyName(name)
+end
+
+local capturePreferences: any
+
+capturePreferences = function(source: any): any
+	local src = type(source) == "table" and source or CONFIG
+	local out = {
+		Fights = { SkillCooldowns = {} },
+		AutoBlock = {},
+		Brain = { TrainTypes = {} },
+		Recorder = {},
+		Keys = {},
+		Extras = {},
+	}
+	local fights = type(src.Fights) == "table" and src.Fights or CONFIG.Fights
+	local block = type(src.AutoBlock) == "table" and src.AutoBlock or CONFIG.AutoBlock
+	local brain = type(src.Brain) == "table" and src.Brain or CONFIG.Brain
+	local rec = type(src.Recorder) == "table" and src.Recorder or CONFIG.Recorder
+	local keys = type(src.Keys) == "table" and src.Keys or CONFIG.Keys
+	local extras = type(src.Extras) == "table" and src.Extras or CONFIG.Extras
+
+	out.Fights.Moveset = cleanString(fights.Moveset, "HeroHunter", 32)
+	local style = cleanString(fights.Style, "Normal", 16)
+	out.Fights.Style = STYLE_VALUES[style] and style or "Normal"
+	for _, field in ipairs(FIGHTS_BOOL) do
+		out.Fights[field] = fights[field] ~= false
+	end
+	for field, range in pairs(FIGHTS_NUM) do
+		out.Fights[field] = finiteNumber(fights[field], range[1], range[2], range[1])
+	end
+	local skillCfg = type(fights.SkillCooldowns) == "table" and fights.SkillCooldowns or {}
+	for _, field in ipairs(SKILL_CD_FIELDS) do
+		out.Fights.SkillCooldowns[field] = finiteNumber(skillCfg[field], 0.5, 90, 15)
+	end
+
+	for _, field in ipairs(BLOCK_BOOL) do
+		out.AutoBlock[field] = block[field] ~= false
+	end
+	for field, range in pairs(BLOCK_NUM) do
+		out.AutoBlock[field] = finiteNumber(block[field], range[1], range[2], range[1])
+	end
+	local rotate = cleanString(block.rotateMethod, "BodyGyro", 16)
+	out.AutoBlock.rotateMethod = ROTATE_VALUES[rotate] and rotate or "BodyGyro"
+
+	for _, field in ipairs(BRAIN_BOOL) do
+		out.Brain[field] = brain[field] ~= false
+	end
+	for field, range in pairs(BRAIN_NUM) do
+		out.Brain[field] = finiteNumber(brain[field], range[1], range[2], range[1])
+	end
+	out.Brain.AimStyle = cleanString(brain.AimStyle, "Human", 24)
+	local trainTypes = type(brain.TrainTypes) == "table" and brain.TrainTypes or {}
+	for _, field in ipairs(TRAIN_FIELDS) do
+		out.Brain.TrainTypes[field] = trainTypes[field] ~= false
+	end
+
+	for field, range in pairs(RECORDER_NUM) do
+		out.Recorder[field] = math.floor(finiteNumber(rec[field], range[1], range[2], range[1]))
+	end
+
+	for _, target in ipairs(KEY_ORDER) do
+		out.Keys[target] = cleanString(keys[target], KEY_DEFAULTS[target], 32)
+	end
+
+	for _, field in ipairs(EXTRAS_BOOL) do
+		out.Extras[field] = extras[field] ~= false
+	end
+	for field, range in pairs(EXTRAS_NUM) do
+		out.Extras[field] = finiteNumber(extras[field], range[1], range[2], range[1])
+	end
+	local profile = cleanString(extras.ActiveProfile, "custom", 24)
+	if profile ~= "custom" and not PROFILE_LABELS[profile] then
+		profile = "custom"
+	end
+	out.Extras.ActiveProfile = profile
+	local combo = cleanString(extras.ComboTarget, "m1_chain_3", 32)
+	out.Extras.ComboTarget = PRACTICE_BY_ID[combo] ~= nil and combo or "m1_chain_3"
+	return out
+end
+
+local applyPreferences: any
+
+applyPreferences = function(raw: any): boolean
+	if type(raw) ~= "table" then
+		return false
+	end
+	local changed = false
+	if type(raw.Fights) == "table" then
+		local f = raw.Fights
+		if type(f.Moveset) == "string" and #f.Moveset > 0 and #f.Moveset <= 32 and CONFIG.Fights.Moveset ~= f.Moveset then
+			CONFIG.Fights.Moveset = f.Moveset
+			changed = true
+		end
+		if type(f.Style) == "string" and STYLE_VALUES[f.Style] and CONFIG.Fights.Style ~= f.Style then
+			CONFIG.Fights.Style = f.Style
+			changed = true
+		end
+		for _, field in ipairs(FIGHTS_BOOL) do
+			if type(f[field]) == "boolean" and CONFIG.Fights[field] ~= f[field] then
+				CONFIG.Fights[field] = f[field]
+				changed = true
+			end
+		end
+		for field, range in pairs(FIGHTS_NUM) do
+			if type(f[field]) == "number" then
+				local v = finiteNumber(f[field], range[1], range[2], CONFIG.Fights[field])
+				if CONFIG.Fights[field] ~= v then
+					CONFIG.Fights[field] = v
+					changed = true
+				end
+			end
+		end
+		if type(f.SkillCooldowns) == "table" then
+			for _, field in ipairs(SKILL_CD_FIELDS) do
+				local value = f.SkillCooldowns[field]
+				if type(value) == "number" then
+					local v = finiteNumber(value, 0.5, 90, CONFIG.Fights.SkillCooldowns[field])
+					if CONFIG.Fights.SkillCooldowns[field] ~= v then
+						CONFIG.Fights.SkillCooldowns[field] = v
+						changed = true
+					end
+				end
+			end
+		end
+	end
+	if type(raw.AutoBlock) == "table" then
+		local b = raw.AutoBlock
+		for _, field in ipairs(BLOCK_BOOL) do
+			if type(b[field]) == "boolean" and CONFIG.AutoBlock[field] ~= b[field] then
+				CONFIG.AutoBlock[field] = b[field]
+				changed = true
+			end
+		end
+		for field, range in pairs(BLOCK_NUM) do
+			if type(b[field]) == "number" then
+				local v = finiteNumber(b[field], range[1], range[2], CONFIG.AutoBlock[field])
+				if CONFIG.AutoBlock[field] ~= v then
+					CONFIG.AutoBlock[field] = v
+					changed = true
+				end
+			end
+		end
+		if type(b.rotateMethod) == "string" and ROTATE_VALUES[b.rotateMethod] and CONFIG.AutoBlock.rotateMethod ~= b.rotateMethod then
+			CONFIG.AutoBlock.rotateMethod = b.rotateMethod
+			changed = true
+		end
+	end
+	if type(raw.Brain) == "table" then
+		local br = raw.Brain
+		for _, field in ipairs(BRAIN_BOOL) do
+			if type(br[field]) == "boolean" and CONFIG.Brain[field] ~= br[field] then
+				CONFIG.Brain[field] = br[field]
+				changed = true
+			end
+		end
+		for field, range in pairs(BRAIN_NUM) do
+			if type(br[field]) == "number" then
+				local v = finiteNumber(br[field], range[1], range[2], CONFIG.Brain[field])
+				if CONFIG.Brain[field] ~= v then
+					CONFIG.Brain[field] = v
+					changed = true
+				end
+			end
+		end
+		if type(br.AimStyle) == "string" and #br.AimStyle > 0 and #br.AimStyle <= 24 and CONFIG.Brain.AimStyle ~= br.AimStyle then
+			CONFIG.Brain.AimStyle = br.AimStyle
+			changed = true
+		end
+		if type(br.TrainTypes) == "table" then
+			if type(CONFIG.Brain.TrainTypes) ~= "table" then
+				CONFIG.Brain.TrainTypes = {}
+			end
+			for _, field in ipairs(TRAIN_FIELDS) do
+				if type(br.TrainTypes[field]) == "boolean" and CONFIG.Brain.TrainTypes[field] ~= br.TrainTypes[field] then
+					CONFIG.Brain.TrainTypes[field] = br.TrainTypes[field]
+					changed = true
+				end
+			end
+		end
+	end
+	if type(raw.Recorder) == "table" then
+		for field, range in pairs(RECORDER_NUM) do
+			if type(raw.Recorder[field]) == "number" then
+				local v = math.floor(finiteNumber(raw.Recorder[field], range[1], range[2], CONFIG.Recorder[field]))
+				if CONFIG.Recorder[field] ~= v then
+					CONFIG.Recorder[field] = v
+					changed = true
+				end
+			end
+		end
+	end
+	if type(raw.Keys) == "table" then
+		for _, target in ipairs(KEY_ORDER) do
+			local value = raw.Keys[target]
+			if type(value) == "string" and #value <= 32 and CONFIG.Keys[target] ~= value then
+				CONFIG.Keys[target] = value
+				changed = true
+			end
+		end
+	end
+	if type(raw.Extras) == "table" then
+		local ex = raw.Extras
+		for _, field in ipairs(EXTRAS_BOOL) do
+			if type(ex[field]) == "boolean" and CONFIG.Extras[field] ~= ex[field] then
+				CONFIG.Extras[field] = ex[field]
+				changed = true
+			end
+		end
+		for field, range in pairs(EXTRAS_NUM) do
+			if type(ex[field]) == "number" then
+				local v = finiteNumber(ex[field], range[1], range[2], CONFIG.Extras[field])
+				if CONFIG.Extras[field] ~= v then
+					CONFIG.Extras[field] = v
+					changed = true
+				end
+			end
+		end
+		if type(ex.ActiveProfile) == "string" and PROFILE_LABELS[ex.ActiveProfile] and CONFIG.Extras.ActiveProfile ~= ex.ActiveProfile then
+			CONFIG.Extras.ActiveProfile = ex.ActiveProfile
+			changed = true
+		end
+		if type(ex.ComboTarget) == "string" and PRACTICE_BY_ID[ex.ComboTarget] ~= nil and CONFIG.Extras.ComboTarget ~= ex.ComboTarget then
+			CONFIG.Extras.ComboTarget = ex.ComboTarget
+			changed = true
+		end
+	end
+	return changed
+end
+
+local keybindGuardOn: any
+
+keybindGuardOn = function(): boolean
+	return CONFIG.Extras == nil or CONFIG.Extras.KeybindGuard ~= false
+end
+
+local hasActiveMaster: any
+
+hasActiveMaster = function(): boolean
+	return (CONFIG.Fights ~= nil and CONFIG.Fights.Enabled == true) or (CONFIG.AutoBlock ~= nil and CONFIG.AutoBlock.Enabled == true)
+end
+
+local clearAdaptCurrent: any
+
+clearAdaptCurrent = function()
+	adapt.currentKey = ""
+	adapt.currentTag = "neutral"
+	adapt.stickyCharacter = nil
+end
+
+local forceMastersOff: any
+
+forceMastersOff = function()
+	CONFIG.Fights.Enabled = false
+	CONFIG.AutoBlock.Enabled = false
+	CONFIG.Brain.Training = false
+	CONFIG.Brain.LearnFromMe = false
+	CONFIG.Recorder.Enabled = false
+end
+
+local preferencesFingerprint: any
+
+preferencesFingerprint = function(): string
+	local prefs = capturePreferences(CONFIG)
+	prefs.Extras.ActiveProfile = "fixed"
+	local encoded = encodeJson(prefs)
+	return encoded or ""
+end
+
+local enforceKeybinds: any
+
+enforceKeybinds = function(): number
+	if type(CONFIG.Keys) ~= "table" then
+		CONFIG.Keys = {}
+	end
+	local used = {}
+	local fixed = 0
+	for _, target in ipairs(KEY_ORDER) do
+		local name = CONFIG.Keys[target]
+		if not isValidKeyName(name) or used[name] == true then
+			local fallback = KEY_DEFAULTS[target] or ""
+			if used[fallback] == true or not isValidKeyName(fallback) then
+				fallback = ""
+			end
+			if CONFIG.Keys[target] ~= fallback then
+				fixed += 1
+			end
+			CONFIG.Keys[target] = fallback
+			name = fallback
+		end
+		if name ~= "" then
+			used[name] = true
+		end
+	end
+	return fixed
+end
+
+local profileWithOverrides: any
+
+profileWithOverrides = function(id: any): any
+	local prefs = capturePreferences(SSF.Defaults)
+	local overrides = PROFILE_OVERRIDES[id]
+	if type(overrides) == "table" then
+		for section, values in pairs(overrides) do
+			if type(prefs[section]) == "table" and type(values) == "table" then
+				for key, value in pairs(values) do
+					if type(value) == "table" and type(prefs[section][key]) == "table" then
+						for nestedKey, nestedValue in pairs(value) do
+							prefs[section][key][nestedKey] = nestedValue
+						end
+					else
+						prefs[section][key] = value
+					end
+				end
+			end
+		end
+	end
+	prefs.Extras.ActiveProfile = id
+	return prefs
+end
+
+function Extras.getProfiles()
+	local out = {}
+	for _, id in ipairs(PROFILE_ORDER) do
+		out[#out + 1] = { id = id, label = PROFILE_LABELS[id] or id }
+	end
+	return out
+end
+
+function Extras.profileLabel(id: any): string
+	if type(id) == "string" then
+		return PROFILE_LABELS[id] or "CUSTOM"
+	end
+	return "CUSTOM"
+end
+
+function Extras.saveConfig(): boolean
+	if savingConfig then
+		return false
+	end
+	savingConfig = true
+	local payload = {
+		format = "ssf-config",
+		version = CONFIG_VERSION,
+		savedAt = os.time(),
+		scriptVersion = SSF.Version,
+		preferences = capturePreferences(CONFIG),
+	}
+	local ok = writeJsonFile(CONFIG_PATH, payload)
+	savingConfig = false
+	if ok then
+		configSavedAt = payload.savedAt
+		lastFingerprint = preferencesFingerprint()
+		pendingSaveAt = 0
+		return true
+	end
+	return false
+end
+
+function Extras.loadConfig(): boolean
+	local decoded = readJsonFile(CONFIG_PATH)
+	local loaded = false
+	if type(decoded) == "table" and type(decoded.preferences) == "table" then
+		applyPreferences(decoded.preferences)
+		loaded = true
+		configSavedAt = tonumber(decoded.savedAt) or 0
+	end
+	forceMastersOff()
+	if keybindGuardOn() then
+		enforceKeybinds()
+	end
+	loadedConfig = loaded
+	lastFingerprint = preferencesFingerprint()
+	return loaded
+end
+
+function Extras.resetPreferences(): boolean
+	applyingProfile = true
+	applyPreferences(capturePreferences(SSF.Defaults))
+	CONFIG.Extras.ActiveProfile = "custom"
+	forceMastersOff()
+	if keybindGuardOn() then
+		enforceKeybinds()
+	end
+	applyingProfile = false
+	lastFingerprint = preferencesFingerprint()
+	Extras.saveConfig()
+	return true
+end
+
+function Extras.applyProfile(id: any): (boolean, string)
+	if type(id) ~= "string" or not PROFILE_LABELS[id] or id == "custom" then
+		return false, "Unknown profile."
+	end
+	applyingProfile = true
+	local prefs = profileWithOverrides(id)
+	for _, target in ipairs(KEY_ORDER) do
+		prefs.Keys[target] = CONFIG.Keys[target]
+	end
+	applyPreferences(prefs)
+	CONFIG.Keys = CONFIG.Keys or {}
+	for _, target in ipairs(KEY_ORDER) do
+		CONFIG.Keys[target] = prefs.Keys[target]
+	end
+	forceMastersOff()
+	if keybindGuardOn() then
+		enforceKeybinds()
+	end
+	applyingProfile = false
+	lastFingerprint = preferencesFingerprint()
+	Extras.saveConfig()
+	return true, "Applied " .. (PROFILE_LABELS[id] or id) .. " profile. Masters stay off."
+end
+
+function Extras.getConfigInfo()
+	local readFn = fsFunction("readfile")
+	local writeFn = fsFunction("writefile")
+	return {
+		path = CONFIG_PATH,
+		loaded = loadedConfig,
+		available = readFn ~= nil and writeFn ~= nil,
+		autoPersist = CONFIG.Extras.AutoPersist ~= false,
+		profile = CONFIG.Extras.ActiveProfile or "custom",
+		profileLabel = Extras.profileLabel(CONFIG.Extras.ActiveProfile),
+		savedAt = configSavedAt,
+	}
+end
+
+function Extras.setAutoPersist(value: any): boolean
+	CONFIG.Extras.AutoPersist = value == true
+	if CONFIG.Extras.AutoPersist then
+		Extras.saveConfig()
+	end
+	return CONFIG.Extras.AutoPersist
+end
+
+local saveAdaptation: any
+
+saveAdaptation = function(): boolean
+	local payload = {
+		format = "ssf-adapt",
+		version = 1,
+		savedAt = os.time(),
+		profiles = adapt.profiles,
+	}
+	local ok = writeJsonFile(ADAPT_PATH, payload)
+	if ok then
+		adapt.lastSaveAt = os.clock()
+		adapt.dirty = false
+	end
+	return ok
+end
+
+local loadAdaptation: any
+
+loadAdaptation = function(): boolean
+	local decoded = readJsonFile(ADAPT_PATH)
+	if type(decoded) ~= "table" or type(decoded.profiles) ~= "table" then
+		return false
+	end
+	local clean = {}
+	local count = 0
+	for key, raw in pairs(decoded.profiles) do
+		if count >= MAX_ADAPT_PROFILES then
+			break
+		end
+		if type(key) == "string" and #key > 0 and #key <= 40 and type(raw) == "table" then
+			local tag = tostring(raw.tag or "neutral")
+			if not TAG_VALUES[tag] then
+				tag = "neutral"
+			end
+			clean[key] = {
+				samples = math.floor(finiteNumber(raw.samples, 0, 1000000, 0)),
+				blockRate = finiteNumber(raw.blockRate, 0, 1, 0),
+				dashRate = finiteNumber(raw.dashRate, 0, 1, 0),
+				pressureRate = finiteNumber(raw.pressureRate, 0, 1, 0),
+				closeRate = finiteNumber(raw.closeRate, 0, 1, 0),
+				stunRate = finiteNumber(raw.stunRate, 0, 1, 0),
+				tag = tag,
+				lastSeen = math.floor(finiteNumber(raw.lastSeen, 0, 4102444800, 0)),
+			}
+			count += 1
+		end
+	end
+	adapt.profiles = clean
+	adapt.dirty = false
+	return true
+end
+
+local resolveAdaptTarget: any
+
+resolveAdaptTarget = function(): any
+	local fightCfg = CONFIG.Fights
+	if fightCfg == nil then
+		return nil
+	end
+	if fightCfg.TargetMode == "Target" then
+		adapt.stickyCharacter = nil
+		local key = tostring(fightCfg.TargetKey or "")
+		if key == "" then
+			return nil
+		end
+		local ok, target = pcall(World.findByKey, key)
+		if ok and type(target) == "table" and target.alive == true then
+			return target
+		end
+		return nil
+	end
+	local ok, target = pcall(World.bestTarget, true, adapt.stickyCharacter)
+	if ok and type(target) == "table" then
+		adapt.stickyCharacter = target.character
+		return target
+	end
+	adapt.stickyCharacter = nil
+	return nil
+end
+
+local targetClosingSpeed: any
+
+targetClosingSpeed = function(target: any): number
+	if type(target) ~= "table" or target.position == nil or target.velocity == nil then
+		return 0
+	end
+	local okMe, me = pcall(World.me)
+	if not okMe or type(me) ~= "table" or me.position == nil or me.velocity == nil then
+		return 0
+	end
+	local tx = tonumber(target.position.X)
+	local tz = tonumber(target.position.Z)
+	local mx = tonumber(me.position.X)
+	local mz = tonumber(me.position.Z)
+	if tx == nil or tz == nil or mx == nil or mz == nil then
+		return 0
+	end
+	local dx = tx - mx
+	local dz = tz - mz
+	local dist = math.sqrt(dx * dx + dz * dz)
+	if dist < 0.05 then
+		return 0
+	end
+	local tvx = tonumber(target.velocity.X) or 0
+	local tvz = tonumber(target.velocity.Z) or 0
+	local mvx = tonumber(me.velocity.X) or 0
+	local mvz = tonumber(me.velocity.Z) or 0
+	return -(((tvx - mvx) * dx + (tvz - mvz) * dz) / dist)
+end
+
+local ensureAdaptProfile: any
+
+ensureAdaptProfile = function(name: any): any
+	local key = niceName(name)
+	local profile = adapt.profiles[key]
+	if type(profile) == "table" then
+		return profile, key
+	end
+	local count = 0
+	local oldestKey = nil
+	local oldestSeen = math.huge
+	for existingKey, item in pairs(adapt.profiles) do
+		count += 1
+		local seen = tonumber(item.lastSeen) or 0
+		if seen < oldestSeen then
+			oldestSeen = seen
+			oldestKey = existingKey
+		end
+	end
+	if count >= MAX_ADAPT_PROFILES and oldestKey ~= nil then
+		adapt.profiles[oldestKey] = nil
+	end
+	profile = {
+		samples = 0,
+		blockRate = 0,
+		dashRate = 0,
+		pressureRate = 0,
+		closeRate = 0,
+		stunRate = 0,
+		tag = "neutral",
+		lastSeen = os.time(),
+	}
+	adapt.profiles[key] = profile
+	return profile, key
+end
+
+local classifyAdapt: any
+
+classifyAdapt = function(profile: any): string
+	local blocking = tonumber(profile.blockRate) or 0
+	local dashing = tonumber(profile.dashRate) or 0
+	local pressure = tonumber(profile.pressureRate) or 0
+	local close = tonumber(profile.closeRate) or 0
+	if blocking >= 0.38 then
+		return "turtle"
+	end
+	if dashing >= 0.22 or close >= 0.55 then
+		return "rush"
+	end
+	if pressure >= 0.45 then
+		return "pressure"
+	end
+	return "neutral"
+end
+
+local sampleOpponent: any
+
+sampleOpponent = function(now: any)
+	if CONFIG.Extras.OpponentAdaptation ~= true then
+		clearAdaptCurrent()
+		return
+	end
+	if CONFIG.Fights == nil or CONFIG.Fights.Enabled ~= true then
+		clearAdaptCurrent()
+		return
+	end
+	local target = resolveAdaptTarget()
+	if target == nil then
+		clearAdaptCurrent()
+		return
+	end
+	if now - adapt.lastSampleAt < 0.45 then
+		return
+	end
+	adapt.lastSampleAt = now
+	local label = target.label
+	if type(label) ~= "string" or label == "" then
+		label = target.name
+	end
+	if type(label) ~= "string" or label == "" then
+		label = "enemy"
+	end
+	local profile, key = ensureAdaptProfile(label)
+	local alpha = 0.12
+	local distance = tonumber(target.flatDistance) or tonumber(target.distance) or 999
+	local closing = targetClosingSpeed(target)
+	local blocking = target.blocking == true and 1 or 0
+	local dashing = target.dashing == true and 1 or 0
+	local pressure = (distance <= 11 and (dashing == 1 or closing >= 12)) and 1 or 0
+	local close = distance <= 6 and 1 or 0
+	local stunned = target.stunned == true and 1 or 0
+	profile.blockRate += alpha * (blocking - profile.blockRate)
+	profile.dashRate += alpha * (dashing - profile.dashRate)
+	profile.pressureRate += alpha * (pressure - profile.pressureRate)
+	profile.closeRate += alpha * (close - profile.closeRate)
+	profile.stunRate += alpha * (stunned - profile.stunRate)
+	profile.samples = math.min(1000000, (tonumber(profile.samples) or 0) + 1)
+	profile.tag = classifyAdapt(profile)
+	profile.lastSeen = os.time()
+	adapt.currentKey = key
+	adapt.currentTag = profile.tag
+	adapt.samples += 1
+	adapt.lastUpdatedAt = profile.lastSeen
+	adapt.dirty = true
+end
+
+function Extras.adaptBias(planId: any, _ctx: any): number
+	if type(planId) ~= "string" then
+		return 0
+	end
+	local cfg = CONFIG.Extras
+	if cfg == nil or cfg.OpponentAdaptation ~= true then
+		return 0
+	end
+	local strength = math.clamp(tonumber(cfg.AdaptStrength) or 0.18, 0, 0.6)
+	if strength <= 0 or adapt.currentKey == "" then
+		return 0
+	end
+	local profile = adapt.profiles[adapt.currentKey]
+	if type(profile) ~= "table" or (tonumber(profile.samples) or 0) < 2 then
+		return 0
+	end
+	local b = 0
+	local tag = profile.tag
+	if tag == "turtle" then
+		if planId == "downslam_3" then
+			b += 0.22
+		elseif planId == "ker_dash" then
+			b += 0.12
+		elseif planId == "twisted_tech" then
+			b += 0.08
+		elseif planId == "hook_dash" then
+			b += 0.06
+		elseif planId == "guard_approach" then
+			b += 0.05
+		elseif planId == "counter_prey" then
+			b -= 0.08
+		elseif planId == "m1_chain_3" then
+			b -= 0.04
+		end
+	elseif tag == "rush" then
+		if planId == "counter_prey" then
+			b += 0.24
+		elseif planId == "side_evade" then
+			b += 0.16
+		elseif planId == "uppercut_1" then
+			b += 0.10
+		elseif planId == "uppercut_2" then
+			b += 0.06
+		elseif planId == "hook_dash" then
+			b += 0.04
+		elseif planId == "m1_chain_3" then
+			b += 0.05
+		elseif planId == "ker_dash" then
+			b -= 0.06
+		end
+	elseif tag == "pressure" then
+		if planId == "counter_prey" then
+			b += 0.14
+		elseif planId == "side_evade" then
+			b += 0.12
+		elseif planId == "guard_approach" then
+			b += 0.08
+		elseif planId == "retreat_guard" then
+			b += 0.04
+		elseif planId == "m1_chain_3" then
+			b += 0.04
+		end
+	else
+		if planId == "ker_dash" then
+			b += 0.05
+		elseif planId == "m1_chain_3" then
+			b += 0.04
+		end
+	end
+	if planId == "downslam_3" then
+		b += (tonumber(profile.blockRate) or 0) * 0.18
+	elseif planId == "counter_prey" then
+		b += (tonumber(profile.dashRate) or 0) * 0.16
+	end
+	return math.clamp(b * (strength / 0.18), -0.55, 0.55)
+end
+
+function Extras.getAdaptStats()
+	local count = 0
+	local list = {}
+	for name, profile in pairs(adapt.profiles) do
+		if type(profile) == "table" then
+			count += 1
+			list[#list + 1] = {
+				name = name,
+				tag = profile.tag,
+				samples = profile.samples,
+				blockRate = profile.blockRate,
+				dashRate = profile.dashRate,
+				pressureRate = profile.pressureRate,
+				closeRate = profile.closeRate,
+				lastSeen = profile.lastSeen,
+			}
+		end
+	end
+	for i = 1, #list - 1 do
+		local bestIndex = i
+		local bestSeen = tonumber(list[i].lastSeen) or 0
+		for j = i + 1, #list do
+			local seen = tonumber(list[j].lastSeen) or 0
+			if seen > bestSeen then
+				bestIndex = j
+				bestSeen = seen
+			end
+		end
+		if bestIndex ~= i then
+			list[i], list[bestIndex] = list[bestIndex], list[i]
+		end
+	end
+	return {
+		enabled = CONFIG.Extras.OpponentAdaptation == true,
+		strength = tonumber(CONFIG.Extras.AdaptStrength) or 0.18,
+		tracked = count,
+		currentName = adapt.currentKey ~= "" and adapt.currentKey or "none",
+		currentTag = adapt.currentTag or "neutral",
+		samples = adapt.samples,
+		profiles = list,
+		lastUpdatedAt = adapt.lastUpdatedAt,
+	}
+end
+
+function Extras.resetAdaptation()
+	adapt.profiles = {}
+	clearAdaptCurrent()
+	adapt.currentTag = "neutral"
+	adapt.samples = 0
+	adapt.lastUpdatedAt = 0
+	adapt.dirty = true
+	local ok = saveAdaptation()
+	return ok
+end
+
+function Extras.setAdaptationEnabled(value: any): boolean
+	CONFIG.Extras.OpponentAdaptation = value == true
+	if not CONFIG.Extras.OpponentAdaptation then
+		clearAdaptCurrent()
+	end
+	return CONFIG.Extras.OpponentAdaptation
+end
+
+local currentPracticeTarget: any
+
+currentPracticeTarget = function(): string
+	local target = CONFIG.Extras.ComboTarget
+	if type(target) == "string" and PRACTICE_BY_ID[target] ~= nil then
+		return target
+	end
+	CONFIG.Extras.ComboTarget = "m1_chain_3"
+	return "m1_chain_3"
+end
+
+function Extras.practiceTarget(): any
+	if CONFIG.Extras.ComboPractice ~= true then
+		return nil
+	end
+	return currentPracticeTarget()
+end
+
+function Extras.getPracticeStats()
+	local id = currentPracticeTarget()
+	local item = PRACTICE_BY_ID[id]
+	local reps = math.max(0, practice.reps)
+	local landed = math.max(0, practice.landed)
+	local rate = reps > 0 and landed / reps or 0
+	return {
+		enabled = CONFIG.Extras.ComboPractice == true,
+		targetId = id,
+		label = item and item.label or id,
+		reps = reps,
+		landed = landed,
+		rate = rate,
+		lastResult = practice.lastResult,
+		lastDealt = practice.lastDealt,
+		lastAt = practice.lastAt,
+		targetCount = #PRACTICE_LIST,
+	}
+end
+
+function Extras.setPracticeEnabled(value: any): boolean
+	CONFIG.Extras.ComboPractice = value == true
+	return CONFIG.Extras.ComboPractice
+end
+
+function Extras.setPracticeTarget(id: any): boolean
+	if type(id) ~= "string" or PRACTICE_BY_ID[id] == nil then
+		return false
+	end
+	CONFIG.Extras.ComboTarget = id
+	practice.reps = 0
+	practice.landed = 0
+	practice.lastResult = "idle"
+	practice.lastDealt = 0
+	practice.lastAt = 0
+	return true
+end
+
+function Extras.cyclePracticeTarget(): string
+	local current = currentPracticeTarget()
+	local found = 1
+	for index, item in ipairs(PRACTICE_LIST) do
+		if item.id == current then
+			found = index
+			break
+		end
+	end
+	local nextIndex = (found % #PRACTICE_LIST) + 1
+	Extras.setPracticeTarget(PRACTICE_LIST[nextIndex].id)
+	return PRACTICE_LIST[nextIndex].id
+end
+
+function Extras.resetPractice()
+	practice.reps = 0
+	practice.landed = 0
+	practice.lastResult = "idle"
+	practice.lastDealt = 0
+	practice.lastAt = 0
+	return true
+end
+
+function Extras.notePlanLaunched(planId: any)
+	if CONFIG.Extras.ComboPractice ~= true or planId ~= currentPracticeTarget() then
+		return
+	end
+	practice.reps += 1
+	practice.lastAt = os.clock()
+	practice.lastResult = "running"
+end
+
+function Extras.notePlanSettled(planId: any, dealt: any, _taken: any)
+	if CONFIG.Extras.ComboPractice ~= true or planId ~= currentPracticeTarget() then
+		return
+	end
+	local damage = tonumber(dealt) or 0
+	practice.lastDealt = damage
+	practice.lastAt = os.clock()
+	if damage > 0 then
+		practice.landed += 1
+		practice.lastResult = "landed"
+	else
+		practice.lastResult = "missed"
+	end
+end
+
+local contextStats: any
+
+contextStats = function(policy: any): (number, number)
+	local contexts = 0
+	local entries = 0
+	if type(policy) ~= "table" then
+		return 0, 0
+	end
+	local payload = policy.format == "ssf-brain-policy" and policy.payload or policy
+	if type(payload) ~= "table" or type(payload.contexts) ~= "table" then
+		return 0, 0
+	end
+	for _, plans in pairs(payload.contexts) do
+		if type(plans) == "table" then
+			contexts += 1
+			for _ in pairs(plans) do
+				entries += 1
+			end
+		end
+	end
+	return contexts, entries
+end
+
+function Extras.exportBrain(): (boolean, string)
+	if type(Brain.exportPolicy) ~= "function" then
+		return false, "Brain export is unavailable."
+	end
+	local okCall, policy = pcall(Brain.exportPolicy)
+	if not okCall or type(policy) ~= "table" then
+		return false, "Brain export failed."
+	end
+	local encoded = encodeJson(policy)
+	if encoded == nil then
+		return false, "Brain JSON encode failed."
+	end
+	local okFile = writeJsonFile(SHARE_PATH, policy)
+	local okClip = clipboardWrite(encoded)
+	if not okFile and not okClip then
+		return false, "Export unavailable: no file or clipboard access."
+	end
+	local contexts, entries = contextStats(policy)
+	local message = string.format("Brain exported: %d contexts, %d entries (%s).", contexts, entries, okFile and "file" or "clipboard")
+	shareInfo = { action = "export", message = message, at = os.time(), path = SHARE_PATH }
+	return true, message
+end
+
+local importCandidates: any
+
+importCandidates = function(path: any): { any }
+	local list = {}
+	local fileValue = readJsonFile(path)
+	if type(fileValue) == "table" then
+		list[#list + 1] = { source = "file", decoded = fileValue }
+	end
+	local clipValue = decodeJson(clipboardRead())
+	if type(clipValue) == "table" then
+		list[#list + 1] = { source = "clipboard", decoded = clipValue }
+	end
+	return list
+end
+
+local fallbackReason: any
+
+fallbackReason = function(okCall: any, message: any): string
+	if okCall and type(message) == "string" and message ~= "" then
+		return message
+	end
+	return "Import failed."
+end
+
+function Extras.importBrain(mode: any): (boolean, string)
+	if type(Brain.importPolicy) ~= "function" then
+		return false, "Brain import is unavailable."
+	end
+	local candidates = importCandidates(SHARE_PATH)
+	if #candidates == 0 then
+		return false, "No shared brain file or clipboard JSON found."
+	end
+	local importMode = mode == "replace" and "replace" or "merge"
+	local lastReason = "Brain import failed."
+	for _, candidate in ipairs(candidates) do
+		local okCall, success, message = pcall(Brain.importPolicy, candidate.decoded, importMode)
+		if okCall and success == true then
+			local text = tostring(message or "Brain imported.")
+			shareInfo = { action = "import_" .. importMode, message = text .. " (" .. candidate.source .. ")", at = os.time(), path = SHARE_PATH }
+			return true, text
+		end
+		lastReason = fallbackReason(okCall, message)
+	end
+	return false, lastReason
+end
+
+function Extras.getShareInfo()
+	return {
+		path = shareInfo.path,
+		action = shareInfo.action,
+		message = shareInfo.message,
+		at = shareInfo.at,
+	}
+end
+
+function Extras.exportReplay(): (boolean, string)
+	if type(Recorder.exportReplay) ~= "function" then
+		return false, "Replay export is unavailable."
+	end
+	local okCall, replay = pcall(Recorder.exportReplay)
+	if not okCall or type(replay) ~= "table" then
+		return false, "Replay export failed."
+	end
+	local encoded = encodeJson(replay)
+	if encoded == nil then
+		return false, "Replay JSON encode failed."
+	end
+	local okFile = writeJsonFile(REPLAY_PATH, replay)
+	local okClip = clipboardWrite(encoded)
+	if not okFile and not okClip then
+		return false, "Export unavailable: no file or clipboard access."
+	end
+	local count = tonumber(replay.eventCount) or 0
+	local message = string.format("Replay exported: %d inputs, %.1fs (%s).", count, tonumber(replay.duration) or 0, okFile and "file" or "clipboard")
+	exportInfo = { action = "replay", message = message, at = os.time() }
+	return true, message
+end
+
+function Extras.importReplay(): (boolean, string)
+	if type(Recorder.importReplay) ~= "function" then
+		return false, "Replay import is unavailable."
+	end
+	local candidates = importCandidates(REPLAY_PATH)
+	if #candidates == 0 then
+		return false, "No replay file or clipboard JSON found."
+	end
+	local lastReason = "Replay import failed."
+	for _, candidate in ipairs(candidates) do
+		local okCall, success, message = pcall(Recorder.importReplay, candidate.decoded)
+		if okCall and success == true then
+			local text = tostring(message or "Replay imported.") .. " (" .. candidate.source .. ")"
+			exportInfo = { action = "replay_import", message = text, at = os.time() }
+			return true, text
+		end
+		lastReason = fallbackReason(okCall, message)
+	end
+	return false, lastReason
+end
+
+local safeCall: any
+
+safeCall = function(target: any, method: any, ...: any): any
+	if type(target) ~= "table" or type(target[method]) ~= "function" then
+		return nil
+	end
+	local ok, value = pcall(target[method], ...)
+	if ok then
+		return value
+	end
+	return nil
+end
+
+function Extras.exportTelemetry(): (boolean, string)
+	local telemetry = {
+		format = "ssf-telemetry",
+		version = 1,
+		exportedAt = os.time(),
+		scriptVersion = SSF.Version,
+		scriptName = SSF.Name,
+		config = capturePreferences(CONFIG),
+		runtime = {
+			fights = CONFIG.Fights.Enabled == true,
+			autoBlock = CONFIG.AutoBlock.Enabled == true,
+			training = CONFIG.Brain.Training == true,
+			profile = CONFIG.Extras.ActiveProfile or "custom",
+		},
+		brain = safeCall(Brain, "getStats") or {},
+		planScores = safeCall(Brain, "getPlanScores") or {},
+		recorder = safeCall(Recorder, "getStats") or {},
+		autoblock = safeCall(AutoBlock, "getStats") or {},
+		adaptation = Extras.getAdaptStats(),
+		practice = Extras.getPracticeStats(),
+		recovery = Extras.getRecoveryStats(),
+		keybinds = Extras.keybindReport(),
+		exports = {
+			share = Extras.getShareInfo(),
+			last = { action = exportInfo.action, message = exportInfo.message, at = exportInfo.at },
+		},
+	}
+	local encoded = encodeJson(telemetry)
+	if encoded == nil then
+		return false, "Telemetry JSON encode failed."
+	end
+	local okFile = writeJsonFile(TELEMETRY_PATH, telemetry)
+	local okClip = clipboardWrite(encoded)
+	if not okFile and not okClip then
+		return false, "Export unavailable: no file or clipboard access."
+	end
+	local message = "Telemetry exported (" .. (okFile and "file" or "clipboard") .. ")."
+	exportInfo = { action = "telemetry", message = message, at = os.time() }
+	return true, message
+end
+
+function Extras.getExportInfo()
+	return {
+		action = exportInfo.action,
+		message = exportInfo.message,
+		at = exportInfo.at,
+		configPath = CONFIG_PATH,
+		adaptPath = ADAPT_PATH,
+		sharePath = SHARE_PATH,
+		replayPath = REPLAY_PATH,
+		telemetryPath = TELEMETRY_PATH,
+	}
+end
+
+function Extras.keybindReport()
+	local report: {[string]: any} = {
+		valid = true,
+		conflicts = {},
+		invalid = {},
+		bindings = {},
+		summary = "Keybinds clear.",
+	}
+	local byKey = {}
+	for _, target in ipairs(KEY_ORDER) do
+		local name = CONFIG.Keys and CONFIG.Keys[target]
+		report.bindings[target] = name or ""
+		if not isUsableOrUnbound(name) then
+			report.valid = false
+			report.invalid[#report.invalid + 1] = target
+		elseif name ~= "" then
+			byKey[name] = byKey[name] or {}
+			table.insert(byKey[name], target)
+		end
+	end
+	for key, targets in pairs(byKey) do
+		if #targets > 1 then
+			report.valid = false
+			report.conflicts[#report.conflicts + 1] = { key = key, targets = targets }
+		end
+	end
+	table.sort(report.conflicts, function(a: any, b: any): boolean
+		return tostring(a.key) < tostring(b.key)
+	end)
+	if not report.valid then
+		if #report.conflicts > 0 then
+			local parts = {}
+			for _, conflict in ipairs(report.conflicts) do
+				parts[#parts + 1] = table.concat(conflict.targets, " + ") .. " -> " .. tostring(conflict.key)
+			end
+			report.summary = "CONFLICT: " .. table.concat(parts, "; ")
+		elseif #report.invalid > 0 then
+			report.summary = "INVALID: " .. table.concat(report.invalid, ", ")
+		end
+	end
+	return report
+end
+
+function Extras.fixKeybindConflicts(): (number, string)
+	local fixed = enforceKeybinds()
+	if fixed > 0 then
+		Extras.saveConfig()
+		return fixed, string.format("Fixed %d keybind conflict%s.", fixed, fixed == 1 and "" or "s")
+	end
+	return 0, "Keybinds already clear."
+end
+
+local clearRejoinState: any
+
+clearRejoinState = function()
+	recovery.pendingRejoinAt = 0
+	recovery.rejoinTries = 0
+	recovery.rejoinInFlight = false
+	recovery.rejoinToken += 1
+end
+
+local clearWakeState: any
+
+clearWakeState = function()
+	recovery.wakeAt = 0
+	recovery.nextWakeAt = 0
+	recovery.wakeAttempts = 0
+	recovery.wasStunned = false
+end
+
+function Extras.getRecoveryStats()
+	return {
+		autoRecover = CONFIG.Extras.AutoRecover == true,
+		rejoin = CONFIG.Extras.RecoverRejoin == true,
+		autoWake = CONFIG.Extras.AutoWake == true,
+		recoverDelay = tonumber(CONFIG.Extras.RecoverDelay) or 2.5,
+		wakeInterval = tonumber(CONFIG.Extras.WakeInterval) or 0.55,
+		deaths = recovery.deaths,
+		recoveries = recovery.recoveries,
+		wakes = recovery.wakes,
+		rejoinAttempts = recovery.rejoinAttempts,
+		rejoinTries = recovery.rejoinTries,
+		rejoinInFlight = recovery.rejoinInFlight,
+		maxRejoinAttempts = MAX_REJOIN_ATTEMPTS,
+		awaitingRespawn = recovery.awaitingRespawn,
+		status = recovery.status,
+		diedAt = recovery.diedAt,
+	}
+end
+
+function Extras.setAutoRecover(value: any): boolean
+	CONFIG.Extras.AutoRecover = value == true
+	if not CONFIG.Extras.AutoRecover then
+		local wasRecovering = recovery.awaitingRespawn or recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
+		recovery.awaitingRespawn = false
+		clearRejoinState()
+		if wasRecovering and started then
+			recovery.status = "idle"
+		end
+	end
+	return CONFIG.Extras.AutoRecover
+end
+
+function Extras.setRecoverRejoin(value: any): boolean
+	CONFIG.Extras.RecoverRejoin = value == true
+	if not CONFIG.Extras.RecoverRejoin then
+		local wasRejoining = recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
+		clearRejoinState()
+		if wasRejoining and started then
+			if CONFIG.Extras.AutoRecover == true and recovery.awaitingRespawn then
+				recovery.status = "waiting respawn"
+			else
+				recovery.status = "idle"
+			end
+		end
+	end
+	return CONFIG.Extras.RecoverRejoin
+end
+
+function Extras.setAutoWake(value: any): boolean
+	CONFIG.Extras.AutoWake = value == true
+	if not CONFIG.Extras.AutoWake then
+		clearWakeState()
+	end
+	return CONFIG.Extras.AutoWake
+end
+
+function Extras.wakeNow(): boolean
+	if Input == nil or type(Input.tapKey) ~= "function" then
+		return false
+	end
+	local ok = pcall(Input.tapKey, Enum.KeyCode.Space, 0.05)
+	if ok then
+		recovery.wakes += 1
+		recovery.lastWakeAt = os.clock()
+		recovery.status = "manual wake tap"
+		return true
+	end
+	return false
+end
+
+local humanoidOf: any
+
+humanoidOf = function(character: any): any
+	if character == nil then
+		return nil
+	end
+	local ok, hum = pcall(function()
+		return character:FindFirstChildOfClass("Humanoid")
+	end)
+	if ok and hum ~= nil then
+		return hum
+	end
+	return nil
+end
+
+local onCharacterDied: any
+
+onCharacterDied = function()
+	local now = os.clock()
+	recovery.deaths += 1
+	recovery.diedAt = now
+	recovery.wakeAttempts = 0
+	recovery.wasStunned = false
+	if CONFIG.Extras.AutoRecover == true then
+		recovery.awaitingRespawn = true
+		if CONFIG.Extras.RecoverRejoin == true then
+			recovery.pendingRejoinAt = now + math.clamp(tonumber(CONFIG.Extras.RecoverDelay) or 2.5, 0.5, 15)
+			recovery.status = "recover queued"
+		else
+			recovery.status = "waiting respawn"
+		end
+	else
+		recovery.status = "died"
+	end
+end
+
+local watchCharacter: any
+
+watchCharacter = function(character: any)
+	watchedCharacter = character
+	if humanoidConn ~= nil then
+		humanoidConn:Disconnect()
+		humanoidConn = nil
+	end
+	if character == nil then
+		return
+	end
+	local hum = humanoidOf(character)
+	if hum ~= nil then
+		humanoidConn = hum.Died:Connect(function()
+			if started and watchedCharacter == character then
+				onCharacterDied()
+			end
+		end)
+	end
+	if started and CONFIG.Extras.AutoWake == true and hasActiveMaster() then
+		recovery.wakeAt = os.clock() + 0.35
+	end
+end
+
+local onCharacterAdded: any
+
+onCharacterAdded = function(character: any)
+	if not started then
+		return
+	end
+	local wasAwaiting = recovery.awaitingRespawn
+	local wasPending = recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
+	recovery.awaitingRespawn = false
+	clearRejoinState()
+	clearWakeState()
+	watchCharacter(character)
+	if wasAwaiting and CONFIG.Extras.AutoRecover == true then
+		recovery.recoveries += 1
+		recovery.status = "recovered"
+	elseif wasAwaiting or wasPending then
+		recovery.status = "respawned"
+	end
+end
+
+local runAutoRejoin: any
+
+runAutoRejoin = function()
+	if recovery.rejoinInFlight then
+		return
+	end
+	if recovery.rejoinTries >= MAX_REJOIN_ATTEMPTS then
+		recovery.status = "rejoin failed"
+		recovery.pendingRejoinAt = 0
+		return
+	end
+	recovery.rejoinTries += 1
+	recovery.rejoinAttempts += 1
+	recovery.rejoinInFlight = true
+	recovery.rejoinToken += 1
+	local token = recovery.rejoinToken
+	local attempt = recovery.rejoinTries
+	recovery.status = string.format("rejoin attempt %d/%d", attempt, MAX_REJOIN_ATTEMPTS)
+	task.spawn(function()
+		local ok = pcall(function()
+			teleportService:Teleport(game.PlaceId, player)
+		end)
+		if not started or token ~= recovery.rejoinToken then
+			return
+		end
+		recovery.rejoinInFlight = false
+		if ok then
+			recovery.rejoinTries = 0
+			recovery.pendingRejoinAt = 0
+			recovery.status = "rejoin sent"
+		elseif recovery.rejoinTries >= MAX_REJOIN_ATTEMPTS then
+			recovery.pendingRejoinAt = 0
+			recovery.status = "rejoin failed"
+		else
+			local delay = math.clamp(tonumber(CONFIG.Extras.RecoverDelay) or 2.5, 0.5, 15)
+			recovery.pendingRejoinAt = os.clock() + delay
+			recovery.status = "rejoin retry queued"
+		end
+	end)
+end
+
+local processRecovery: any
+
+processRecovery = function(now: any)
+	if CONFIG.Extras.AutoRecover ~= true or CONFIG.Extras.RecoverRejoin ~= true then
+		if recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0 then
+			clearRejoinState()
+		end
+	elseif recovery.pendingRejoinAt > 0 and now >= recovery.pendingRejoinAt then
+		recovery.pendingRejoinAt = 0
+		runAutoRejoin()
+	end
+	if CONFIG.Extras.AutoWake ~= true or not hasActiveMaster() then
+		clearWakeState()
+		return
+	end
+	if recovery.wakeAt > 0 and now >= recovery.wakeAt then
+		recovery.wakeAt = 0
+		Extras.wakeNow()
+	end
+	local me = safeCall(World, "me")
+	local character = me and me.character or player.Character
+	if character == nil then
+		recovery.wasStunned = false
+		recovery.wakeAttempts = 0
+		recovery.nextWakeAt = 0
+		return
+	end
+	local stunned = false
+	local okStun, value = pcall(World.isStunned, character)
+	if okStun and value == true then
+		stunned = true
+	end
+	if stunned then
+		if not recovery.wasStunned then
+			recovery.wasStunned = true
+			recovery.wakeAttempts = 0
+			recovery.nextWakeAt = 0
+		end
+		local interval = math.clamp(tonumber(CONFIG.Extras.WakeInterval) or 0.55, 0.2, 2)
+		if recovery.wakeAttempts < 4 and now >= recovery.nextWakeAt then
+			recovery.wakeAttempts += 1
+			recovery.nextWakeAt = now + interval
+			Extras.wakeNow()
+		end
+	else
+		recovery.wasStunned = false
+		recovery.wakeAttempts = 0
+		recovery.nextWakeAt = 0
+	end
+end
+
+local onHeartbeat: any
+
+onHeartbeat = function()
+	if not started then
+		return
+	end
+	local now = os.clock()
+	processRecovery(now)
+	sampleOpponent(now)
+	if now - lastKeybindCheck >= 1.0 then
+		lastKeybindCheck = now
+		if keybindGuardOn() and not applyingProfile then
+			enforceKeybinds()
+		end
+	end
+	if now - lastConfigCheck >= 0.8 then
+		lastConfigCheck = now
+		local autoPersist = CONFIG.Extras.AutoPersist ~= false
+		if autoPersist and not applyingProfile then
+			local fp = preferencesFingerprint()
+			if fp ~= "" and fp ~= lastFingerprint then
+				lastFingerprint = fp
+				if CONFIG.Extras.ActiveProfile ~= "custom" then
+					CONFIG.Extras.ActiveProfile = "custom"
+				end
+				pendingSaveAt = now + 0.8
+			end
+		end
+		if pendingSaveAt > 0 and now >= pendingSaveAt then
+			pendingSaveAt = 0
+			if autoPersist then
+				Extras.saveConfig()
+			end
+		end
+	end
+	if adapt.dirty and now - adapt.lastSaveAt >= 5 then
+		saveAdaptation()
+	end
+end
+
+function Extras.start()
+	if started then
+		return
+	end
+	started = true
+	lastConfigCheck = 0
+	lastKeybindCheck = 0
+	Extras.loadConfig()
+	loadAdaptation()
+	watchCharacter(player.Character)
+	charAddedConn = player.CharacterAdded:Connect(onCharacterAdded)
+	heartbeatConn = runService.Heartbeat:Connect(onHeartbeat)
+end
+
+function Extras.stop()
+	if not started then
+		return
+	end
+	started = false
+	if heartbeatConn ~= nil then
+		heartbeatConn:Disconnect()
+		heartbeatConn = nil
+	end
+	if charAddedConn ~= nil then
+		charAddedConn:Disconnect()
+		charAddedConn = nil
+	end
+	if humanoidConn ~= nil then
+		humanoidConn:Disconnect()
+		humanoidConn = nil
+	end
+	watchedCharacter = nil
+	recovery.awaitingRespawn = false
+	clearRejoinState()
+	clearWakeState()
+	recovery.status = "idle"
+	lastConfigCheck = 0
+	lastKeybindCheck = 0
+	if adapt.dirty then
+		saveAdaptation()
+	end
+	if CONFIG.Extras.AutoPersist ~= false or pendingSaveAt > 0 then
+		Extras.saveConfig()
+	end
+	pendingSaveAt = 0
+end
+
+function Extras.destroy()
+	Extras.stop()
+end
+
+SSF.Extras = Extras
+end
+
 -- module: gui.luau
 do
 -- Gui: blackflash-style control panel for SigmaAndSkibidi Fights
 local Gui: any = {}
 
-local PAL: any = {
+local PAL: {[string]: any} = {
 	Base = Color3.fromRGB(8, 9, 12),
 	BaseDeep = Color3.fromRGB(5, 6, 8),
 	Surface = Color3.fromRGB(15, 17, 22),
@@ -7403,7 +10806,9 @@ local RAJDHANI = (function(): Enum.Font?
 	return nil
 end)()
 
-local function resolveFont(marker: string): (Enum.Font, Enum.FontWeight?)
+local resolveFont: any
+
+resolveFont = function(marker: string): (Enum.Font, Enum.FontWeight?)
 	if RAJDHANI ~= nil then
 		if marker == FONT_HEAD then
 			return RAJDHANI, Enum.FontWeight.SemiBold
@@ -7427,8 +10832,8 @@ local TWEEN_MED = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection
 local TWEEN_PAGE = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 local TWEEN_NAV = TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 
-local PAGE_ORDER = { home = 1, main = 2, block = 3, brain = 4, settings = 5 }
-local PAGE_Y = { home = 42, main = 92, block = 142, brain = 192, settings = 242 }
+local PAGE_ORDER = { home = 1, main = 2, block = 3, brain = 4, extras = 5, settings = 6 }
+local PAGE_Y = { home = 32, main = 74, block = 116, brain = 158, extras = 200, settings = 242 }
 
 local KEY_LABELS = {
 	MouseButton1 = "LMB",
@@ -7465,7 +10870,9 @@ local RESERVED_KEYS = {
 	[Enum.KeyCode.RightShift] = true,
 }
 
-local function keyLabel(name: any): string
+local keyLabel: any
+
+keyLabel = function(name: any): string
 	if type(name) ~= "string" or name == "" then
 		return "--"
 	end
@@ -7476,11 +10883,15 @@ local function keyLabel(name: any): string
 	return name
 end
 
-local function targetName(target: string): string
+local targetName: any
+
+targetName = function(target: string): string
 	return TARGET_NAMES[target] or target
 end
 
-local function pingMilliseconds(): number
+local pingMilliseconds: any
+
+pingMilliseconds = function(): number
 	local pingItem: any = nil
 	local okStats, perf = pcall(function()
 		return (Stats :: any).PerformanceStats
@@ -7502,7 +10913,9 @@ local function pingMilliseconds(): number
 	return 0
 end
 
-local function pingColor(ms: number): Color3
+local pingColor: any
+
+pingColor = function(ms: number): Color3
 	if ms <= 0 then
 		return PAL.Dim
 	end
@@ -7515,14 +10928,18 @@ local function pingColor(ms: number): Color3
 	return PAL.Accent
 end
 
-local function pingText(ms: number): string
+local pingText: any
+
+pingText = function(ms: number): string
 	if ms <= 0 then
 		return "-- ms"
 	end
 	return string.format("%d ms", ms)
 end
 
-local function formatReward(value: any): string
+local formatReward: any
+
+formatReward = function(value: any): string
 	local n = tonumber(value) or 0
 	if math.abs(n) < 0.005 then
 		n = 0
@@ -7530,7 +10947,9 @@ local function formatReward(value: any): string
 	return string.format("%+.2f", n)
 end
 
-local function formatCount(value: any): string
+local formatCount: any
+
+formatCount = function(value: any): string
 	local n = tonumber(value) or 0
 	if math.abs(n) >= 1000000 then
 		return string.format("%.2fM", n / 1000000)
@@ -7541,7 +10960,9 @@ local function formatCount(value: any): string
 	return tostring(math.floor(n + 0.5))
 end
 
-local function roundValue(value: any): number
+local roundValue: any
+
+roundValue = function(value: any): number
 	local n = tonumber(value) or 0
 	if n >= 0 then
 		return math.floor(n + 0.5)
@@ -7549,14 +10970,18 @@ local function roundValue(value: any): number
 	return -math.floor(-n + 0.5)
 end
 
-local function truncate(text: string, limit: number): string
+local truncate: any
+
+truncate = function(text: string, limit: number): string
 	if #text <= limit then
 		return text
 	end
 	return string.sub(text, 1, math.max(0, limit - 3)) .. "..."
 end
 
-local function new(className: string, props: any?, parent: Instance?): any
+local new: any
+
+new = function(className: string, props: any?, parent: Instance?): any
 	local inst: any = Instance.new(className)
 	local target = parent
 	if props then
@@ -7565,7 +10990,14 @@ local function new(className: string, props: any?, parent: Instance?): any
 			if k ~= "Parent" then
 				if k == "Font" and type(v) == "string" then
 					local font, weight = resolveFont(v)
-					inst.Font = font
+					local okFont = pcall(function()
+						inst.Font = font
+					end)
+					if not okFont then
+						pcall(function()
+							inst.Font = Enum.Font.SourceSans
+						end)
+					end
 					if weight ~= nil and not hasWeight then
 						pcall(function()
 							inst.FontWeight = weight
@@ -7593,11 +11025,15 @@ local function new(className: string, props: any?, parent: Instance?): any
 	return inst
 end
 
-local function rounded(inst: Instance, radius: number): any
+local rounded: any
+
+rounded = function(inst: Instance, radius: number): any
 	return new("UICorner", { CornerRadius = UDim.new(0, radius) }, inst)
 end
 
-local function stroke(inst: Instance, color: Color3, thickness: number?, transparency: number?): any
+local stroke: any
+
+stroke = function(inst: Instance, color: Color3, thickness: number?, transparency: number?): any
 	return new("UIStroke", {
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Color = color,
@@ -7606,14 +11042,18 @@ local function stroke(inst: Instance, color: Color3, thickness: number?, transpa
 	}, inst)
 end
 
-local function paintGradient(inst: Instance, colorA: Color3, colorB: Color3, rotation: number?): any
+local paintGradient: any
+
+paintGradient = function(inst: Instance, colorA: Color3, colorB: Color3, rotation: number?): any
 	return new("UIGradient", {
 		Color = ColorSequence.new(colorA, colorB),
 		Rotation = rotation or 0,
 	}, inst)
 end
 
-local function padding(inst: Instance, left: number, right: number, top: number?, bottom: number?): any
+local padding: any
+
+padding = function(inst: Instance, left: number, right: number, top: number?, bottom: number?): any
 	return new("UIPadding", {
 		PaddingLeft = UDim.new(0, left),
 		PaddingRight = UDim.new(0, right),
@@ -7622,8 +11062,10 @@ local function padding(inst: Instance, left: number, right: number, top: number?
 	}, inst)
 end
 
-local function makeLabel(props: any?): any
-	local base: any = {
+local makeLabel: any
+
+makeLabel = function(props: any?): any
+	local base: {[string]: any} = {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Font = FONT_BODY,
@@ -7642,8 +11084,10 @@ local function makeLabel(props: any?): any
 	return new("TextLabel", base)
 end
 
-local function makeButton(props: any?): any
-	local base: any = {
+local makeButton: any
+
+makeButton = function(props: any?): any
+	local base: {[string]: any} = {
 		AutoButtonColor = false,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -7661,17 +11105,23 @@ local function makeButton(props: any?): any
 	return new("TextButton", base)
 end
 
-local function track(ctx: any, signal: any, callback: any): any
+local track: any
+
+track = function(ctx: any, signal: any, callback: any): any
 	local connection = signal:Connect(callback)
 	ctx.connections[#ctx.connections + 1] = connection
 	return connection
 end
 
-local function addRefresher(ctx: any, fn: any)
+local addRefresher: any
+
+addRefresher = function(ctx: any, fn: any)
 	ctx.refreshers[#ctx.refreshers + 1] = fn
 end
 
-local function addSheen(ctx: any, parent: Instance, zIndex: number, radius: number): any
+local addSheen: any
+
+addSheen = function(ctx: any, parent: Instance, zIndex: number, radius: number): any
 	local sheen = new("Frame", {
 		Name = "Sheen",
 		Active = false,
@@ -7697,7 +11147,9 @@ local function addSheen(ctx: any, parent: Instance, zIndex: number, radius: numb
 	return sheen
 end
 
-local function makePanel(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any?): any
+local makePanel: any
+
+makePanel = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any?): any
 	opts = opts or {}
 	local tinted = opts.tinted == true
 	local radius = opts.radius or 8
@@ -7733,7 +11185,9 @@ local function makePanel(ctx: any, parent: Instance, x: number, y: number, w: nu
 	return frame
 end
 
-local function addRail(parent: Instance, height: number): any
+local addRail: any
+
+addRail = function(parent: Instance, height: number): any
 	local rail = new("Frame", {
 		Name = "Rail",
 		Active = false,
@@ -7747,7 +11201,9 @@ local function addRail(parent: Instance, height: number): any
 	return rail
 end
 
-local function addDivider(parent: Instance, x: number, y: number, w: number, color: Color3?): any
+local addDivider: any
+
+addDivider = function(parent: Instance, x: number, y: number, w: number, color: Color3?): any
 	return new("Frame", {
 		Name = "Divider",
 		Active = false,
@@ -7759,7 +11215,116 @@ local function addDivider(parent: Instance, x: number, y: number, w: number, col
 	}, parent)
 end
 
-local function makeIcon(parent: Instance, x: number, y: number, size: number, text: string, accent: boolean, radius: number?): any
+local makeVectorIcon: any
+
+makeVectorIcon = function(parent: Instance, size: number, id: string, zIndex: number?, color: Color3?): any
+	local root = new("Frame", {
+		Name = "VectorIcon_" .. id,
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(size, size),
+		ZIndex = zIndex or 5,
+	}, parent)
+	local scale = size / 24
+	local z = zIndex or 5
+	local parts = {}
+	local add: any
+	add = function(cx: number, cy: number, w: number, h: number, rot: number?, radius: number?)
+		local part = new("Frame", {
+			Name = "Part",
+			Active = false,
+			BackgroundColor3 = color or PAL.Muted,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(cx * scale, cy * scale),
+			Size = UDim2.fromOffset(math.max(1, w * scale), math.max(1, h * scale)),
+			Rotation = rot or 0,
+			ZIndex = z + 1,
+		}, root)
+		if radius and radius > 0 then
+			rounded(part, math.max(1, radius * scale))
+		end
+		parts[#parts + 1] = part
+		return part
+	end
+	local polar: any
+	polar = function(cx: number, cy: number, dist: number, angleDeg: number, w: number, h: number)
+		local rad = math.rad(angleDeg)
+		add(cx + math.cos(rad) * dist, cy + math.sin(rad) * dist, w, h, angleDeg, 0.8)
+	end
+
+	if id == "home" then
+		add(8.0, 7.6, 10.8, 2.0, -41, 1.0)
+		add(16.0, 7.6, 10.8, 2.0, 41, 1.0)
+		add(6.0, 15.0, 2.0, 9.6, 0, 1.0)
+		add(18.0, 15.0, 2.0, 9.6, 0, 1.0)
+		add(12.0, 19.5, 14.0, 2.0, 0, 1.0)
+		add(12.0, 16.2, 2.4, 6.6, 0, 1.0)
+	elseif id == "main" then
+		add(12.0, 6.0, 12.0, 2.0, 0, 1.0)
+		add(12.0, 18.0, 12.0, 2.0, 0, 1.0)
+		add(6.0, 12.0, 2.0, 12.0, 0, 1.0)
+		add(18.0, 12.0, 2.0, 12.0, 0, 1.0)
+		add(12.0, 2.4, 2.0, 2.6, 0, 0.8)
+		add(12.0, 21.6, 2.0, 2.6, 0, 0.8)
+		add(2.4, 12.0, 2.6, 2.0, 0, 0.8)
+		add(21.6, 12.0, 2.6, 2.0, 0, 0.8)
+		add(12.0, 12.0, 3.8, 3.8, 45, 1.0)
+	elseif id == "block" then
+		add(12.0, 4.6, 9.6, 2.0, 0, 1.0)
+		add(7.0, 6.55, 4.6, 2.0, -58.4, 1.0)
+		add(17.0, 6.55, 4.6, 2.0, 58.4, 1.0)
+		add(5.8, 12.4, 2.0, 8.0, 0, 1.0)
+		add(18.2, 12.4, 2.0, 8.0, 0, 1.0)
+		add(8.9, 18.5, 8.0, 2.0, 38.9, 1.0)
+		add(15.1, 18.5, 8.0, 2.0, -38.9, 1.0)
+		add(10.5, 13.3, 3.2, 2.0, 50.7, 0.8)
+		add(13.4, 11.9, 6.6, 2.0, -51.3, 0.8)
+	elseif id == "brain" then
+		add(12.1, 7.2, 11.9, 1.8, 3.9, 0.9)
+		add(9.1, 12.2, 12.3, 1.8, 61.8, 0.9)
+		add(15.0, 12.6, 11.7, 1.8, -59.0, 0.9)
+		add(6.2, 6.8, 4.8, 4.8, 0, 2.4)
+		add(18.0, 7.6, 4.4, 4.4, 0, 2.2)
+		add(12.0, 17.6, 5.0, 5.0, 0, 2.5)
+	elseif id == "settings" then
+		for index = 0, 7 do
+			polar(12.0, 12.0, 7.9, index * 45, 3.0, 3.2)
+		end
+		add(12.0, 12.0, 12.8, 12.8, 0, 6.4)
+		add(12.0, 12.0, 6.2, 6.2, 0, 3.1)
+		add(12.0, 12.0, 2.8, 2.8, 0, 1.4)
+	elseif id == "extras" then
+		add(10.2, 4.8, 3.0, 5.4, 0, 1.0)
+		add(12.0, 2.6, 6.6, 1.8, 0, 0.9)
+		add(7.9, 12.75, 11.5, 2.0, -66.3, 1.0)
+		add(16.1, 12.75, 11.5, 2.0, 66.3, 1.0)
+		add(12.0, 19.6, 10.6, 2.0, 0, 1.0)
+		add(12.0, 15.2, 7.8, 1.6, 0, 0.8)
+		add(10.6, 11.6, 1.8, 1.8, 0, 0.9)
+		add(13.8, 13.2, 1.4, 1.4, 0, 0.7)
+		add(20.3, 5.2, 1.4, 4.6, 0, 0.7)
+		add(20.3, 5.2, 4.6, 1.4, 0, 0.7)
+	else
+		add(12.0, 12.0, 8.0, 8.0, 0, 2.0)
+	end
+
+	local setColor: any
+
+	setColor = function(c: Color3)
+		for index = 1, #parts do
+			parts[index].BackgroundColor3 = c
+		end
+	end
+
+	return { root = root, parts = parts, setColor = setColor }
+end
+
+local makeIcon: any
+
+makeIcon = function(parent: Instance, x: number, y: number, size: number, text: string, accent: boolean, radius: number?): any
 	local frame = new("Frame", {
 		Name = "Icon",
 		Active = false,
@@ -7791,7 +11356,9 @@ local function makeIcon(parent: Instance, x: number, y: number, size: number, te
 	return frame
 end
 
-local function attachPress(ctx: any, button: any): any
+local attachPress: any
+
+attachPress = function(ctx: any, button: any): any
 	local scale = new("UIScale", { Scale = 1 }, button)
 	track(ctx, button.MouseButton1Down, function()
 		TweenService:Create(scale, TWEEN_PRESS, { Scale = 0.955 }):Play()
@@ -7804,7 +11371,8 @@ local function attachPress(ctx: any, button: any): any
 	end)
 	return scale
 end
-local function makeSwitch(ctx: any, parent: Instance, x: number, y: number, opts: any?): any
+local makeSwitch: any
+makeSwitch = function(ctx: any, parent: Instance, x: number, y: number, opts: any?): any
 	opts = opts or {}
 	local w = opts.w or 68
 	local h = opts.h or 32
@@ -7838,7 +11406,9 @@ local function makeSwitch(ctx: any, parent: Instance, x: number, y: number, opts
 	paintGradient(knob, PAL.White, Color3.fromRGB(206, 208, 216), 90)
 	attachPress(ctx, button)
 
-	local function apply(animate: boolean)
+	local apply: any
+
+	apply = function(animate: boolean)
 		local bgColor = PAL.SurfaceHi
 		local strokeColor = PAL.Stroke
 		local knobColor = PAL.Muted
@@ -7901,7 +11471,9 @@ local function makeSwitch(ctx: any, parent: Instance, x: number, y: number, opts
 	}
 end
 
-local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, width: number, text: string, subText: string?, getter: any, setter: any, opts: any?): any
+local makeMiniToggle: any
+
+makeMiniToggle = function(ctx: any, parent: Instance, x: number, y: number, width: number, text: string, subText: string?, getter: any, setter: any, opts: any?): any
 	opts = opts or {}
 	local compact = opts.compact == true
 	local rootHeight = opts.height or (compact and 22 or 27)
@@ -7959,7 +11531,9 @@ local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, 
 		})
 	end
 
-	local function toggleFromLabel()
+	local toggleFromLabel: any
+
+	toggleFromLabel = function()
 		local nextValue = not (getter() == true)
 		setter(nextValue)
 		sw.set(nextValue, true)
@@ -7972,7 +11546,9 @@ local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, 
 		labelButton.TextColor3 = PAL.Text
 	end)
 
-	local function refresh()
+	local refresh: any
+
+	refresh = function()
 		sw.set(getter() == true, false)
 	end
 	addRefresher(ctx, refresh)
@@ -7980,7 +11556,9 @@ local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, 
 	return { root = root, switch = sw, refresh = refresh }
 end
 
-local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: number, opts: any?): any
+local makeSlider: any
+
+makeSlider = function(ctx: any, parent: Instance, x: number, y: number, w: number, opts: any?): any
 	opts = opts or {}
 	local minValue = tonumber(opts.min) or 0
 	local maxValue = tonumber(opts.max) or 1
@@ -8087,14 +11665,18 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 		ZIndex = 10,
 	})
 
-	local function clampValue(v: number): number
+	local clampValue: any
+
+	clampValue = function(v: number): number
 		return math.clamp(v, minValue, maxValue)
 	end
-	local function snap(v: number): number
+	local snap: any
+	snap = function(v: number): number
 		local snapped = math.floor((clampValue(v) - minValue) / step + 0.5) * step + minValue
 		return clampValue(snapped)
 	end
-	local function formatValue(v: number): string
+	local formatValue: any
+	formatValue = function(v: number): string
 		if opts.format then
 			return tostring(opts.format(v))
 		end
@@ -8102,7 +11684,8 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 	end
 
 	local value = snap(tonumber(opts.value) or minValue)
-	local function paint()
+	local paint: any
+	paint = function()
 		local fraction = (value - minValue) / (maxValue - minValue)
 		fill.Size = UDim2.new(fraction, 0, 0, 4)
 		knob.Position = UDim2.new(fraction, 0, 0.5, 0)
@@ -8111,7 +11694,8 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 	paint()
 
 	local dragging = false
-	local function setFromPointer(pointerX: number)
+	local setFromPointer: any
+	setFromPointer = function(pointerX: number)
 		local absX = hit.AbsolutePosition.X
 		local absW = hit.AbsoluteSize.X
 		if absW <= 0 then
@@ -8154,7 +11738,9 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 		knob.BackgroundColor3 = PAL.White
 	end)
 
-	local function setValue(nextValue: any)
+	local setValue: any
+
+	setValue = function(nextValue: any)
 		local snapped = snap(tonumber(nextValue) or minValue)
 		if math.abs(snapped - value) < step * 0.25 then
 			return
@@ -8177,7 +11763,9 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 	}
 end
 
-local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, getActive: any, onClick: any): any
+local makeChoiceChip: any
+
+makeChoiceChip = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, getActive: any, onClick: any, fontSize: number?): any
 	local hover = false
 	local button = makeButton({
 		Parent = parent,
@@ -8188,14 +11776,16 @@ local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, 
 		Font = FONT_BOLD,
 		Text = text,
 		TextColor3 = PAL.Muted,
-		TextSize = 9,
+		TextSize = fontSize or 9,
 		ZIndex = 5,
 	})
 	rounded(button, 5)
 	local buttonStroke = stroke(button, PAL.Stroke, 1)
 	attachPress(ctx, button)
 
-	local function paint()
+	local paint: any
+
+	paint = function()
 		local active = getActive() == true
 		if active then
 			button.BackgroundColor3 = PAL.AccentTint
@@ -8230,9 +11820,11 @@ local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, 
 	return { button = button, refresh = paint }
 end
 
-local function makeActionButton(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, styleName: string, onClick: any, opts: any?): any
+local makeActionButton: any
+
+makeActionButton = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, styleName: string, onClick: any, opts: any?): any
 	opts = opts or {}
-	local styles: any = {
+	local styles: {[string]: any} = {
 		default = { bg = PAL.Raised, border = PAL.Stroke, text = PAL.Text, hoverBg = PAL.RaisedHover, hoverBorder = PAL.Muted, hoverText = PAL.Text },
 		accent = { bg = PAL.AccentTint, border = PAL.AccentDeep, text = PAL.AccentSoft, hoverBg = PAL.AccentDeep, hoverBorder = PAL.Accent, hoverText = PAL.Text },
 		primary = { bg = PAL.Accent, border = PAL.AccentHover, text = PAL.Text, hoverBg = PAL.AccentHover, hoverBorder = PAL.Text, hoverText = PAL.Text },
@@ -8270,7 +11862,9 @@ local function makeActionButton(ctx: any, parent: Instance, x: number, y: number
 	})
 	attachPress(ctx, button)
 
-	local function paint(animate: boolean)
+	local paint: any
+
+	paint = function(animate: boolean)
 		local bg = hover and style.hoverBg or style.bg
 		local border = hover and style.hoverBorder or style.border
 		local txt = hover and style.hoverText or style.text
@@ -8307,7 +11901,9 @@ local function makeActionButton(ctx: any, parent: Instance, x: number, y: number
 	}
 end
 
-local function makeKeybindButton(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any): any
+local makeKeybindButton: any
+
+makeKeybindButton = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any): any
 	opts = opts or {}
 	local fontSize = opts.fontSize or 16
 	local hover = false
@@ -8358,7 +11954,9 @@ local function makeKeybindButton(ctx: any, parent: Instance, x: number, y: numbe
 	})
 	attachPress(ctx, button)
 
-	local function refresh()
+	local refresh: any
+
+	refresh = function()
 		local state = "idle"
 		if opts.getState then
 			state = opts.getState()
@@ -8407,7 +12005,9 @@ local function makeKeybindButton(ctx: any, parent: Instance, x: number, y: numbe
 	return { button = button, label = label, refresh = refresh }
 end
 
-local function notify(ctx: any, message: string, color: Color3?)
+local notify: any
+
+notify = function(ctx: any, message: string, color: Color3?)
 	if not ctx.toastLabel or ctx.destroyed then
 		return
 	end
@@ -8417,18 +12017,24 @@ local function notify(ctx: any, message: string, color: Color3?)
 	ctx.toastExpires = os.clock() + 2.4
 end
 
-local function finishCapture(ctx: any)
+local finishCapture: any
+
+finishCapture = function(ctx: any)
 	if ctx.captureTarget ~= nil then
 		ctx.captureTarget = nil
 		ctx.captureLockUntil = os.clock() + 0.35
 	end
 end
 
-local function cancelCapture(ctx: any)
+local cancelCapture: any
+
+cancelCapture = function(ctx: any)
 	finishCapture(ctx)
 end
 
-local function toggleCapture(ctx: any, target: string)
+local toggleCapture: any
+
+toggleCapture = function(ctx: any, target: string)
 	if ctx.captureTarget == target then
 		finishCapture(ctx)
 		notify(ctx, "Key capture cancelled.", PAL.Muted)
@@ -8441,7 +12047,9 @@ local function toggleCapture(ctx: any, target: string)
 	end
 end
 
-local function validateCapture(ctx: any, target: string, key: any): (boolean, string?)
+local validateCapture: any
+
+validateCapture = function(ctx: any, target: string, key: any): (boolean, string?)
 	if key == nil or key == Enum.KeyCode.Unknown or RESERVED_KEYS[key] then
 		return false, "That key is reserved."
 	end
@@ -8453,7 +12061,9 @@ local function validateCapture(ctx: any, target: string, key: any): (boolean, st
 	return true, nil
 end
 
-local function handleCaptureInput(ctx: any, inputObject: any): boolean
+local handleCaptureInput: any
+
+handleCaptureInput = function(ctx: any, inputObject: any): boolean
 	local target = ctx.captureTarget
 	if target == nil then
 		return false
@@ -8492,22 +12102,39 @@ local function handleCaptureInput(ctx: any, inputObject: any): boolean
 	return true
 end
 
-local function pageHeader(ctx: any, page: Instance, index: string, title: string, subtitle: string)
-	local tick = new("Frame", {
-		Name = "Tick",
+local pageHeader: any
+
+pageHeader = function(ctx: any, page: Instance, index: string, title: string, subtitle: string, iconId: string?)
+	local badge = new("Frame", {
+		Name = "HeaderBadge",
 		Active = false,
 		BackgroundColor3 = PAL.White,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(24, 18),
-		Size = UDim2.fromOffset(3, 38),
+		Position = UDim2.fromOffset(22, 14),
+		Size = UDim2.fromOffset(38, 38),
 		ZIndex = 4,
 	}, page)
-	rounded(tick, 1)
-	paintGradient(tick, PAL.AccentHover, PAL.AccentDeep, 90)
+	rounded(badge, 9)
+	stroke(badge, PAL.AccentDeep, 1, 0.15)
+	paintGradient(badge, Color3.fromRGB(74, 22, 32), PAL.BaseDeep, 90)
+	local badgeGlow = new("Frame", {
+		Name = "BadgeGlow",
+		Active = false,
+		BackgroundColor3 = PAL.Accent,
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(19, 19),
+		Size = UDim2.fromOffset(34, 34),
+		ZIndex = 5,
+	}, badge)
+	rounded(badgeGlow, 17)
+	local icon = makeVectorIcon(badge, 24, iconId or "home", 6, PAL.AccentSoft)
+	icon.root.Position = UDim2.fromOffset(7, 7)
 	makeLabel({
 		Parent = page,
-		Position = UDim2.fromOffset(40, 8),
-		Size = UDim2.fromOffset(440, 12),
+		Position = UDim2.fromOffset(70, 8),
+		Size = UDim2.fromOffset(400, 12),
 		Font = FONT_BOLD,
 		Text = index .. "  " .. subtitle,
 		TextColor3 = PAL.AccentSoft,
@@ -8516,8 +12143,8 @@ local function pageHeader(ctx: any, page: Instance, index: string, title: string
 	})
 	makeLabel({
 		Parent = page,
-		Position = UDim2.fromOffset(40, 17),
-		Size = UDim2.fromOffset(400, 42),
+		Position = UDim2.fromOffset(70, 17),
+		Size = UDim2.fromOffset(380, 42),
 		Font = FONT_HEAD,
 		Text = title,
 		TextColor3 = PAL.Text,
@@ -8529,8 +12156,8 @@ local function pageHeader(ctx: any, page: Instance, index: string, title: string
 		Active = false,
 		BackgroundColor3 = PAL.Edge,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(24, 68),
-		Size = UDim2.fromOffset(640, 1),
+		Position = UDim2.fromOffset(22, 68),
+		Size = UDim2.fromOffset(644, 1),
 		ZIndex = 4,
 	}, page)
 	new("UIGradient", {
@@ -8541,7 +12168,9 @@ local function pageHeader(ctx: any, page: Instance, index: string, title: string
 	}, rule)
 end
 
-local function makePage(ctx: any, id: string): any
+local makePage: any
+
+makePage = function(ctx: any, id: string): any
 	local page = new("Frame", {
 		Name = "Page_" .. id,
 		Active = false,
@@ -8555,7 +12184,8 @@ local function makePage(ctx: any, id: string): any
 	ctx.pages[id] = page
 	return page
 end
-local function readBrainStats(ctx: any): any
+local readBrainStats: any
+readBrainStats = function(ctx: any): any
 	if ctx.api and ctx.api.brain and type(ctx.api.brain.getStats) == "function" then
 		local ok, res = pcall(ctx.api.brain.getStats)
 		if ok and type(res) == "table" then
@@ -8565,7 +12195,9 @@ local function readBrainStats(ctx: any): any
 	return {}
 end
 
-local function makeStatRow(parent: Instance, y: number, text: string, valueX: number, valueW: number, valueSize: number?, captionX: number?, captionW: number?): any
+local makeStatRow: any
+
+makeStatRow = function(parent: Instance, y: number, text: string, valueX: number, valueW: number, valueSize: number?, captionX: number?, captionW: number?): any
 	makeLabel({
 		Parent = parent,
 		Position = UDim2.fromOffset(captionX or 16, y + 4),
@@ -8591,7 +12223,9 @@ local function makeStatRow(parent: Instance, y: number, text: string, valueX: nu
 	})
 end
 
-local function executorGlobal(name: string): any
+local executorGlobal: any
+
+executorGlobal = function(name: string): any
 	local globalTable: any = _G
 	local direct = globalTable[name]
 	if direct ~= nil then
@@ -8615,7 +12249,9 @@ local function executorGlobal(name: string): any
 	return nil
 end
 
-local function encodeQueryValue(text: any): string
+local encodeQueryValue: any
+
+encodeQueryValue = function(text: any): string
 	local ok, encoded = pcall(function()
 		return HttpService:UrlEncode(tostring(text))
 	end)
@@ -8625,7 +12261,9 @@ local function encodeQueryValue(text: any): string
 	return tostring(text)
 end
 
-local function httpGetText(url: string): string?
+local httpGetText: any
+
+httpGetText = function(url: string): string?
 	local requestFn = executorGlobal("request")
 	if type(requestFn) == "function" then
 		local ok, response = pcall(requestFn, { Url = url, Method = "GET" })
@@ -8658,7 +12296,9 @@ local function httpGetText(url: string): string?
 	return nil
 end
 
-local function decodeJsonText(text: string?): any
+local decodeJsonText: any
+
+decodeJsonText = function(text: string?): any
 	if type(text) ~= "string" or #text == 0 then
 		return nil
 	end
@@ -8671,7 +12311,9 @@ local function decodeJsonText(text: string?): any
 	return nil
 end
 
-local function serverListFromText(decoded: any): any
+local serverListFromText: any
+
+serverListFromText = function(decoded: any): any
 	if type(decoded) ~= "table" then
 		return nil
 	end
@@ -8694,7 +12336,9 @@ local function serverListFromText(decoded: any): any
 	return nil
 end
 
-local function regionFromServerEntry(entry: any): (string?, string?)
+local regionFromServerEntry: any
+
+regionFromServerEntry = function(entry: any): (string?, string?)
 	if type(entry) ~= "table" then
 		return nil, nil
 	end
@@ -8717,7 +12361,9 @@ local function regionFromServerEntry(entry: any): (string?, string?)
 	return nil, nil
 end
 
-local function jobIdFromEntry(entry: any): string?
+local jobIdFromEntry: any
+
+jobIdFromEntry = function(entry: any): string?
 	if type(entry) == "string" then
 		if #entry > 8 then
 			return entry
@@ -8740,7 +12386,9 @@ local function jobIdFromEntry(entry: any): string?
 	return nil
 end
 
-local function findHopCandidate(): (string?, string?)
+local findHopCandidate: any
+
+findHopCandidate = function(): (string?, string?)
 	local placeId = tostring(game.PlaceId)
 	local currentJob = game.JobId
 	if type(currentJob) ~= "string" or #currentJob == 0 then
@@ -8803,7 +12451,9 @@ local function findHopCandidate(): (string?, string?)
 	return candidates[math.random(1, #candidates)], city and ("region " .. city) or "public"
 end
 
-local function rejoinCurrentServer(): (boolean, string)
+local rejoinCurrentServer: any
+
+rejoinCurrentServer = function(): (boolean, string)
 	local jobId = game.JobId
 	if type(jobId) ~= "string" or #jobId == 0 then
 		return false, "No live server"
@@ -8817,7 +12467,9 @@ local function rejoinCurrentServer(): (boolean, string)
 	return true, "Rejoining current server"
 end
 
-local function hopToFreshServer(): (boolean, string)
+local hopToFreshServer: any
+
+hopToFreshServer = function(): (boolean, string)
 	local okFind, candidate, info = pcall(findHopCandidate)
 	if not okFind then
 		return false, "Region lookup failed"
@@ -8835,9 +12487,11 @@ local function hopToFreshServer(): (boolean, string)
 	return true, "Hopping to " .. regionText
 end
 
-local function buildHome(ctx: any, page: any)
+local buildHome: any
+
+buildHome = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "01", "HOME", "OVERVIEW")
+	pageHeader(ctx, page, "01", "HOME", "OVERVIEW", "home")
 
 	makeLabel({
 		Parent = page,
@@ -9068,7 +12722,9 @@ local function buildHome(ctx: any, page: any)
 	makeLabel({ Parent = serverCard, Position = UDim2.fromOffset(286, 15), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "SHORTCUTS", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	addDivider(serverCard, 16, 38, 360)
 
-	local function makeCommandRow(x: number, y: number, w: number, title: string, sub: string, onClick: any): any
+	local makeCommandRow: any
+
+	makeCommandRow = function(x: number, y: number, w: number, title: string, sub: string, onClick: any): any
 		local button = makeButton({
 			Parent = serverCard,
 			Position = UDim2.fromOffset(x, y),
@@ -9298,9 +12954,11 @@ local function buildHome(ctx: any, page: any)
 	end)
 end
 
-local function buildMain(ctx: any, page: any)
+local buildMain: any
+
+buildMain = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "02", "MAIN", "AUTO FIGHT")
+	pageHeader(ctx, page, "02", "MAIN", "AUTO FIGHT", "main")
 
 	makeLabel({
 		Parent = page,
@@ -9348,9 +13006,9 @@ local function buildMain(ctx: any, page: any)
 		end,
 	})
 
-	local openSelector = function() end
-	local closeSelector = function() end
-	local selectTarget = function(_key: string, _label: string) end
+	local openSelector: any
+	local closeSelector: any
+	local selectTarget: any
 
 	local targetCard = makePanel(ctx, page, 24, 164, 640, 180, { radius = 8 })
 	makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(240, 22), Font = FONT_HEAD, Text = "TARGET SELECTOR", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
@@ -9470,7 +13128,9 @@ local function buildMain(ctx: any, page: any)
 	local selectorOpen = false
 	local rowCache = {}
 
-	local function paintRow(row: any, hover: boolean)
+	local paintRow: any
+
+	paintRow = function(row: any, hover: boolean)
 		if row.active then
 			row.button.BackgroundColor3 = PAL.AccentTint
 			row.buttonStroke.Color = PAL.AccentDeep
@@ -9494,7 +13154,9 @@ local function buildMain(ctx: any, page: any)
 		end
 	end
 
-	local function makeRow(key: string)
+	local makeRow: any
+
+	makeRow = function(key: string)
 		local button = makeButton({
 			Parent = listFrame,
 			Position = UDim2.fromOffset(0, 0),
@@ -9521,7 +13183,7 @@ local function buildMain(ctx: any, page: any)
 		local nameLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(52, 7), Size = UDim2.fromOffset(330, 18), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Text, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 46 })
 		local subLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(52, 26), Size = UDim2.fromOffset(380, 13), Font = FONT_BODY, Text = "", TextColor3 = PAL.Muted, TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 46 })
 		local tagLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(420, 16), Size = UDim2.fromOffset(78, 14), Font = FONT_HEAD, Text = "", TextColor3 = PAL.Muted, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 46 })
-		local row: any = {
+		local row: {[string]: any} = {
 			key = key,
 			button = button,
 			buttonStroke = buttonStroke,
@@ -9710,7 +13372,9 @@ local function buildMain(ctx: any, page: any)
 	end)
 end
 
-local function saveBrainFromGui(ctx: any)
+local saveBrainFromGui: any
+
+saveBrainFromGui = function(ctx: any)
 	local saved = false
 	if ctx.api and type(ctx.api.saveBrain) == "function" then
 		local okCall, result = pcall(ctx.api.saveBrain)
@@ -9723,19 +13387,27 @@ local function saveBrainFromGui(ctx: any)
 	end
 end
 
-local function formatSeconds(v: number): string
+local formatSeconds: any
+
+formatSeconds = function(v: number): string
 	return string.format("%.2fs", v)
 end
 
-local function formatMillis(v: number): string
+local formatMillis: any
+
+formatMillis = function(v: number): string
 	return string.format("%.3fs", v)
 end
 
-local function formatPct(v: number): string
+local formatPct: any
+
+formatPct = function(v: number): string
 	return string.format("%d%%", math.floor(v * 100 + 0.5))
 end
 
-local function buildBlockHumanLeft(ctx: any, card: any, config: any)
+local buildBlockHumanLeft: any
+
+buildBlockHumanLeft = function(ctx: any, card: any, config: any)
 	makeSlider(ctx, card, 16, 38, 290, {
 		label = "REACTION MIN",
 		min = 0.04,
@@ -9816,7 +13488,9 @@ local function buildBlockHumanLeft(ctx: any, card: any, config: any)
 	})
 end
 
-local function buildBlockHumanRight(ctx: any, card: any, config: any)
+local buildBlockHumanRight: any
+
+buildBlockHumanRight = function(ctx: any, card: any, config: any)
 	makeSlider(ctx, card, 334, 38, 290, {
 		label = "MISS CHANCE",
 		min = 0,
@@ -9897,7 +13571,9 @@ local function buildBlockHumanRight(ctx: any, card: any, config: any)
 	})
 end
 
-local function buildBlockHumanCard(ctx: any, page: any, config: any): any
+local buildBlockHumanCard: any
+
+buildBlockHumanCard = function(ctx: any, page: any, config: any): any
 	local humanCard = makePanel(ctx, page, 24, 390, 640, 140, { radius = 8 })
 	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "HUMANIZATION", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	local defaultsButton = makeActionButton(ctx, humanCard, 438, 7, 74, 22, "DEFAULTS", "default", function()
@@ -9939,9 +13615,11 @@ local function buildBlockHumanCard(ctx: any, page: any, config: any): any
 	return humanSwitch
 end
 
-local function buildBlock(ctx: any, page: any)
+local buildBlock: any
+
+buildBlock = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "03", "BLOCK", "HUMANIZED AUTO BLOCK")
+	pageHeader(ctx, page, "03", "BLOCK", "HUMANIZED AUTO BLOCK", "block")
 
 	makeLabel({
 		Parent = page,
@@ -10063,9 +13741,223 @@ local function buildBlock(ctx: any, page: any)
 		humanSwitch.set(config.AutoBlock.Humanize == true, false)
 	end)
 end
-local function buildBrain(ctx: any, page: any)
+local BRAIN_FOCUS_CATS = { "sideDashes", "dashes", "combos", "twistedTech", "kyotoTech", "reverseKyotoTech", "otherGarou" }
+
+local brainLearnAll: any
+
+brainLearnAll = function(config: any): boolean
+	return config.Brain.LearnEverything ~= false
+end
+
+local brainEnsureFocusTypes: any
+
+brainEnsureFocusTypes = function(config: any): any
+	if type(config.Brain.TrainTypes) ~= "table" then
+		config.Brain.TrainTypes = {}
+	end
+	return config.Brain.TrainTypes
+end
+
+local brainLearnEverything: any
+
+brainLearnEverything = function(ctx: any, config: any)
+	config.Brain.LearnEverything = true
+	local types = brainEnsureFocusTypes(config)
+	for _, cat in ipairs(BRAIN_FOCUS_CATS) do
+		types[cat] = true
+	end
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local brainCategoryActive: any
+
+brainCategoryActive = function(config: any, cat: string): boolean
+	if brainLearnAll(config) then
+		return true
+	end
+	local types = config.Brain.TrainTypes
+	return type(types) == "table" and types[cat] == true
+end
+
+local brainFocusStatus: any
+
+brainFocusStatus = function(config: any): string
+	if brainLearnAll(config) then
+		return "ALL CATEGORIES"
+	end
+	local selected = 0
+	local types = config.Brain.TrainTypes
+	if type(types) == "table" then
+		for _, cat in ipairs(BRAIN_FOCUS_CATS) do
+			if types[cat] == true then
+				selected += 1
+			end
+		end
+	end
+	return string.format("%d / %d SELECTED", selected, #BRAIN_FOCUS_CATS)
+end
+
+local brainToggleFocusCategory: any
+
+brainToggleFocusCategory = function(ctx: any, config: any, cat: string)
+	local types = brainEnsureFocusTypes(config)
+	if brainLearnAll(config) then
+		config.Brain.LearnEverything = false
+		for _, key in ipairs(BRAIN_FOCUS_CATS) do
+			types[key] = key == cat
+		end
+	else
+		types[cat] = not (types[cat] == true)
+		local allSelected = true
+		for _, key in ipairs(BRAIN_FOCUS_CATS) do
+			if types[key] ~= true then
+				allSelected = false
+				break
+			end
+		end
+		if allSelected then
+			config.Brain.LearnEverything = true
+		end
+	end
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local refreshBrainPanelState: any
+
+refreshBrainPanelState = function(ctx: any, config: any, refs: any)
+	local fightOn = config.Fights.Enabled == true
+	local trainingOn = config.Brain.Training == true
+	refs.trainingSwitch.set(trainingOn, false)
+	refs.trainingState.Text = trainingOn and "ON" or "OFF"
+	refs.trainingState.TextColor3 = trainingOn and PAL.Success or PAL.Muted
+
+	local recStats: any = {}
+	local api = ctx.api
+	if api and api.recorder and type(api.recorder.getStats) == "function" then
+		local okRec, resultRec = pcall(api.recorder.getStats)
+		if okRec and type(resultRec) == "table" then
+			recStats = resultRec
+		end
+	end
+	local recorderOn = config.Recorder ~= nil and config.Recorder.Enabled == true
+	local recordingNow = recStats.recording == true
+	refs.recSwitch.set(recorderOn, false)
+	if not recorderOn then
+		refs.recState.Text = "OFF"
+		refs.recState.TextColor3 = PAL.Muted
+	elseif recordingNow then
+		refs.recState.Text = "REC"
+		refs.recState.TextColor3 = PAL.Success
+	else
+		refs.recState.Text = "PAUSED"
+		refs.recState.TextColor3 = PAL.AccentSoft
+	end
+
+	refs.headerState.Text = fightOn and (trainingOn and "TRAINING" or "FIGHTING") or "IDLE"
+	refs.headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
+	refs.focusHint.Text = brainFocusStatus(config)
+
+	local now = os.clock()
+	refs.resetButton.setText(now < (ctx.resetArmedUntil or 0) and "CONFIRM RESET" or "RESET LEARNING")
+	refs.clearButton.setText(now < (ctx.recorderClearArmedUntil or 0) and "CONFIRM CLEAR" or "CLEAR MY INPUTS")
+	local recLine = recorderOn and (recordingNow and "recording" or "paused in fight") or "recorder off"
+	refs.actionHint.Text = string.format(
+		"%s | %d inputs, %d patterns | %s",
+		trainingOn and "Learning ON" or "Learning PAUSED",
+		math.floor(tonumber(recStats.events) or 0),
+		math.floor(tonumber(recStats.patterns) or 0),
+		recLine
+	)
+	refs.actionHint.TextColor3 = trainingOn and PAL.Success or PAL.Dim
+end
+
+local refreshBrainPanelStats: any
+
+refreshBrainPanelStats = function(ctx: any, statLabels: any)
+	local stats = readBrainStats(ctx)
+	statLabels.fights.Text = tostring(roundValue(stats.fights or 0))
+	statLabels.wins.Text = tostring(roundValue(stats.wins or 0))
+	statLabels.losses.Text = tostring(roundValue(stats.losses or 0))
+	statLabels.kills.Text = tostring(roundValue(stats.kills or 0))
+	statLabels.deaths.Text = tostring(roundValue(stats.deaths or 0))
+	statLabels.damageDealt.Text = formatCount(stats.damageDealt or 0)
+	local avg = tonumber(stats.avgReward) or 0
+	statLabels.avgReward.Text = formatReward(avg)
+	if avg > 0 then
+		statLabels.avgReward.TextColor3 = PAL.Success
+	elseif avg < 0 then
+		statLabels.avgReward.TextColor3 = PAL.AccentSoft
+	else
+		statLabels.avgReward.TextColor3 = PAL.Text
+	end
+	statLabels.contextCount.Text = tostring(roundValue(stats.contextCount or 0))
+	local lastPlan = stats.lastPlan
+	if type(lastPlan) == "string" and lastPlan ~= "" and lastPlan ~= "none" then
+		statLabels.lastPlan.Text = truncate(lastPlan, 16)
+		statLabels.lastPlan.TextColor3 = PAL.AccentSoft
+	else
+		statLabels.lastPlan.Text = "--"
+		statLabels.lastPlan.TextColor3 = PAL.Dim
+	end
+end
+
+local refreshBrainPanelPlans: any
+
+refreshBrainPanelPlans = function(ctx: any, contextLabel: any, planRows: any, planEmpty: any, rowCount: number)
+	local stats = readBrainStats(ctx)
+	contextLabel.Text = "CONTEXT " .. tostring(roundValue(stats.contextCount or 0))
+
+	local scores = {}
+	local api = ctx.api
+	if api and api.brain and type(api.brain.getPlanScores) == "function" then
+		local okScores, result = pcall(api.brain.getPlanScores)
+		if okScores and type(result) == "table" then
+			scores = result
+		end
+	end
+	table.sort(scores, function(a: any, b: any): boolean
+		return (tonumber(a.ucb) or 0) > (tonumber(b.ucb) or 0)
+	end)
+	planEmpty.Visible = #scores == 0
+	for index = 1, rowCount do
+		local row = planRows[index]
+		local entry = scores[index]
+		if entry then
+			row.root.Visible = true
+			row.root.BackgroundTransparency = index == 1 and 0.78 or 1
+			local eligible = entry.eligible == true
+			row.name.Text = tostring(entry.name or entry.id or "plan")
+			row.name.TextColor3 = eligible and PAL.Text or PAL.Dim
+			row.plays.Text = tostring(roundValue(entry.plays or 0))
+			row.plays.TextColor3 = eligible and PAL.Muted or PAL.Dim
+			row.mean.Text = string.format("%+.2f", tonumber(entry.mean) or 0)
+			row.mean.TextColor3 = (tonumber(entry.mean) or 0) >= 0 and PAL.Text or PAL.AccentSoft
+			row.ucb.Text = string.format("%+.2f", tonumber(entry.ucb) or 0)
+			row.ucb.TextColor3 = eligible and PAL.AccentSoft or PAL.Dim
+			row.dot.BackgroundColor3 = eligible and PAL.Success or PAL.Dim
+		else
+			row.root.Visible = false
+		end
+	end
+end
+
+local refreshBrainPanel: any
+
+refreshBrainPanel = function(ctx: any, config: any, refs: any)
+	refreshBrainPanelState(ctx, config, refs)
+	refreshBrainPanelStats(ctx, refs.statLabels)
+	refreshBrainPanelPlans(ctx, refs.contextLabel, refs.planRows, refs.planEmpty, refs.rowCount)
+end
+
+local buildBrain: any
+
+buildBrain = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "04", "BRAIN", "SELF-LEARNING FIGHT PLANNER")
+	pageHeader(ctx, page, "04", "BRAIN", "SELF-LEARNING FIGHT PLANNER", "brain")
 
 	makeLabel({
 		Parent = page,
@@ -10090,11 +13982,11 @@ local function buildBrain(ctx: any, page: any)
 		ZIndex = 5,
 	})
 
-	local trainingCard = makePanel(ctx, page, 24, 82, 640, 78, { tinted = true, radius = 9 })
-	addRail(trainingCard, 78)
+	local trainingCard = makePanel(ctx, page, 24, 76, 640, 82, { tinted = true, radius = 9 })
+	addRail(trainingCard, 82)
 	makeIcon(trainingCard, 16, 19, 40, "BR", true, 8)
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 9), Size = UDim2.fromOffset(228, 26), Font = FONT_HEAD, Text = "TRAINING MODE", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(214, 34), Font = FONT_BODY, Text = "ON updates plan values after every fight. OFF freezes learning.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 8), Size = UDim2.fromOffset(120, 22), Font = FONT_HEAD, Text = "TRAINING MODE", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 31), Size = UDim2.fromOffset(120, 46), Font = FONT_BODY, Text = "ON updates plan values after every fight. OFF freezes learning.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
 	local trainingState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(190, 25), Size = UDim2.fromOffset(46, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	local trainingSwitch = makeSwitch(ctx, trainingCard, 242, 23, {
 		on = false,
@@ -10119,8 +14011,8 @@ local function buildBrain(ctx: any, page: any)
 	}, trainingCard)
 
 	makeIcon(trainingCard, 336, 19, 40, "IN", true, 8)
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 9), Size = UDim2.fromOffset(200, 26), Font = FONT_HEAD, Text = "LEARN FROM ME", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 34), Size = UDim2.fromOffset(214, 34), Font = FONT_BODY, Text = "ON records your manual inputs and mines combo rhythms to bias the brain.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 8), Size = UDim2.fromOffset(120, 22), Font = FONT_HEAD, Text = "LEARN FROM ME", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 31), Size = UDim2.fromOffset(120, 46), Font = FONT_BODY, Text = "ON records your manual inputs and mines combo rhythms to bias the brain.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
 	local recState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(510, 25), Size = UDim2.fromOffset(46, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	local recSwitch = makeSwitch(ctx, trainingCard, 562, 23, {
 		on = false,
@@ -10134,10 +14026,55 @@ local function buildBrain(ctx: any, page: any)
 		end,
 	})
 
-	local tuneCard = makePanel(ctx, page, 24, 168, 640, 110, { radius = 8 })
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(220, 22), Font = FONT_HEAD, Text = "LEARNING TUNING", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(480, 15), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "CONFIG.BRAIN", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(tuneCard, 16, 34, 608)
+	local focusCard = makePanel(ctx, page, 24, 162, 640, 82, { radius = 8 })
+	makeLabel({ Parent = focusCard, Position = UDim2.fromOffset(16, 8), Size = UDim2.fromOffset(240, 18), Font = FONT_HEAD, Text = "TRAINING FOCUS", TextColor3 = PAL.Text, TextSize = 14, ZIndex = 5 })
+	local focusHint = makeLabel({ Parent = focusCard, Position = UDim2.fromOffset(300, 10), Size = UDim2.fromOffset(324, 12), Font = FONT_BOLD, Text = brainFocusStatus(config), TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(focusCard, 16, 27, 608)
+	makeChoiceChip(ctx, focusCard, 16, 34, 204, 21, "LEARN EVERYTHING", function()
+		return brainLearnAll(config)
+	end, function()
+		brainLearnEverything(ctx, config)
+	end)
+	makeChoiceChip(ctx, focusCard, 228, 34, 140, 21, "SIDE DASHES", function(): boolean
+		return brainCategoryActive(config, "sideDashes")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "sideDashes")
+	end)
+	makeChoiceChip(ctx, focusCard, 376, 34, 124, 21, "DASHES", function(): boolean
+		return brainCategoryActive(config, "dashes")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "dashes")
+	end)
+	makeChoiceChip(ctx, focusCard, 508, 34, 116, 21, "COMBOS", function(): boolean
+		return brainCategoryActive(config, "combos")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "combos")
+	end)
+	makeChoiceChip(ctx, focusCard, 16, 58, 146, 21, "TWISTED TECH", function(): boolean
+		return brainCategoryActive(config, "twistedTech")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "twistedTech")
+	end)
+	makeChoiceChip(ctx, focusCard, 170, 58, 134, 21, "KYOTO TECH", function(): boolean
+		return brainCategoryActive(config, "kyotoTech")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "kyotoTech")
+	end)
+	makeChoiceChip(ctx, focusCard, 312, 58, 158, 21, "REVERSE KYOTO", function(): boolean
+		return brainCategoryActive(config, "reverseKyotoTech")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "reverseKyotoTech")
+	end)
+	makeChoiceChip(ctx, focusCard, 478, 58, 146, 21, "OTHER GAROU", function(): boolean
+		return brainCategoryActive(config, "otherGarou")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "otherGarou")
+	end)
+
+	local tuneCard = makePanel(ctx, page, 24, 250, 640, 92, { radius = 8 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 6), Size = UDim2.fromOffset(220, 22), Font = FONT_HEAD, Text = "LEARNING TUNING", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(480, 13), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "CONFIG.BRAIN", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(tuneCard, 16, 30, 608)
 
 	local tuneColumns = {
 		{ field = "LearningRate", label = "LEARNING RATE", min = 0.05, max = 0.9, step = 0.05, format = "%.2f" },
@@ -10148,7 +14085,7 @@ local function buildBrain(ctx: any, page: any)
 	for index, item in ipairs(tuneColumns) do
 		local fieldName: string = item.field
 		local pattern: string = item.format
-		makeSlider(ctx, tuneCard, 16 + (index - 1) * 156, 42, 140, {
+		makeSlider(ctx, tuneCard, 16 + (index - 1) * 156, 36, 140, {
 			label = item.label,
 			min = item.min,
 			max = item.max,
@@ -10171,9 +14108,9 @@ local function buildBrain(ctx: any, page: any)
 			end,
 		})
 	end
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 82), Size = UDim2.fromOffset(608, 12), Font = FONT_BODY, Text = "Learning rate scales value updates. Exploration adds controlled variety. APM limit caps humanized actions per minute.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 72), Size = UDim2.fromOffset(608, 12), Font = FONT_BODY, Text = "Learning rate scales value updates. Exploration adds controlled variety. APM limit caps humanized actions per minute.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
 
-	local statsCard = makePanel(ctx, page, 24, 286, 252, 188, { radius = 8 })
+	local statsCard = makePanel(ctx, page, 24, 348, 252, 144, { radius = 8 })
 	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(140, 22), Font = FONT_HEAD, Text = "LIVE STATS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(160, 14), Size = UDim2.fromOffset(78, 11), Font = FONT_BOLD, Text = "SESSION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
@@ -10192,15 +14129,15 @@ local function buildBrain(ctx: any, page: any)
 	}
 	local statLabels: any = {}
 	for index, item in ipairs(statDefs) do
-		local rowY = 40 + (index - 1) * 16
-		makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, rowY + 3), Size = UDim2.fromOffset(112, 11), Font = FONT_BOLD, Text = item.label, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
-		statLabels[item.key] = makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(112, rowY), Size = UDim2.fromOffset(126, 16), Font = FONT_HEAD, Text = "--", TextColor3 = PAL.Text, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+		local rowY = 38 + (index - 1) * 11
+		makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, rowY + 1), Size = UDim2.fromOffset(96, 11), Font = FONT_BOLD, Text = item.label, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+		statLabels[item.key] = makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(112, rowY), Size = UDim2.fromOffset(126, 11), Font = FONT_HEAD, Text = "--", TextColor3 = PAL.Text, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
 	end
 
-	local plansCard = makePanel(ctx, page, 284, 286, 380, 188, { radius = 8 })
+	local plansCard = makePanel(ctx, page, 284, 348, 380, 144, { radius = 8 })
 	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(170, 22), Font = FONT_HEAD, Text = "PLAN SCORES", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	local contextLabel = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(228, 14), Size = UDim2.fromOffset(138, 11), Font = FONT_BOLD, Text = "CONTEXT 0", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local contextLabel = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(228, 15), Size = UDim2.fromOffset(138, 11), Font = FONT_BOLD, Text = "CONTEXT 0", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	addDivider(plansCard, 14, 33, 352)
 
 	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(16, 38), Size = UDim2.fromOffset(120, 10), Font = FONT_BOLD, Text = "PLAN", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
@@ -10215,8 +14152,8 @@ local function buildBrain(ctx: any, page: any)
 		Active = true,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 50),
-		Size = UDim2.fromOffset(356, 130),
+		Position = UDim2.fromOffset(12, 49),
+		Size = UDim2.fromOffset(356, 90),
 		CanvasSize = UDim2.new(0, 0, 0, ROW_COUNT * ROW_H + 4),
 		ScrollBarThickness = 3,
 		ScrollBarImageColor3 = PAL.Accent,
@@ -10245,19 +14182,21 @@ local function buildBrain(ctx: any, page: any)
 		rounded(dot, 3)
 		planRows[index] = { root = row, name = nameLabel, plays = playsLabel, mean = meanLabel, ucb = ucbLabel, dot = dot }
 	end
-	local planEmpty = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(18, 66), Size = UDim2.fromOffset(330, 28), Font = FONT_BODY, Text = "No plan scores yet. Enable the fight brain to start learning.", TextColor3 = PAL.Dim, TextSize = 9, TextWrapped = true, Visible = false, ZIndex = 7 })
+	local planEmpty = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(18, 60), Size = UDim2.fromOffset(330, 28), Font = FONT_BODY, Text = "No plan scores yet. Enable the fight brain to start learning.", TextColor3 = PAL.Dim, TextSize = 9, TextWrapped = true, Visible = false, ZIndex = 7 })
 
-	makeActionButton(ctx, page, 24, 482, 132, 40, "SAVE BRAIN", "accent", function()
+	makeActionButton(ctx, page, 24, 496, 132, 36, "SAVE BRAIN", "accent", function()
 		saveBrainFromGui(ctx)
 	end, { fontSize = 10 })
-	local resetButton = makeActionButton(ctx, page, 164, 482, 148, 40, "RESET LEARNING", "danger", function()
+	local resetButton = makeActionButton(ctx, page, 164, 496, 148, 36, "RESET LEARNING", "danger", function()
 		local now = os.clock()
 		if now < (ctx.resetArmedUntil or 0) then
 			ctx.resetArmedUntil = 0
+			local cleared = false
 			if type(ctx.api.resetBrain) == "function" then
-				pcall(ctx.api.resetBrain)
+				local ok, result = pcall(ctx.api.resetBrain)
+				cleared = ok and result == true
 			end
-			notify(ctx, "Learning data reset.", PAL.Ember)
+			notify(ctx, cleared and "Learning data reset." or "Could not reset learning data.", cleared and PAL.Ember or PAL.Dim)
 			if ctx.refreshAll then
 				ctx.refreshAll()
 			end
@@ -10269,7 +14208,7 @@ local function buildBrain(ctx: any, page: any)
 			end
 		end
 	end, { fontSize = 10 })
-	local clearButton = makeActionButton(ctx, page, 320, 482, 148, 40, "CLEAR MY INPUTS", "danger", function()
+	local clearButton = makeActionButton(ctx, page, 320, 496, 148, 36, "CLEAR MY INPUTS", "danger", function()
 		local now = os.clock()
 		if now < (ctx.recorderClearArmedUntil or 0) then
 			ctx.recorderClearArmedUntil = 0
@@ -10290,126 +14229,206 @@ local function buildBrain(ctx: any, page: any)
 			end
 		end
 	end, { fontSize = 9 })
-	local actionHint = makeLabel({ Parent = page, Position = UDim2.fromOffset(476, 484), Size = UDim2.fromOffset(188, 36), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 5 })
+	local actionHint = makeLabel({ Parent = page, Position = UDim2.fromOffset(476, 497), Size = UDim2.fromOffset(188, 34), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 5 })
 
+	local refs = {
+		trainingSwitch = trainingSwitch,
+		trainingState = trainingState,
+		recSwitch = recSwitch,
+		recState = recState,
+		headerState = headerState,
+		focusHint = focusHint,
+		resetButton = resetButton,
+		clearButton = clearButton,
+		actionHint = actionHint,
+		statLabels = statLabels,
+		contextLabel = contextLabel,
+		planRows = planRows,
+		planEmpty = planEmpty,
+		rowCount = ROW_COUNT,
+	}
 	addRefresher(ctx, function()
-		local fightOn = config.Fights.Enabled == true
-		local trainingOn = config.Brain.Training == true
-		trainingSwitch.set(trainingOn, false)
-		trainingState.Text = trainingOn and "ON" or "OFF"
-		trainingState.TextColor3 = trainingOn and PAL.Success or PAL.Muted
-
-		local recStats: any = {}
-		if ctx.api.recorder and type(ctx.api.recorder.getStats) == "function" then
-			local okRec, resultRec = pcall(ctx.api.recorder.getStats)
-			if okRec and type(resultRec) == "table" then
-				recStats = resultRec
-			end
-		end
-		local recorderOn = config.Recorder ~= nil and config.Recorder.Enabled == true
-		local recordingNow = recStats.recording == true
-		recSwitch.set(recorderOn, false)
-		if not recorderOn then
-			recState.Text = "OFF"
-			recState.TextColor3 = PAL.Muted
-		elseif recordingNow then
-			recState.Text = "REC"
-			recState.TextColor3 = PAL.Success
-		else
-			recState.Text = "PAUSED"
-			recState.TextColor3 = PAL.AccentSoft
-		end
-
-		headerState.Text = fightOn and (trainingOn and "TRAINING" or "FIGHTING") or "IDLE"
-		headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
-
-		if os.clock() < (ctx.resetArmedUntil or 0) then
-			resetButton.setText("CONFIRM RESET")
-		else
-			resetButton.setText("RESET LEARNING")
-		end
-		if os.clock() < (ctx.recorderClearArmedUntil or 0) then
-			clearButton.setText("CONFIRM CLEAR")
-		else
-			clearButton.setText("CLEAR MY INPUTS")
-		end
-		local recLine = recorderOn and (recordingNow and "recording" or "paused in fight") or "recorder off"
-		actionHint.Text = string.format(
-			"%s | %d inputs, %d patterns | %s",
-			trainingOn and "Learning ON" or "Learning PAUSED",
-			math.floor(tonumber(recStats.events) or 0),
-			math.floor(tonumber(recStats.patterns) or 0),
-			recLine
-		)
-		actionHint.TextColor3 = trainingOn and PAL.Success or PAL.Dim
-
-		local stats = readBrainStats(ctx)
-		statLabels.fights.Text = tostring(roundValue(stats.fights or 0))
-		statLabels.wins.Text = tostring(roundValue(stats.wins or 0))
-		statLabels.losses.Text = tostring(roundValue(stats.losses or 0))
-		statLabels.kills.Text = tostring(roundValue(stats.kills or 0))
-		statLabels.deaths.Text = tostring(roundValue(stats.deaths or 0))
-		statLabels.damageDealt.Text = formatCount(stats.damageDealt or 0)
-		local avg = tonumber(stats.avgReward) or 0
-		statLabels.avgReward.Text = formatReward(avg)
-		statLabels.avgReward.TextColor3 = avg > 0 and PAL.Success or (avg < 0 and PAL.AccentSoft or PAL.Text)
-		statLabels.contextCount.Text = tostring(roundValue(stats.contextCount or 0))
-		local lastPlan = stats.lastPlan
-		if type(lastPlan) == "string" and lastPlan ~= "" and lastPlan ~= "none" then
-			statLabels.lastPlan.Text = truncate(lastPlan, 16)
-			statLabels.lastPlan.TextColor3 = PAL.AccentSoft
-		else
-			statLabels.lastPlan.Text = "--"
-			statLabels.lastPlan.TextColor3 = PAL.Dim
-		end
-		contextLabel.Text = "CONTEXT " .. tostring(roundValue(stats.contextCount or 0))
-
-		local scores = {}
-		if ctx.api.brain and type(ctx.api.brain.getPlanScores) == "function" then
-			local okScores, result = pcall(ctx.api.brain.getPlanScores)
-			if okScores and type(result) == "table" then
-				scores = result
-			end
-		end
-		table.sort(scores, function(a: any, b: any): boolean
-			return (tonumber(a.ucb) or 0) > (tonumber(b.ucb) or 0)
-		end)
-		planEmpty.Visible = #scores == 0
-		for index = 1, ROW_COUNT do
-			local row = planRows[index]
-			local entry = scores[index]
-			if entry then
-				row.root.Visible = true
-				row.root.BackgroundTransparency = index == 1 and 0.78 or 1
-				local eligible = entry.eligible == true
-				row.name.Text = tostring(entry.name or entry.id or "plan")
-				row.name.TextColor3 = eligible and PAL.Text or PAL.Dim
-				row.plays.Text = tostring(roundValue(entry.plays or 0))
-				row.plays.TextColor3 = eligible and PAL.Muted or PAL.Dim
-				row.mean.Text = string.format("%+.2f", tonumber(entry.mean) or 0)
-				row.mean.TextColor3 = (tonumber(entry.mean) or 0) >= 0 and PAL.Text or PAL.AccentSoft
-				row.ucb.Text = string.format("%+.2f", tonumber(entry.ucb) or 0)
-				row.ucb.TextColor3 = eligible and PAL.AccentSoft or PAL.Dim
-				row.dot.BackgroundColor3 = eligible and PAL.Success or PAL.Dim
-			else
-				row.root.Visible = false
-			end
-		end
+		refreshBrainPanel(ctx, config, refs)
 	end)
 end
 
-local function buildSettings(ctx: any, page: any)
+local extrasModule: any
+
+extrasModule = function(ctx: any): any
+	local api = ctx.api
+	if api and type(api.extras) == "table" then
+		return api.extras
+	end
+	local root: any = SSF
+	if root and type(root.Extras) == "table" then
+		return root.Extras
+	end
+	return nil
+end
+
+local extrasRead: any
+
+extrasRead = function(ctx: any, method: string): any
+	local mod = extrasModule(ctx)
+	if mod == nil or type(mod[method]) ~= "function" then
+		return nil
+	end
+	local ok, result = pcall(mod[method])
+	if ok and type(result) == "table" then
+		return result
+	end
+	return nil
+end
+
+local extrasCall: any
+
+extrasCall = function(ctx: any, method: string, ...: any): (boolean, any, any)
+	local mod = extrasModule(ctx)
+	if mod == nil or type(mod[method]) ~= "function" then
+		return false, nil, nil
+	end
+	local packed = table.pack(pcall(mod[method], ...))
+	if packed[1] ~= true then
+		return false, nil, nil
+	end
+	return true, packed[2], packed[3]
+end
+
+local extrasFinish: any
+
+extrasFinish = function(ctx: any, ok: boolean, message: string, color: Color3?)
+	notify(ctx, message, color or (ok and PAL.Success or PAL.Ember))
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local extrasKeybindReport: any
+
+extrasKeybindReport = function(ctx: any): any
+	return extrasRead(ctx, "keybindReport")
+end
+
+local extrasKeybindHint: any
+
+extrasKeybindHint = function(ctx: any): (string, Color3)
+	local report = extrasKeybindReport(ctx)
+	if report == nil then
+		return "KEYBIND REPORT UNAVAILABLE", PAL.Dim
+	end
+	if report.valid == false then
+		return truncate(string.upper(tostring(report.summary or "KEYBIND CONFLICT")), 64), PAL.AccentSoft
+	end
+	return "NO KEYBIND CONFLICTS - CLICK A KEYCAP, THEN PRESS A KEY", PAL.Dim
+end
+
+local extrasInvoke: any
+
+extrasInvoke = function(ctx: any, method: string, failLabel: string, ...: any): (boolean, any, any)
+	local okCall, first, second = extrasCall(ctx, method, ...)
+	if not okCall then
+		extrasFinish(ctx, false, failLabel .. " is unavailable in this build.", PAL.Ember)
+		return false, nil, nil
+	end
+	local ok = first == true
+	local message = type(second) == "string" and second or (ok and (failLabel .. " complete.") or (failLabel .. " failed."))
+	extrasFinish(ctx, ok, message, ok and PAL.Success or PAL.Ember)
+	return true, first, second
+end
+
+local extrasApplyProfile: any
+
+extrasApplyProfile = function(ctx: any, id: string, label: string)
+	local okCall, success, message = extrasCall(ctx, "applyProfile", id)
+	if not okCall then
+		local api = ctx.api
+		if api and type(api.applyProfile) == "function" then
+			local okApi, applied = pcall(api.applyProfile, id)
+			okCall = true
+			success = okApi and applied == true
+			message = success and ("Applied " .. label .. " profile. Masters stay off.") or "Profile apply failed."
+		end
+	end
+	if not okCall then
+		extrasFinish(ctx, false, "Profile apply is unavailable in this build.", PAL.Ember)
+		return
+	end
+	local ok = success == true
+	local text = type(message) == "string" and message or (ok and ("Applied " .. label .. " profile.") or "Profile apply failed.")
+	extrasFinish(ctx, ok, text, ok and PAL.Success or PAL.Ember)
+end
+
+local extrasSaveConfig: any
+
+extrasSaveConfig = function(ctx: any)
+	local okCall, success = extrasCall(ctx, "saveConfig")
+	if not okCall then
+		local api = ctx.api
+		if api and type(api.saveConfig) == "function" then
+			local okApi, saved = pcall(api.saveConfig)
+			okCall = true
+			success = okApi and saved == true
+		end
+	end
+	if not okCall then
+		extrasFinish(ctx, false, "Config save is unavailable in this build.", PAL.Ember)
+		return
+	end
+	local ok = success == true
+	extrasFinish(ctx, ok, ok and "Config saved to disk." or "Config save failed.", ok and PAL.Success or PAL.Ember)
+end
+
+local extrasResetConfig: any
+
+extrasResetConfig = function(ctx: any)
+	local okCall, success = extrasCall(ctx, "resetPreferences")
+	if not okCall then
+		local api = ctx.api
+		if api and type(api.resetConfig) == "function" then
+			local okApi, done = pcall(api.resetConfig)
+			okCall = true
+			success = okApi and done == true
+		end
+	end
+	if not okCall then
+		extrasFinish(ctx, false, "Config reset is unavailable in this build.", PAL.Ember)
+		return
+	end
+	local ok = success == true
+	extrasFinish(ctx, ok, ok and "Extras preferences reset to defaults." or "Config reset failed.", ok and PAL.Success or PAL.Ember)
+end
+
+local extrasSyncFlag: any
+
+extrasSyncFlag = function(config: any, field: string, result: any)
+	if result == nil then
+		return
+	end
+	if type(config.Extras) ~= "table" then
+		config.Extras = {}
+	end
+	config.Extras[field] = result == true
+end
+
+local buildSettings: any
+
+buildSettings = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "05", "SETTINGS", "INPUTS AND INTERFACE")
+	pageHeader(ctx, page, "06", "SETTINGS", "INPUTS AND INTERFACE", "settings")
 
 	makeLabel({ Parent = page, Position = UDim2.fromOffset(470, 11), Size = UDim2.fromOffset(170, 12), Font = FONT_BOLD, Text = "BUILD VERSION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	makeLabel({ Parent = page, Position = UDim2.fromOffset(470, 25), Size = UDim2.fromOffset(170, 24), Font = FONT_HEAD, Text = "v" .. SSF.Version, TextColor3 = PAL.AccentSoft, TextSize = 19, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 
-	local keysCard = makePanel(ctx, page, 24, 82, 640, 164, { radius = 8 })
+	local keysCard = makePanel(ctx, page, 24, 82, 640, 152, { radius = 8 })
 	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(16, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(40, 8), Size = UDim2.fromOffset(200, 22), Font = FONT_HEAD, Text = "KEYBINDS", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
-	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(350, 14), Size = UDim2.fromOffset(274, 11), Font = FONT_BOLD, Text = "CLICK A KEYCAP, THEN PRESS A KEY", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local keybindHint = makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(236, 12), Size = UDim2.fromOffset(388, 12), Font = FONT_BOLD, Text = "NO KEYBIND CONFLICTS - CLICK A KEYCAP, THEN PRESS A KEY", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	addDivider(keysCard, 16, 36, 608)
+	addRefresher(ctx, function()
+		local hintText, hintColor = extrasKeybindHint(ctx)
+		keybindHint.Text = hintText
+		keybindHint.TextColor3 = hintColor
+	end)
 
 	local keybindDefs = {
 		{ target = "Toggle", title = "TOGGLE ENGINE", desc = "Arm or disarm the fight brain and auto block.", active = function()
@@ -10451,14 +14470,14 @@ local function buildSettings(ctx: any, page: any)
 		end)
 	end
 
-	local interfaceCard = makePanel(ctx, page, 24, 254, 312, 118, { radius = 8 })
+	local interfaceCard = makePanel(ctx, page, 24, 242, 312, 130, { radius = 8 })
 	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(140, 22), Font = FONT_HEAD, Text = "INTERFACE", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	addDivider(interfaceCard, 14, 34, 284)
-	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 44), Size = UDim2.fromOffset(180, 14), Font = FONT_BOLD, Text = "STATUS HUD OVERLAY", TextColor3 = PAL.Text, TextSize = 10, ZIndex = 5 })
-	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 59), Size = UDim2.fromOffset(190, 12), Font = FONT_BODY, Text = "Live status and ping while playing.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
-	local hudStateLabel = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(206, 51), Size = UDim2.fromOffset(38, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	local hudSwitch = makeSwitch(ctx, interfaceCard, 252, 46, {
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 40), Size = UDim2.fromOffset(180, 13), Font = FONT_BOLD, Text = "STATUS HUD OVERLAY", TextColor3 = PAL.Text, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 53), Size = UDim2.fromOffset(190, 12), Font = FONT_BODY, Text = "Live status and ping while playing.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	local hudStateLabel = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(202, 45), Size = UDim2.fromOffset(38, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local hudSwitch = makeSwitch(ctx, interfaceCard, 252, 40, {
 		w = 44,
 		h = 22,
 		knob = 16,
@@ -10471,22 +14490,45 @@ local function buildSettings(ctx: any, page: any)
 			end
 		end,
 	})
-	local interfaceHint = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 82), Size = UDim2.fromOffset(284, 26), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	addDivider(interfaceCard, 14, 66, 284)
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 72), Size = UDim2.fromOffset(180, 13), Font = FONT_BOLD, Text = "BACKGROUND DOT MATRIX", TextColor3 = PAL.Text, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 85), Size = UDim2.fromOffset(190, 12), Font = FONT_BODY, Text = "Animated grid, glow and energy bolts.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	local dotsStateLabel = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(202, 77), Size = UDim2.fromOffset(38, 12), Font = FONT_BOLD, Text = "ON", TextColor3 = PAL.Success, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local dotsSwitch = makeSwitch(ctx, interfaceCard, 252, 72, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = true,
+		onChanged = function(on: boolean)
+			if ctx.setDots then
+				ctx.setDots(on)
+			end
+		end,
+	})
+	local interfaceHint = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 104), Size = UDim2.fromOffset(284, 20), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
 	addRefresher(ctx, function()
 		local hudOn = ctx.options.hud == true
 		hudSwitch.set(hudOn, false)
 		hudStateLabel.Text = hudOn and "ON" or "OFF"
 		hudStateLabel.TextColor3 = hudOn and PAL.Success or PAL.Muted
+		local dotsOn = ctx.options.dots ~= false
+		dotsSwitch.set(dotsOn, false)
+		dotsStateLabel.Text = dotsOn and "ON" or "OFF"
+		dotsStateLabel.TextColor3 = dotsOn and PAL.Success or PAL.Muted
 		interfaceHint.Text = "GUI key: " .. keyLabel(config.Keys.Gui) .. ". Hidden panel leaves the S&S chip on screen."
 	end)
 
-	local licenseCard = makePanel(ctx, page, 344, 254, 320, 118, { radius = 8 })
+	local licenseCard = makePanel(ctx, page, 344, 242, 320, 130, { radius = 8 })
 	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "03", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(240, 22), Font = FONT_HEAD, Text = "LICENSE AND CREDITS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	addDivider(licenseCard, 14, 34, 292)
 	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 43), Size = UDim2.fromOffset(292, 14), Font = FONT_BOLD, Text = "Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.AccentSoft, TextSize = 9, ZIndex = 5 })
-	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 60), Size = UDim2.fromOffset(292, 34), Font = FONT_BODY, Text = "M1AutoBlock is used under the MIT License with Attribution Requirement. Source: gitlab.com/aristooey/open-source", TextColor3 = PAL.Muted, TextSize = 8, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
-	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 96), Size = UDim2.fromOffset(292, 12), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights - new build v" .. SSF.Version, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 60), Size = UDim2.fromOffset(292, 32), Font = FONT_BODY, Text = "M1AutoBlock is used under the MIT License with Attribution Requirement. Source: gitlab.com/aristooey/open-source", TextColor3 = PAL.Muted, TextSize = 8, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	addDivider(licenseCard, 14, 94, 292)
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 100), Size = UDim2.fromOffset(292, 12), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights - new build v" .. SSF.Version, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 113), Size = UDim2.fromOffset(292, 12), Font = FONT_BODY, Text = "Includes profiles, brain sharing, combos, adaptation, recovery and replay tools.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
 
 	local sessionCard = makePanel(ctx, page, 24, 380, 640, 130, { radius = 8 })
 	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(16, 12), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "04", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
@@ -10526,13 +14568,603 @@ local function buildSettings(ctx: any, page: any)
 
 	makeLabel({ Parent = page, Position = UDim2.fromOffset(24, 516), Size = UDim2.fromOffset(640, 14), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights v" .. SSF.Version .. "  -  Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 5 })
 end
-local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
+
+local extrasClockText: any
+
+extrasClockText = function(timestamp: any): string
+	local n = tonumber(timestamp) or 0
+	if n <= 0 then
+		return "never"
+	end
+	local ok, text = pcall(function()
+		return os.date("%H:%M:%S", n)
+	end)
+	if ok and type(text) == "string" and text ~= "" then
+		return text
+	end
+	return "saved"
+end
+
+local extrasPaintOnOff: any
+
+extrasPaintOnOff = function(label: any, on: boolean)
+	label.Text = on and "ON" or "OFF"
+	label.TextColor3 = on and PAL.Success or PAL.Muted
+end
+
+local refreshExtrasProfile: any
+
+refreshExtrasProfile = function(ctx: any, config: any, refs: any)
+	local info = extrasRead(ctx, "getConfigInfo")
+	if info == nil then
+		refs.badge.Text = "OFFLINE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.info.Text = "Config info is unavailable in this build."
+		return
+	end
+	local profile = tostring(info.profile or "custom")
+	if type(config.Extras) ~= "table" then
+		config.Extras = {}
+	end
+	config.Extras.ActiveProfile = profile
+	local label = info.profileLabel
+	if type(label) ~= "string" then
+		local okLabel, fromModule = extrasCall(ctx, "profileLabel", profile)
+		label = okLabel and type(fromModule) == "string" and fromModule or (profile == "custom" and "CUSTOM" or string.upper(profile))
+	end
+	refs.badge.Text = string.upper(tostring(label))
+	refs.badge.TextColor3 = PAL.AccentSoft
+	refs.info.Text = string.format(
+		"CONFIG %s | FILE %s | AUTO %s\nPROFILE %s | SAVED %s | %s",
+		info.loaded and "LOADED" or "DEFAULT",
+		info.available and "READY" or "UNAVAILABLE",
+		info.autoPersist and "ON" or "OFF",
+		string.upper(label),
+		extrasClockText(info.savedAt),
+		tostring(info.path or "config_v1.json")
+	)
+end
+
+local refreshExtrasShare: any
+
+refreshExtrasShare = function(ctx: any, refs: any)
+	local share = extrasRead(ctx, "getShareInfo")
+	if share == nil then
+		refs.hint.Text = "Brain sharing module unavailable in this build."
+		refs.hint.TextColor3 = PAL.Dim
+		refs.info.Text = "SHARE FILE: --"
+		return
+	end
+	local action = tostring(share.action or "")
+	local message = tostring(share.message or "")
+	if action ~= "" and message ~= "" then
+		refs.hint.Text = "LAST " .. string.upper(action) .. ": " .. message
+		refs.hint.TextColor3 = PAL.AccentSoft
+	else
+		refs.hint.Text = "Export or import brain policies through file or clipboard JSON."
+		refs.hint.TextColor3 = PAL.Dim
+	end
+	refs.info.Text = string.format(
+		"SHARE FILE: %s\nLAST ACTION: %s | %s",
+		tostring(share.path or "brain_shared_v1.json"),
+		action ~= "" and string.upper(action) or "NONE",
+		extrasClockText(share.at)
+	)
+end
+
+local refreshExtrasPractice: any
+
+refreshExtrasPractice = function(ctx: any, refs: any)
+	local stats = extrasRead(ctx, "getPracticeStats")
+	if stats == nil then
+		refs.switch.set(false, false)
+		refs.state.Text = "N/A"
+		refs.state.TextColor3 = PAL.Dim
+		refs.badge.Text = "UNAVAILABLE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.target.Text = "TARGET  --"
+		refs.info.Text = "Combo practice module unavailable in this build."
+		return
+	end
+	local enabled = stats.enabled == true
+	refs.switch.set(enabled, false)
+	extrasPaintOnOff(refs.state, enabled)
+	extrasPaintOnOff(refs.badge, enabled)
+	refs.target.Text = string.format("TARGET  %s  (%d)", string.upper(tostring(stats.label or stats.targetId or "--")), math.floor(tonumber(stats.targetCount) or 0))
+	local rate = tonumber(stats.rate) or 0
+	local last = string.upper(tostring(stats.lastResult or "idle"))
+	local dealt = tonumber(stats.lastDealt) or 0
+	if dealt > 0 then
+		last = last .. " " .. formatCount(dealt)
+	end
+	refs.info.Text = string.format(
+		"REPS %d | LANDED %d | RATE %s | LAST %s",
+		math.floor(tonumber(stats.reps) or 0),
+		math.floor(tonumber(stats.landed) or 0),
+		formatPct(rate),
+		last
+	)
+end
+
+local refreshExtrasAdapt: any
+
+refreshExtrasAdapt = function(ctx: any, refs: any)
+	local stats = extrasRead(ctx, "getAdaptStats")
+	if stats == nil then
+		refs.switch.set(false, false)
+		refs.state.Text = "N/A"
+		refs.state.TextColor3 = PAL.Dim
+		refs.badge.Text = "UNAVAILABLE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.strength.Text = "STRENGTH --"
+		refs.line1.Text = "Adaptation module unavailable in this build."
+		refs.line2.Text = ""
+		return
+	end
+	local enabled = stats.enabled == true
+	local tracked = math.floor(tonumber(stats.tracked) or 0)
+	local samples = math.floor(tonumber(stats.samples) or 0)
+	refs.switch.set(enabled, false)
+	extrasPaintOnOff(refs.state, enabled)
+	refs.badge.Text = string.format("%d PROFILES", tracked)
+	refs.badge.TextColor3 = tracked > 0 and PAL.AccentSoft or PAL.Dim
+	refs.strength.Text = string.format("STRENGTH %s", formatPct(tonumber(stats.strength) or 0.18))
+	refs.line1.Text = string.format("TRACKED %d | SAMPLES %d | TAG %s", tracked, samples, string.upper(tostring(stats.currentTag or "neutral")))
+	local currentName = tostring(stats.currentName or "none")
+	refs.line2.Text = "NAME " .. truncate(string.upper(currentName), 24)
+	refs.line2.TextColor3 = currentName ~= "none" and PAL.Text or PAL.Dim
+end
+
+local refreshExtrasRecover: any
+
+refreshExtrasRecover = function(ctx: any, refs: any)
+	local stats = extrasRead(ctx, "getRecoveryStats")
+	if stats == nil then
+		refs.autoSwitch.set(false, false)
+		refs.rejoinSwitch.set(false, false)
+		refs.wakeSwitch.set(false, false)
+		extrasPaintOnOff(refs.autoState, false)
+		extrasPaintOnOff(refs.rejoinState, false)
+		extrasPaintOnOff(refs.wakeState, false)
+		refs.badge.Text = "UNAVAILABLE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.info.Text = "Recovery module unavailable in this build."
+		return
+	end
+	local autoRecover = stats.autoRecover == true
+	local rejoin = stats.rejoin == true
+	local autoWake = stats.autoWake == true
+	refs.autoSwitch.set(autoRecover, false)
+	refs.rejoinSwitch.set(rejoin, false)
+	refs.wakeSwitch.set(autoWake, false)
+	extrasPaintOnOff(refs.autoState, autoRecover)
+	extrasPaintOnOff(refs.rejoinState, rejoin)
+	extrasPaintOnOff(refs.wakeState, autoWake)
+	local status = string.upper(tostring(stats.status or "idle"))
+	refs.badge.Text = status
+	refs.badge.TextColor3 = status == "IDLE" and PAL.Dim or PAL.AccentSoft
+	refs.info.Text = string.format(
+		"DEATHS %d | RECOVERIES %d | WAKES %d\nREJOIN ATTEMPTS %d | DELAY %.1fs | WAKE %.2fs",
+		math.floor(tonumber(stats.deaths) or 0),
+		math.floor(tonumber(stats.recoveries) or 0),
+		math.floor(tonumber(stats.wakes) or 0),
+		math.floor(tonumber(stats.rejoinAttempts) or 0),
+		tonumber(stats.recoverDelay) or 2.5,
+		tonumber(stats.wakeInterval) or 0.55
+	)
+end
+
+local refreshExtrasReplay: any
+
+refreshExtrasReplay = function(ctx: any, config: any, refs: any)
+	local recStats: any = {}
+	local api = ctx.api
+	if api and api.recorder and type(api.recorder.getStats) == "function" then
+		local okRec, result = pcall(api.recorder.getStats)
+		if okRec and type(result) == "table" then
+			recStats = result
+		end
+	end
+	local recorderOn = config.Recorder ~= nil and config.Recorder.Enabled == true
+	local recordingNow = recStats.recording == true
+	local state = recorderOn and (recordingNow and "REC" or "PAUSED") or "OFF"
+	refs.badge.Text = state
+	refs.badge.TextColor3 = recorderOn and (recordingNow and PAL.Success or PAL.AccentSoft) or PAL.Muted
+	local exportInfo = extrasRead(ctx, "getExportInfo")
+	local lastAction = "NONE"
+	local lastMessage = ""
+	local replayPath = "replay_v1.json"
+	if exportInfo then
+		lastAction = string.upper(tostring(exportInfo.action or "none"))
+		lastMessage = tostring(exportInfo.message or "")
+		replayPath = tostring(exportInfo.replayPath or replayPath)
+	end
+	refs.info.Text = string.format(
+		"EVENTS %d | PATTERNS %d | SAMPLES %d | TIMINGS %d\nLAST %s | REPLAY %s",
+		math.floor(tonumber(recStats.events) or 0),
+		math.floor(tonumber(recStats.patterns) or 0),
+		math.floor(tonumber(recStats.samples) or 0),
+		math.floor(tonumber(recStats.timings) or 0),
+		lastAction,
+		replayPath
+	)
+	refs.hint.Text = lastMessage ~= "" and truncate(lastMessage, 70) or "Export replays and telemetry to file or clipboard JSON."
+end
+
+local refreshExtrasKeybinds: any
+
+refreshExtrasKeybinds = function(ctx: any, config: any, refs: any)
+	local report = extrasKeybindReport(ctx)
+	if report == nil then
+		refs.summary.Text = "KEYBIND REPORT UNAVAILABLE"
+		refs.summary.TextColor3 = PAL.Dim
+		refs.body.Text = "Keybind conflict tools are unavailable in this build."
+		refs.body.TextColor3 = PAL.Dim
+		refs.tip.Text = "GUARD --"
+		return
+	end
+	local valid = report.valid == true
+	local conflicts = type(report.conflicts) == "table" and #report.conflicts or 0
+	local invalid = type(report.invalid) == "table" and #report.invalid or 0
+	local summary = tostring(report.summary or (valid and "Keybinds clear." or "Keybind conflict detected."))
+	refs.summary.Text = truncate(string.upper(summary), 84)
+	refs.summary.TextColor3 = valid and PAL.Success or PAL.AccentSoft
+	refs.body.TextColor3 = valid and PAL.Dim or PAL.AccentSoft
+	local bindings = type(report.bindings) == "table" and report.bindings or {}
+	local keys = config.Keys or {}
+	refs.body.Text = string.format(
+		"VALID %s | CONFLICTS %d | INVALID %d\nTOGGLE %s | GUI %s | AUTO BLOCK %s",
+		valid and "YES" or "NO",
+		conflicts,
+		invalid,
+		keyLabel(bindings.Toggle or keys.Toggle),
+		keyLabel(bindings.Gui or keys.Gui),
+		keyLabel(bindings.AutoBlock or keys.AutoBlock)
+	)
+	local guardOn = type(config.Extras) == "table" and config.Extras.KeybindGuard ~= false
+	refs.tip.Text = guardOn and "GUARD ACTIVE" or "GUARD OFF"
+	refs.tip.TextColor3 = guardOn and PAL.Success or PAL.Dim
+end
+
+local makeExtrasCard: any
+
+makeExtrasCard = function(ctx: any, page: Instance, x: number, y: number, w: number, h: number, index: string, title: string, tinted: boolean?): any
+	local card = makePanel(ctx, page, x, y, w, h, { radius = 8, tinted = tinted == true })
+	local left = 12
+	if tinted == true then
+		addRail(card, h)
+		left = 14
+	end
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(left, 8), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = index, TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(left + 22, 6), Size = UDim2.fromOffset(w - left - 110, 20), Font = FONT_HEAD, Text = title, TextColor3 = PAL.Text, TextSize = 15, ZIndex = 5 })
+	addDivider(card, left, 28, w - left * 2)
+	return card
+end
+
+local makeExtrasBadge: any
+
+makeExtrasBadge = function(card: any, w: number, text: string, color: Color3?): any
+	return makeLabel({ Parent = card, Position = UDim2.fromOffset(w - 118, 11), Size = UDim2.fromOffset(104, 11), Font = FONT_BOLD, Text = text, TextColor3 = color or PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+end
+
+local buildExtrasProfile: any
+
+buildExtrasProfile = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 24, 78, 314, 128, "01", "PROFILE & CONFIG", true)
+	local badge = makeExtrasBadge(card, 314, "CUSTOM")
+	local profiles: any = extrasRead(ctx, "getProfiles")
+	local presets: any = {}
+	if type(profiles) == "table" then
+		for index = 1, math.min(#profiles, 5) do
+			local item = profiles[index]
+			if type(item) == "table" and type(item.id) == "string" then
+				presets[#presets + 1] = { id = item.id, label = tostring(item.label or item.id) }
+			end
+		end
+	end
+	if #presets == 0 then
+		presets = {
+			{ id = "balanced", label = "BALANCED" },
+			{ id = "rush", label = "RUSH" },
+			{ id = "turtle", label = "TURTLE" },
+			{ id = "techlab", label = "TECH LAB" },
+			{ id = "chaos", label = "CHAOS" },
+		}
+	end
+	for index, item in ipairs(presets) do
+		local id: string = item.id
+		local label: string = item.label
+		makeChoiceChip(ctx, card, 14 + (index - 1) * 48, 36, 45, 20, label, function(): boolean
+			return type(config.Extras) == "table" and config.Extras.ActiveProfile == id
+		end, function()
+			extrasApplyProfile(ctx, id, label)
+		end, 8)
+	end
+	makeChoiceChip(ctx, card, 254, 36, 45, 20, "CUSTOM", function(): boolean
+		return type(config.Extras) ~= "table" or config.Extras.ActiveProfile == nil or config.Extras.ActiveProfile == "custom"
+	end, function()
+		notify(ctx, "CUSTOM profile edits stay live in this panel.", PAL.AccentSoft)
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end, 8)
+	makeActionButton(ctx, card, 14, 62, 138, 24, "SAVE CONFIG", "accent", function()
+		extrasSaveConfig(ctx)
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 160, 62, 140, 24, "RESET CONFIG", "danger", function()
+		extrasResetConfig(ctx)
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 90), Size = UDim2.fromOffset(286, 34), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	local refs = { badge = badge, info = info }
+	addRefresher(ctx, function()
+		refreshExtrasProfile(ctx, config, refs)
+	end)
+end
+
+local buildExtrasSharing: any
+
+buildExtrasSharing = function(ctx: any, page: any)
+	local card = makeExtrasCard(ctx, page, 350, 78, 314, 128, "02", "BRAIN SHARING", false)
+	makeExtrasBadge(card, 314, "FILE + CLIPBOARD")
+	local hint = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 34), Size = UDim2.fromOffset(286, 26), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	makeActionButton(ctx, card, 14, 64, 74, 24, "EXPORT", "accent", function()
+		extrasInvoke(ctx, "exportBrain", "Brain export")
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 94, 64, 100, 24, "IMPORT MERGE", "default", function()
+		extrasInvoke(ctx, "importBrain", "Brain import", "merge")
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 200, 64, 100, 24, "IMPORT REPLACE", "danger", function()
+		extrasInvoke(ctx, "importBrain", "Brain import", "replace")
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 93), Size = UDim2.fromOffset(286, 30), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	local refs = { hint = hint, info = info }
+	addRefresher(ctx, function()
+		refreshExtrasShare(ctx, refs)
+	end)
+end
+
+local buildExtrasPractice: any
+
+buildExtrasPractice = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 24, 214, 314, 108, "03", "COMBO PRACTICE", true)
+	local badge = makeExtrasBadge(card, 314, "OFF")
+	local sw = makeSwitch(ctx, card, 14, 38, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = type(config.Extras) == "table" and config.Extras.ComboPractice == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setPracticeEnabled", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Combo practice is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "ComboPractice", result)
+			extrasFinish(ctx, result == true, result == true and "Combo practice ON." or "Combo practice OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local state = makeLabel({ Parent = card, Position = UDim2.fromOffset(64, 44), Size = UDim2.fromOffset(34, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local target = makeLabel({ Parent = card, Position = UDim2.fromOffset(100, 40), Size = UDim2.fromOffset(200, 18), Font = FONT_HEAD, Text = "TARGET  --", TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	makeActionButton(ctx, card, 14, 64, 138, 22, "CYCLE TARGET", "default", function()
+		local okCall, nextId = extrasCall(ctx, "cyclePracticeTarget")
+		if not okCall then
+			extrasFinish(ctx, false, "Practice targets are unavailable in this build.", PAL.Ember)
+			return
+		end
+		extrasFinish(ctx, true, "Practice target: " .. tostring(nextId or "--") .. ".", PAL.AccentSoft)
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 160, 64, 140, 22, "RESET PRACTICE", "danger", function()
+		extrasInvoke(ctx, "resetPractice", "Practice reset")
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 90), Size = UDim2.fromOffset(286, 14), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local refs = { switch = sw, state = state, badge = badge, target = target, info = info }
+	addRefresher(ctx, function()
+		refreshExtrasPractice(ctx, refs)
+	end)
+end
+
+local buildExtrasAdaptation: any
+
+buildExtrasAdaptation = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 350, 214, 314, 108, "04", "OPPONENT ADAPTATION", false)
+	local badge = makeExtrasBadge(card, 314, "0 PROFILES")
+	local sw = makeSwitch(ctx, card, 14, 38, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = type(config.Extras) == "table" and config.Extras.OpponentAdaptation == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setAdaptationEnabled", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Opponent adaptation is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "OpponentAdaptation", result)
+			extrasFinish(ctx, result == true, result == true and "Opponent adaptation ON." or "Opponent adaptation OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local state = makeLabel({ Parent = card, Position = UDim2.fromOffset(64, 44), Size = UDim2.fromOffset(34, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local strength = makeLabel({ Parent = card, Position = UDim2.fromOffset(100, 40), Size = UDim2.fromOffset(200, 18), Font = FONT_HEAD, Text = "STRENGTH 18%", TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local line1 = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 64), Size = UDim2.fromOffset(286, 12), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local line2 = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 80), Size = UDim2.fromOffset(200, 14), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Text, TextSize = 8, ZIndex = 5 })
+	makeActionButton(ctx, card, 222, 76, 80, 22, "RESET", "danger", function()
+		extrasInvoke(ctx, "resetAdaptation", "Adaptation reset")
+	end, { fontSize = 8, radius = 5 })
+	local refs = { badge = badge, switch = sw, state = state, strength = strength, line1 = line1, line2 = line2 }
+	addRefresher(ctx, function()
+		refreshExtrasAdapt(ctx, refs)
+	end)
+end
+
+local buildExtrasRecover: any
+
+buildExtrasRecover = function(ctx: any, page: any)
+	local config = ctx.config
+	local extrasCfg = type(config.Extras) == "table" and config.Extras or {}
+	local card = makeExtrasCard(ctx, page, 24, 330, 314, 108, "05", "RECOVER & WAKE", true)
+	local badge = makeExtrasBadge(card, 314, "IDLE")
+
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 33), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "AUTO RECOVER", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
+	local autoSwitch = makeSwitch(ctx, card, 14, 46, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = extrasCfg.AutoRecover == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setAutoRecover", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Auto recover is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "AutoRecover", result)
+			extrasFinish(ctx, result == true, result == true and "Auto recover ON." or "Auto recover OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local autoState = makeLabel({ Parent = card, Position = UDim2.fromOffset(64, 51), Size = UDim2.fromOffset(36, 12), Font = FONT_BOLD, Text = extrasCfg.AutoRecover == true and "ON" or "OFF", TextColor3 = extrasCfg.AutoRecover == true and PAL.Success or PAL.Muted, TextSize = 8, ZIndex = 5 })
+
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(112, 33), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "REJOIN", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
+	local rejoinSwitch = makeSwitch(ctx, card, 112, 46, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = extrasCfg.RecoverRejoin == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setRecoverRejoin", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Rejoin is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "RecoverRejoin", result)
+			extrasFinish(ctx, result == true, result == true and "Rejoin ON." or "Rejoin OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local rejoinState = makeLabel({ Parent = card, Position = UDim2.fromOffset(162, 51), Size = UDim2.fromOffset(36, 12), Font = FONT_BOLD, Text = extrasCfg.RecoverRejoin == true and "ON" or "OFF", TextColor3 = extrasCfg.RecoverRejoin == true and PAL.Success or PAL.Muted, TextSize = 8, ZIndex = 5 })
+
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(210, 33), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "AUTO WAKE", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
+	local wakeSwitch = makeSwitch(ctx, card, 210, 46, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = extrasCfg.AutoWake == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setAutoWake", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Auto wake is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "AutoWake", result)
+			extrasFinish(ctx, result == true, result == true and "Auto wake ON." or "Auto wake OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local wakeState = makeLabel({ Parent = card, Position = UDim2.fromOffset(260, 51), Size = UDim2.fromOffset(36, 12), Font = FONT_BOLD, Text = extrasCfg.AutoWake == true and "ON" or "OFF", TextColor3 = extrasCfg.AutoWake == true and PAL.Success or PAL.Muted, TextSize = 8, ZIndex = 5 })
+
+	makeActionButton(ctx, card, 14, 78, 102, 22, "WAKE NOW", "accent", function()
+		local okCall, woke = extrasCall(ctx, "wakeNow")
+		if not okCall then
+			extrasFinish(ctx, false, "Wake input is unavailable in this build.", PAL.Ember)
+			return
+		end
+		local ok = woke == true
+		extrasFinish(ctx, ok, ok and "Wake input sent." or "Wake input could not be sent.", ok and PAL.Success or PAL.Ember)
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(124, 73), Size = UDim2.fromOffset(176, 28), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 7, TextWrapped = true, ZIndex = 5 })
+	local refs = {
+		badge = badge,
+		autoSwitch = autoSwitch,
+		rejoinSwitch = rejoinSwitch,
+		wakeSwitch = wakeSwitch,
+		autoState = autoState,
+		rejoinState = rejoinState,
+		wakeState = wakeState,
+		info = info,
+	}
+	addRefresher(ctx, function()
+		refreshExtrasRecover(ctx, refs)
+	end)
+end
+
+local buildExtrasReplay: any
+
+buildExtrasReplay = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 350, 330, 314, 108, "06", "REPLAY & TELEMETRY", false)
+	local badge = makeExtrasBadge(card, 314, "OFF")
+	makeActionButton(ctx, card, 14, 36, 88, 23, "EXPORT REPLAY", "accent", function()
+		extrasInvoke(ctx, "exportReplay", "Replay export")
+	end, { fontSize = 7, radius = 5 })
+	makeActionButton(ctx, card, 108, 36, 90, 23, "IMPORT REPLAY", "default", function()
+		extrasInvoke(ctx, "importReplay", "Replay import")
+	end, { fontSize = 7, radius = 5 })
+	makeActionButton(ctx, card, 204, 36, 96, 23, "EXPORT TELEMETRY", "accent", function()
+		extrasInvoke(ctx, "exportTelemetry", "Telemetry export")
+	end, { fontSize = 7, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 63), Size = UDim2.fromOffset(286, 26), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	local hint = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 92), Size = UDim2.fromOffset(286, 12), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+	local refs = { badge = badge, info = info, hint = hint }
+	addRefresher(ctx, function()
+		refreshExtrasReplay(ctx, config, refs)
+	end)
+end
+
+local buildExtrasKeybinds: any
+
+buildExtrasKeybinds = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 24, 446, 640, 88, "07", "KEYBIND CONFLICT", true)
+	local summary = makeLabel({ Parent = card, Position = UDim2.fromOffset(250, 11), Size = UDim2.fromOffset(374, 12), Font = FONT_BOLD, Text = "KEYBINDS CLEAR", TextColor3 = PAL.Success, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local body = makeLabel({ Parent = card, Position = UDim2.fromOffset(16, 38), Size = UDim2.fromOffset(440, 38), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	makeActionButton(ctx, card, 472, 30, 152, 32, "FIX CONFLICTS", "accent", function()
+		local okCall, count, message = extrasCall(ctx, "fixKeybindConflicts")
+		if not okCall then
+			extrasFinish(ctx, false, "Keybind fixer is unavailable in this build.", PAL.Ember)
+			return
+		end
+		local fixed = tonumber(count) or 0
+		local text = type(message) == "string" and message or (fixed > 0 and "Keybind conflicts fixed." or "Keybinds already clear.")
+		extrasFinish(ctx, fixed > 0, text, fixed > 0 and PAL.Success or PAL.Dim)
+	end, { fontSize = 9, radius = 6 })
+	local tip = makeLabel({ Parent = card, Position = UDim2.fromOffset(472, 66), Size = UDim2.fromOffset(152, 10), Font = FONT_BOLD, Text = "GUARD ACTIVE", TextColor3 = PAL.Success, TextSize = 7, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local refs = { summary = summary, body = body, tip = tip }
+	addRefresher(ctx, function()
+		refreshExtrasKeybinds(ctx, config, refs)
+	end)
+end
+
+local buildExtras: any
+
+buildExtras = function(ctx: any, page: any)
+	pageHeader(ctx, page, "05", "EXTRAS", "TOOLS AND WATCHERS", "extras")
+	buildExtrasProfile(ctx, page)
+	buildExtrasSharing(ctx, page)
+	buildExtrasPractice(ctx, page)
+	buildExtrasAdaptation(ctx, page)
+	buildExtrasRecover(ctx, page)
+	buildExtrasReplay(ctx, page)
+	buildExtrasKeybinds(ctx, page)
+end
+
+local makeNav: any
+
+makeNav = function(ctx: any, sidebar: Instance, def: any, y: number): any
 	local active = false
 	local hover = false
 	local button = makeButton({
 		Parent = sidebar,
 		Position = UDim2.fromOffset(14, y),
-		Size = UDim2.fromOffset(204, 46),
+		Size = UDim2.fromOffset(204, 38),
 		BackgroundColor3 = PAL.SurfaceHi,
 		BackgroundTransparency = 1,
 		ZIndex = 5,
@@ -10544,58 +15176,50 @@ local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
 		Active = false,
 		BackgroundColor3 = PAL.SurfaceHi,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 10),
+		Position = UDim2.fromOffset(12, 6),
 		Size = UDim2.fromOffset(26, 26),
 		ZIndex = 6,
 	}, button)
 	rounded(icon, 6)
 	local iconStroke = stroke(icon, PAL.StrokeSoft, 1)
-	local iconLabel = makeLabel({
-		Parent = icon,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromScale(1, 1),
-		Font = FONT_HEAD,
-		Text = def.icon,
-		TextColor3 = PAL.Muted,
-		TextSize = 9,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		ZIndex = 7,
-	})
+	local vector = makeVectorIcon(icon, 18, def.id, 7, PAL.Muted)
+	vector.root.Position = UDim2.fromOffset(4, 4)
 	local label = makeLabel({
 		Parent = button,
-		Position = UDim2.fromOffset(48, 5),
-		Size = UDim2.fromOffset(122, 20),
+		Position = UDim2.fromOffset(48, 3),
+		Size = UDim2.fromOffset(122, 18),
 		Font = FONT_HEAD,
 		Text = def.label,
 		TextColor3 = PAL.Muted,
-		TextSize = 16,
+		TextSize = 14,
 		ZIndex = 6,
 	})
 	local subLabel = makeLabel({
 		Parent = button,
-		Position = UDim2.fromOffset(49, 24),
+		Position = UDim2.fromOffset(49, 20),
 		Size = UDim2.fromOffset(122, 10),
 		Font = FONT_BOLD,
 		Text = def.sub,
 		TextColor3 = PAL.Dim,
-		TextSize = 8,
+		TextSize = 7,
 		ZIndex = 6,
 	})
 	local indexLabel = makeLabel({
 		Parent = button,
-		Position = UDim2.fromOffset(174, 17),
+		Position = UDim2.fromOffset(174, 13),
 		Size = UDim2.fromOffset(18, 12),
 		Font = FONT_HEAD,
 		Text = def.index,
 		TextColor3 = PAL.Dim,
-		TextSize = 10,
+		TextSize = 9,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 6,
 	})
 	attachPress(ctx, button)
 
-	local function apply()
+	local apply: any
+
+	apply = function()
 		local bg = PAL.SurfaceHi
 		local bgT = 1
 		local stC = PAL.Stroke
@@ -10631,7 +15255,7 @@ local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
 		TweenService:Create(buttonStroke, TWEEN_NAV, { Color = stC, Transparency = stT }):Play()
 		TweenService:Create(icon, TWEEN_NAV, { BackgroundColor3 = ibg }):Play()
 		TweenService:Create(iconStroke, TWEEN_NAV, { Color = istC }):Play()
-		iconLabel.TextColor3 = iTxt
+		vector.setColor(iTxt)
 		label.TextColor3 = lTxt
 		subLabel.TextColor3 = sTxt
 		indexLabel.TextColor3 = nTxt
@@ -10671,7 +15295,9 @@ local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
 	}
 end
 
-local function updateHud(ctx: any)
+local updateHud: any
+
+updateHud = function(ctx: any)
 	local hudGui = ctx.hudGui
 	if not hudGui then
 		return
@@ -10701,7 +15327,9 @@ local function updateHud(ctx: any)
 	end
 end
 
-local function buildHud(ctx: any)
+local buildHud: any
+
+buildHud = function(ctx: any)
 	local hudGui = new("ScreenGui", {
 		Name = "SigmaAndSkibidiFightsHud",
 		DisplayOrder = 1000000,
@@ -10773,7 +15401,270 @@ local function buildHud(ctx: any)
 	ctx.hudPillStroke = pillStroke
 end
 
-local function computeFitScale(ctx: any)
+local GRID_DOTS_B64 = "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAASUlEQVR42mNgGAWjYBQMLvD//3+m////M5Gih5EEwzkYGBjkodyHjIyMP6jtcvX///+vh2J1Yn3CROtgHRxBREkkj4JRMAroAAAWjCmfvL7IXwAAAABJRU5ErkJggg=="
+local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local b64Values: any = {}
+for index = 1, #B64_CHARS do
+	b64Values[string.byte(B64_CHARS, index)] = index - 1
+end
+
+local decodeBase64: any
+
+decodeBase64 = function(data: any): string
+	local pieces: any = {}
+	local count = 0
+	local accumulator = 0
+	local bits = 0
+	for index = 1, #data do
+		local code = string.byte(data, index)
+		if code == 61 then
+			break
+		end
+		local value = b64Values[code]
+		if value then
+			accumulator = accumulator * 64 + value
+			bits = bits + 6
+			while bits >= 8 do
+				bits = bits - 8
+				local divisor = 2 ^ bits
+				count = count + 1
+				pieces[count] = string.char(math.floor(accumulator / divisor) % 256)
+				accumulator = accumulator % divisor
+			end
+		end
+	end
+	return table.concat(pieces)
+end
+
+local loadEmbeddedAsset: any
+
+loadEmbeddedAsset = function(key: any, filename: any, encoded: any): any
+	if type(encoded) ~= "string" or #encoded == 0 then
+		return nil
+	end
+	local cache = getgenv().sigmaandskibidi_assets
+	if type(cache) ~= "table" then
+		cache = {}
+		getgenv().sigmaandskibidi_assets = cache
+	end
+	if type(cache[key]) == "string" and #cache[key] > 0 then
+		return cache[key]
+	end
+	if type(writefile) ~= "function" or type(getcustomasset) ~= "function" then
+		return nil
+	end
+	local exists = false
+	if type(isfile) == "function" then
+		local ok, result = pcall(function()
+			return isfile(filename)
+		end)
+		exists = ok and result == true
+	end
+	if not exists then
+		local decoded = decodeBase64(encoded)
+		if #decoded == 0 then
+			return nil
+		end
+		local ok = pcall(function()
+			writefile(filename, decoded)
+		end)
+		if not ok then
+			return nil
+		end
+	end
+	local ok, uri = pcall(function()
+		return getcustomasset(filename)
+	end)
+	if ok and type(uri) == "string" and #uri > 0 then
+		cache[key] = uri
+		return uri
+	end
+	return nil
+end
+
+local BG_BOLT_CHAINS = {
+	{ startX = -18, startY = 72, stepX = 46, stepY = 52, segments = 9, red = true },
+	{ startX = 704, startY = 40, stepX = -44, stepY = 49, segments = 9, red = false },
+	{ startX = 64, startY = 560, stepX = 58, stepY = -54, segments = 8, red = false },
+}
+
+local buildBolt: any
+
+buildBolt = function(root: Instance, chain: any): any
+	local points = {}
+	local joints = {}
+	for step = 0, chain.segments do
+		local jx = chain.startX + chain.stepX * step
+		local jy = chain.startY + chain.stepY * step
+		local zig = 0
+		if step > 0 and step < chain.segments then
+			zig = (step % 2 == 0) and -13 or 13
+		end
+		local point = Vector2.new(jx + zig, jy + zig * 0.55)
+		points[#points + 1] = point
+		local joint = new("Frame", {
+			Name = "BoltJoint",
+			Active = false,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = chain.red and PAL.AccentSoft or PAL.White,
+			BackgroundTransparency = 0.35,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(point.X, point.Y),
+			Size = UDim2.fromOffset(4, 4),
+			ZIndex = 2,
+		}, root)
+		rounded(joint, 2)
+		joints[#joints + 1] = joint
+	end
+	local segments = {}
+	local halos = {}
+	for step = 1, #points - 1 do
+		local a = points[step]
+		local b = points[step + 1]
+		local dx = b.X - a.X
+		local dy = b.Y - a.Y
+		local length = math.sqrt(dx * dx + dy * dy)
+		local rotation = math.atan2(dy, dx) * 180 / math.pi
+		local cx = (a.X + b.X) * 0.5
+		local cy = (a.Y + b.Y) * 0.5
+		local halo = new("Frame", {
+			Name = "BoltHalo",
+			Active = false,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = chain.red and PAL.AccentDeep or PAL.AccentDeep,
+			BackgroundTransparency = 0.88,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(cx, cy),
+			Rotation = rotation,
+			Size = UDim2.fromOffset(math.max(8, length), 8),
+			ZIndex = 2,
+		}, root)
+		rounded(halo, 4)
+		halos[#halos + 1] = halo
+		local seg = new("Frame", {
+			Name = "BoltSegment",
+			Active = false,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = chain.red and PAL.AccentSoft or PAL.Accent,
+			BackgroundTransparency = 0.4,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(cx, cy),
+			Rotation = rotation,
+			Size = UDim2.fromOffset(math.max(8, length), 2),
+			ZIndex = 2,
+		}, root)
+		rounded(seg, 1)
+		segments[#segments + 1] = seg
+	end
+	return { segments = segments, halos = halos, joints = joints, red = chain.red == true }
+end
+
+local buildBackground: any
+
+buildBackground = function(ctx: any, content: Instance)
+	local root = new("Frame", {
+		Name = "BackgroundFx",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 1,
+	}, content)
+	ctx.bgFxRoot = root
+
+	local glowRoot = new("Frame", {
+		Name = "AmbientGlow",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 1,
+	}, root)
+	local glows = {}
+	local addGlow: any
+	addGlow = function(x: number, y: number, w: number, h: number, rotation: number, color: Color3, base: number)
+		local glow = new("Frame", {
+			Name = "Glow",
+			Active = false,
+			BackgroundColor3 = color,
+			BackgroundTransparency = base,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(x, y),
+			Rotation = rotation,
+			Size = UDim2.fromOffset(w, h),
+			ZIndex = 1,
+		}, glowRoot)
+		new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.55, 0.4),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Rotation = 55,
+		}, glow)
+		glows[#glows + 1] = { frame = glow, base = base }
+	end
+	addGlow(430, -130, 320, 260, 18, PAL.Accent, 0.94)
+	addGlow(-120, 340, 340, 280, -22, PAL.AccentDeep, 0.9)
+	addGlow(250, 160, 280, 230, 35, PAL.Ember, 0.966)
+	ctx.bgGlows = glows
+
+	local gridUri = loadEmbeddedAsset("ui_grid_dots_png", "sigmaandskibidi_grid_dots.png", GRID_DOTS_B64)
+	local gridTile = new("ImageLabel", {
+		Name = "GridTile",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Image = gridUri or "",
+		ScaleType = Enum.ScaleType.Tile,
+		TileSize = UDim2.fromOffset(24, 24),
+		ImageTransparency = 0.87,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(688, 548),
+		ZIndex = 2,
+	}, root)
+	ctx.bgGrid = gridTile
+	if not gridUri then
+		for row = 0, 7 do
+			for col = 0, 11 do
+				local red = ((col * 7 + row * 11) % 9) == 0
+				local dot = new("Frame", {
+					Name = "GridDot",
+					Active = false,
+					BackgroundColor3 = red and PAL.AccentDeep or PAL.Muted,
+					BackgroundTransparency = red and 0.5 or 0.86,
+					BorderSizePixel = 0,
+					Position = UDim2.fromOffset(18 + col * 56, 18 + row * 68),
+					Size = UDim2.fromOffset(2, 2),
+					ZIndex = 2,
+				}, gridTile)
+				rounded(dot, 1)
+			end
+		end
+	end
+
+	local boltRoot = new("Frame", {
+		Name = "EnergyBolts",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+	}, root)
+	local bolts = {}
+	for index = 1, #BG_BOLT_CHAINS do
+		bolts[index] = buildBolt(boltRoot, BG_BOLT_CHAINS[index])
+	end
+	ctx.bgBolts = bolts
+	ctx.bgFxRoot.Visible = ctx.options.dots ~= false
+end
+
+local computeFitScale: any
+
+computeFitScale = function(ctx: any)
 	local size = ctx.screenGui.AbsoluteSize
 	local vx = size.X > 0 and size.X or 1280
 	local vy = size.Y > 0 and size.Y or 720
@@ -10781,14 +15672,18 @@ local function computeFitScale(ctx: any)
 	return ctx.fitScale
 end
 
-local function viewportSize(ctx: any): (number, number)
+local viewportSize: any
+
+viewportSize = function(ctx: any): (number, number)
 	local size = ctx.screenGui.AbsoluteSize
 	local vx = size.X > 0 and size.X or 1280
 	local vy = size.Y > 0 and size.Y or 720
 	return vx, vy
 end
 
-local function clampChipPosition(ctx: any, x: number, y: number): (number, number)
+local clampChipPosition: any
+
+clampChipPosition = function(ctx: any, x: number, y: number): (number, number)
 	local vx, vy = viewportSize(ctx)
 	local chipW = 70
 	local chipH = 36
@@ -10797,7 +15692,9 @@ local function clampChipPosition(ctx: any, x: number, y: number): (number, numbe
 	return math.clamp(x, 8, maxX), math.clamp(y, 8, maxY)
 end
 
-local function savedChipPosition(ctx: any): (number, number)
+local savedChipPosition: any
+
+savedChipPosition = function(ctx: any): (number, number)
 	local saved = getgenv().sigmaandskibidifights_restore_pos
 	if type(saved) == "table" then
 		local sx = tonumber(saved.X)
@@ -10809,7 +15706,9 @@ local function savedChipPosition(ctx: any): (number, number)
 	return clampChipPosition(ctx, 18, 148)
 end
 
-local function placeRestoreChip(ctx: any)
+local placeRestoreChip: any
+
+placeRestoreChip = function(ctx: any)
 	local x, y = savedChipPosition(ctx)
 	ctx.restoreChip.Position = UDim2.fromOffset(x, y)
 	ctx.restoreChip.BackgroundTransparency = 0
@@ -10819,7 +15718,9 @@ local function placeRestoreChip(ctx: any)
 	ctx.restoreChip.Visible = true
 end
 
-local function openWindow(ctx: any)
+local openWindow: any
+
+openWindow = function(ctx: any)
 	if ctx.destroyed or ctx.gui == nil then
 		return
 	end
@@ -10863,7 +15764,9 @@ local function openWindow(ctx: any)
 	end
 end
 
-local function closeWindow(ctx: any)
+local closeWindow: any
+
+closeWindow = function(ctx: any)
 	if ctx.destroyed or ctx.gui == nil then
 		return
 	end
@@ -10896,7 +15799,9 @@ local function closeWindow(ctx: any)
 	end)
 end
 
-local function showNavPage(ctx: any, id: string)
+local showNavPage: any
+
+showNavPage = function(ctx: any, id: string)
 	if ctx.destroyed or ctx.currentPage == id or not ctx.pages[id] then
 		return
 	end
@@ -10930,11 +15835,11 @@ local function showNavPage(ctx: any, id: string)
 			page.Position = UDim2.fromOffset(0, 0)
 		end
 	end
-	local indicatorY = (PAGE_Y[id] or 42) + 10
+	local indicatorY = (PAGE_Y[id] or 32) + 7
 	if first then
-		ctx.navIndicator.Position = UDim2.fromOffset(8, indicatorY)
+		ctx.navIndicator.Position = UDim2.fromOffset(7, indicatorY)
 	else
-		TweenService:Create(ctx.navIndicator, TWEEN_NAV, { Position = UDim2.fromOffset(8, indicatorY) }):Play()
+		TweenService:Create(ctx.navIndicator, TWEEN_NAV, { Position = UDim2.fromOffset(7, indicatorY) }):Play()
 	end
 	for navId, nav in pairs(ctx.navs) do
 		nav.setActive(navId == id)
@@ -10944,7 +15849,9 @@ local function showNavPage(ctx: any, id: string)
 	end
 end
 
-local function refreshAll(ctx: any)
+local refreshAll: any
+
+refreshAll = function(ctx: any)
 	if ctx.destroyed or ctx.gui == nil then
 		return
 	end
@@ -10959,7 +15866,9 @@ local function refreshAll(ctx: any)
 	end
 end
 
-local function destroyGui(ctx: any)
+local destroyGui: any
+
+destroyGui = function(ctx: any)
 	if ctx.destroyed then
 		return
 	end
@@ -10998,6 +15907,10 @@ local function destroyGui(ctx: any)
 	ctx.content = nil
 	ctx.restoreChip = nil
 	ctx.toastLabel = nil
+	ctx.bgFxRoot = nil
+	ctx.bgGrid = nil
+	ctx.bgBolts = nil
+	ctx.bgGlows = nil
 end
 function Gui.build(api: any): any
 	if not PlayerGui then
@@ -11012,11 +15925,17 @@ function Gui.build(api: any): any
 		oldHud:Destroy()
 	end
 
-	local ctx: any = {
+	local savedDots = true
+	pcall(function()
+		if getgenv().sigmaandskibidifights_dots == false then
+			savedDots = false
+		end
+	end)
+	local ctx: {[string]: any} = {
 		api = api,
 		config = (api and api.config) or CONFIG,
 		defaults = SSF.Defaults,
-		options = { hud = false },
+		options = { hud = false, dots = savedDots },
 		connections = {},
 		refreshers = {},
 		sheens = {},
@@ -11034,10 +15953,11 @@ function Gui.build(api: any): any
 		unloadArmedUntil = 0,
 		toastExpires = 0,
 		nextRefresh = 0,
+		nextDotAt = 0,
 		refreshErrorCount = 0,
 	}
 
-	local gui: any = {
+	local gui: {[string]: any} = {
 		visible = true,
 		options = ctx.options,
 		setVisible = function(value: any)
@@ -11068,6 +15988,16 @@ function Gui.build(api: any): any
 		ctx.options.hud = on == true
 		pcall(function()
 			getgenv().sigmaandskibidifights_hud = ctx.options.hud
+		end)
+		refreshAll(ctx)
+	end
+	ctx.setDots = function(on: any)
+		ctx.options.dots = on == true
+		if ctx.bgFxRoot then
+			ctx.bgFxRoot.Visible = ctx.options.dots
+		end
+		pcall(function()
+			getgenv().sigmaandskibidifights_dots = ctx.options.dots
 		end)
 		refreshAll(ctx)
 	end
@@ -11335,8 +16265,8 @@ function Gui.build(api: any): any
 		Active = false,
 		BackgroundColor3 = PAL.White,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(8, 52),
-		Size = UDim2.fromOffset(3, 26),
+		Position = UDim2.fromOffset(7, 39),
+		Size = UDim2.fromOffset(4, 24),
 		ZIndex = 6,
 	}, sidebar)
 	rounded(navIndicator, 2)
@@ -11344,18 +16274,19 @@ function Gui.build(api: any): any
 	ctx.navIndicator = navIndicator
 
 	local navDefs = {
-		{ id = "home", index = "01", label = "HOME", sub = "OVERVIEW", icon = "HM" },
-		{ id = "main", index = "02", label = "MAIN", sub = "AUTO FIGHT", icon = "MN" },
-		{ id = "block", index = "03", label = "BLOCK", sub = "DEFENSE", icon = "BL" },
-		{ id = "brain", index = "04", label = "BRAIN", sub = "LEARNING", icon = "BR" },
-		{ id = "settings", index = "05", label = "SETTINGS", sub = "INPUTS", icon = "ST" },
+		{ id = "home", index = "01", label = "HOME", sub = "OVERVIEW" },
+		{ id = "main", index = "02", label = "MAIN", sub = "AUTO FIGHT" },
+		{ id = "block", index = "03", label = "BLOCK", sub = "HUMANIZED" },
+		{ id = "brain", index = "04", label = "BRAIN", sub = "LEARNING" },
+		{ id = "extras", index = "05", label = "EXTRAS", sub = "TOOLS" },
+		{ id = "settings", index = "06", label = "SETTINGS", sub = "INTERFACE" },
 	}
 	for index, def in ipairs(navDefs) do
-		local navY = 42 + (index - 1) * 50
+		local navY = 32 + (index - 1) * 42
 		ctx.navs[def.id] = makeNav(ctx, sidebar, def, navY)
 	end
 
-	local statusCard = makePanel(ctx, sidebar, 14, 304, 204, 128, { radius = 8 })
+	local statusCard = makePanel(ctx, sidebar, 14, 288, 204, 128, { radius = 8 })
 	local sideRing = new("Frame", {
 		Name = "StatusRing",
 		Active = false,
@@ -11387,20 +16318,20 @@ function Gui.build(api: any): any
 	makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(14, 98), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "PING", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
 	ctx.sidePingLabel = makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(108, 94), Size = UDim2.fromOffset(82, 18), Font = FONT_HEAD, Text = "-- ms", TextColor3 = PAL.Dim, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
 
+	makeLabel({ Parent = sidebar, Position = UDim2.fromOffset(14, 512), Size = UDim2.fromOffset(204, 14), Font = FONT_BOLD, Text = "v" .. SSF.Version .. " - TSB AUTO FIGHT", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 6 })
 	makeLabel({
 		Parent = sidebar,
-		Position = UDim2.fromOffset(14, 448),
-		Size = UDim2.fromOffset(204, 26),
+		Position = UDim2.fromOffset(14, 528),
+		Size = UDim2.fromOffset(204, 16),
 		Font = FONT_BOLD,
-		Text = "AUTO BLOCK: AYER (@ARISTOOEY)",
-		TextColor3 = PAL.Dim,
-		TextSize = 8,
+		Text = "Auto Block: Original work by Ayer (@aristooey)",
+		TextColor3 = PAL.Muted,
+		TextSize = 7,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		ZIndex = 6,
 	})
-	makeLabel({ Parent = sidebar, Position = UDim2.fromOffset(14, 512), Size = UDim2.fromOffset(204, 14), Font = FONT_BOLD, Text = "v" .. SSF.Version .. " - TSB AUTO FIGHT", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 6 })
 
 	local content = new("Frame", {
 		Name = "Content",
@@ -11431,6 +16362,7 @@ function Gui.build(api: any): any
 		}),
 		Rotation = 45,
 	}, ambient)
+	buildBackground(ctx, content)
 
 	local restoreChip = makeButton({
 		Name = "RestoreChip",
@@ -11492,6 +16424,7 @@ function Gui.build(api: any): any
 	buildMain(ctx, makePage(ctx, "main"))
 	buildBlock(ctx, makePage(ctx, "block"))
 	buildBrain(ctx, makePage(ctx, "brain"))
+	buildExtras(ctx, makePage(ctx, "extras"))
 	buildSettings(ctx, makePage(ctx, "settings"))
 
 	addRefresher(ctx, function()
@@ -11670,6 +16603,39 @@ function Gui.build(api: any): any
 				local pulse = 0.5 + 0.5 * math.sin(now * 2.6)
 				ctx.sideRing.BackgroundTransparency = 0.35 + pulse * 0.5
 			end
+			if ctx.options.dots ~= false and now >= (ctx.nextDotAt or 0) then
+				ctx.nextDotAt = now + 0.08
+				local grid = ctx.bgGrid
+				if grid then
+					local shimmer = 0.5 + 0.5 * math.sin(now * 1.35)
+					grid.ImageTransparency = 0.8 + shimmer * 0.12
+				end
+				local bolts = ctx.bgBolts
+				if bolts then
+					for index = 1, #bolts do
+						local bolt = bolts[index]
+						local pulse = 0.5 + 0.5 * math.sin(now * 3.4 + index * 1.9)
+						local count = #bolt.segments
+						for s = 1, count do
+							local travel = (now * 4.2 + index * 0.37 - s * 0.16) % 2
+							local flick = math.abs(travel - 1)
+							bolt.segments[s].BackgroundTransparency = 0.3 + flick * 0.55 + (1 - pulse) * 0.08
+							bolt.halos[s].BackgroundTransparency = 0.82 + flick * 0.12
+						end
+						for j = 1, #bolt.joints do
+							bolt.joints[j].BackgroundTransparency = 0.22 + (1 - pulse) * 0.5
+						end
+					end
+				end
+				local glows = ctx.bgGlows
+				if glows then
+					for index = 1, #glows do
+						local glow = glows[index]
+						local pulse = 0.5 + 0.5 * math.sin(now * 1.15 + index * 2.1)
+						glow.frame.BackgroundTransparency = math.clamp(glow.base + pulse * 0.04, 0, 1)
+					end
+				end
+			end
 		end
 		if now >= (ctx.nextRefresh or 0) then
 			ctx.nextRefresh = now + 0.2
@@ -11715,6 +16681,7 @@ local input = SSF.Input
 local recorder = SSF.Recorder
 local autoBlock = SSF.AutoBlock
 local brain = SSF.Brain
+local extras = SSF.Extras
 local guiModule = SSF.Gui
 
 local keyByName = {}
@@ -11722,7 +16689,9 @@ for _, item in ipairs(Enum.KeyCode:GetEnumItems()) do
 	keyByName[item.Name] = item
 end
 
-local function keyFor(bindingName: any)
+local keyFor: any
+
+keyFor = function(bindingName: any)
 	local value = CONFIG.Keys[bindingName]
 	if type(value) == "string" then
 		return keyByName[value] or keyByName[value:upper()] or keyByName[value:lower()]
@@ -11740,17 +16709,25 @@ local api = {
 	recorder = recorder,
 	autoblock = autoBlock,
 	brain = brain,
+	extras = extras,
 	enabled = false,
 	gui = nil,
 }
 
-local function refreshGui()
+local refreshGui: any
+
+refreshGui = function()
 	if api.gui and type(api.gui.refresh) == "function" then
 		pcall(api.gui.refresh)
 	end
 end
 
-local function setEnabled(enabled: any)
+local setEnabled: any
+
+setEnabled = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	api.enabled = enabled
 	CONFIG.Fights.Enabled = enabled
@@ -11768,7 +16745,12 @@ local function setEnabled(enabled: any)
 	return api.enabled
 end
 
-local function setAutoBlock(enabled: any)
+local setAutoBlock: any
+
+setAutoBlock = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	CONFIG.AutoBlock.Enabled = enabled
 	if autoBlock and type(autoBlock.setEnabled) == "function" then
@@ -11778,7 +16760,12 @@ local function setAutoBlock(enabled: any)
 	return enabled
 end
 
-local function setTraining(enabled: any)
+local setTraining: any
+
+setTraining = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	if brain and type(brain.setTraining) == "function" then
 		pcall(brain.setTraining, enabled)
@@ -11787,7 +16774,12 @@ local function setTraining(enabled: any)
 	return enabled
 end
 
-local function setRecorder(enabled: any)
+local setRecorder: any
+
+setRecorder = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	if recorder and type(recorder.setEnabled) == "function" then
 		pcall(recorder.setEnabled, enabled)
@@ -11798,7 +16790,12 @@ local function setRecorder(enabled: any)
 	return enabled
 end
 
-local function clearRecording()
+local clearRecording: any
+
+clearRecording = function()
+	if not active then
+		return false
+	end
 	if recorder and type(recorder.clear) == "function" then
 		local ok, cleared = pcall(recorder.clear)
 		refreshGui()
@@ -11808,7 +16805,12 @@ local function clearRecording()
 	return false
 end
 
-local function setTargetMode(mode: any, key: any, label: any)
+local setTargetMode: any
+
+setTargetMode = function(mode: any, key: any, label: any)
+	if not active then
+		return false
+	end
 	local targetMode = mode == "Target" and "Target" or "Auto"
 	if brain and type(brain.setTargetMode) == "function" then
 		pcall(brain.setTargetMode, targetMode, key, label)
@@ -11826,7 +16828,12 @@ local function setTargetMode(mode: any, key: any, label: any)
 	return targetMode
 end
 
-local function saveBrain()
+local saveBrain: any
+
+saveBrain = function()
+	if not active then
+		return false
+	end
 	if brain and type(brain.save) == "function" then
 		local ok, saved = pcall(brain.save)
 		return ok and saved == true
@@ -11834,22 +16841,67 @@ local function saveBrain()
 	return false
 end
 
-local function resetBrain()
+local resetBrain: any
+
+resetBrain = function()
+	if not active then
+		return false
+	end
+	local cleared = false
 	if brain and type(brain.resetLearning) == "function" then
-		pcall(brain.resetLearning)
+		local ok, result = pcall(brain.resetLearning)
+		cleared = ok and result == true
 	end
 	refreshGui()
-	return true
+	return cleared
 end
 
-local function unload()
+local callExtras: any
+
+callExtras = function(name: any, ...: any)
+	if not active or extras == nil or type(extras[name]) ~= "function" then
+		return false
+	end
+	local ok, value = pcall(extras[name], ...)
+	return ok and value == true
+end
+
+local exportBrain: any
+
+exportBrain = function()
+	if not active or extras == nil or type(extras.exportBrain) ~= "function" then
+		return false
+	end
+	local ok, success = pcall(extras.exportBrain)
+	refreshGui()
+	return ok and success == true
+end
+
+local importBrain: any
+
+importBrain = function(mode: any)
+	if not active or extras == nil or type(extras.importBrain) ~= "function" then
+		return false
+	end
+	local ok, success = pcall(extras.importBrain, mode)
+	refreshGui()
+	return ok and success == true
+end
+
+local unload: any
+
+unload = function()
 	if not active then
 		return true
 	end
 	active = false
+	api.enabled = false
 	if hotkeyConnection then
 		hotkeyConnection:Disconnect()
 		hotkeyConnection = nil
+	end
+	if extras and type(extras.stop) == "function" then
+		pcall(extras.stop)
 	end
 	if brain then
 		if type(brain.setEnabled) == "function" then
@@ -11918,6 +16970,22 @@ api.setAutoTarget = function()
 end
 api.saveBrain = saveBrain
 api.resetBrain = resetBrain
+api.exportBrain = exportBrain
+api.importBrain = importBrain
+api.applyProfile = function(id: any)
+	if not active or extras == nil or type(extras.applyProfile) ~= "function" then
+		return false
+	end
+	local ok, success = pcall(extras.applyProfile, id)
+	refreshGui()
+	return ok and success == true
+end
+api.saveConfig = function()
+	return callExtras("saveConfig")
+end
+api.resetConfig = function()
+	return callExtras("resetPreferences")
+end
 api.unload = unload
 api.toggle = function()
 	return setEnabled(not api.enabled)
@@ -11939,11 +17007,19 @@ if recorder and type(recorder.start) == "function" then
 end
 CONFIG.Fights.Enabled = false
 CONFIG.AutoBlock.Enabled = false
+CONFIG.Brain.Training = false
+CONFIG.Brain.LearnFromMe = false
+if recorder and type(recorder.setEnabled) == "function" then
+	pcall(recorder.setEnabled, false)
+end
 if brain and type(brain.setEnabled) == "function" then
 	pcall(brain.setEnabled, false)
 end
 if autoBlock and type(autoBlock.setEnabled) == "function" then
 	pcall(autoBlock.setEnabled, false)
+end
+if extras and type(extras.start) == "function" then
+	pcall(extras.start)
 end
 api.enabled = false
 

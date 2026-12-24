@@ -10,8 +10,10 @@ BENCH = ROOT / "bench-auto" / "luau"
 
 
 def main() -> int:
+    failed = False
     names = sys.argv[1:] or ["build_header.lua", "humanize.luau", "world.luau", "input.luau",
-                             "recorder.luau", "autoblock.luau", "brain.luau", "gui.luau", "main.luau"]
+                             "recorder.luau", "autoblock.luau", "brain.luau", "extras.luau",
+                             "gui.luau", "main.luau"]
     parts = []
     for name in names:
         path = SRC / name
@@ -31,6 +33,7 @@ def main() -> int:
     comp = subprocess.run(compile_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     print("compile exit:", comp.returncode)
     if comp.returncode != 0:
+        failed = True
         print((comp.stderr or comp.stdout)[:4000])
 
     base = [str(BENCH / "lsp" / "luau-lsp.exe"), "analyze", "--platform=roblox",
@@ -40,9 +43,11 @@ def main() -> int:
         res = subprocess.run(base[:2] + extra + base[2:], capture_output=True, text=True, encoding="utf-8", errors="replace")
         lines = [ln for ln in (res.stdout + res.stderr).splitlines() if not ln.startswith("[INFO]")]
         print(f"analyze-{label} exit:", res.returncode)
+        if res.returncode != 0:
+            failed = True
         for ln in lines[-40:]:
             print("  ", ln)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

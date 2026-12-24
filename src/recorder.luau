@@ -26,11 +26,74 @@ local KEY_EVENTS = {
 	[Enum.KeyCode.R] = "R",
 }
 
+local VALID_KEY_CODES = {
+	W = true,
+	A = true,
+	S = true,
+	D = true,
+	Q = true,
+	F = true,
+	Space = true,
+	["1"] = true,
+	["2"] = true,
+	["3"] = true,
+	["4"] = true,
+	G = true,
+	R = true,
+	M1 = true,
+}
+
+local isValidKeyCode: any
+
+isValidKeyCode = function(code: any): boolean
+	return type(code) == "string" and VALID_KEY_CODES[code] == true
+end
+
 local PATTERN_IDS = {
 	"uppercut_1", "uppercut_2", "upper_1_2", "downslam_3",
 	"m1_3_1", "m1_2_2", "m1_3_grasp", "m1_chain_3", "m1_four",
 	"ker_dash", "hook_dash", "side_evade", "counter_prey",
+	"twisted_tech", "kyoto_tech", "kyoto_shiftlock", "reverse_kyoto_tech",
 }
+
+local FOCUS_CATEGORIES = {
+	sideDashes = { "hook_dash", "side_evade" },
+	dashes = { "ker_dash", "hook_dash" },
+	combos = { "m1_chain_3", "m1_four", "m1_3_1", "m1_2_2", "m1_3_grasp" },
+	twistedTech = { "twisted_tech" },
+	kyotoTech = { "kyoto_tech", "kyoto_shiftlock" },
+	reverseKyotoTech = { "reverse_kyoto_tech" },
+	otherGarou = { "uppercut_1", "uppercut_2", "upper_1_2", "downslam_3", "counter_prey" },
+}
+
+local allowedByFocus: any
+
+allowedByFocus = function(patternId: any): any
+	if type(patternId) ~= "string" then
+		return false
+	end
+	local brain = nil
+	if CONFIG ~= nil then
+		brain = CONFIG.Brain
+	end
+	if brain == nil or brain.LearnEverything ~= false then
+		return true
+	end
+	local trainTypes = brain.TrainTypes
+	if type(trainTypes) ~= "table" then
+		return false
+	end
+	for category, ids in pairs(FOCUS_CATEGORIES) do
+		if trainTypes[category] == true then
+			for _, id in ipairs(ids) do
+				if id == patternId then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
 
 local events = {}
 local active = {}
@@ -44,7 +107,9 @@ local endedConn = nil
 local heartbeatConn = nil
 local lastSaveAt = 0
 
-local function fsFunction(name: any)
+local fsFunction: any
+
+fsFunction = function(name: any)
 	local ok, fn = pcall(function()
 		local env = _G
 		if type(env) == "table" then
@@ -70,19 +135,25 @@ local function fsFunction(name: any)
 	return nil
 end
 
-local function maxEventsValue()
+local maxEventsValue: any
+
+maxEventsValue = function()
 	local cfg = CONFIG.Recorder
 	local n = cfg and tonumber(cfg.MaxEvents) or DEFAULT_MAX_EVENTS
 	return math.clamp(math.floor(n), 64, 20000)
 end
 
-local function minSamplesValue()
+local minSamplesValue: any
+
+minSamplesValue = function()
 	local cfg = CONFIG.Recorder
 	local n = cfg and tonumber(cfg.MinSamples) or DEFAULT_MIN_SAMPLES
 	return math.clamp(math.floor(n), 1, 20)
 end
 
-local function codeOf(inputObject: any)
+local codeOf: any
+
+codeOf = function(inputObject: any)
 	if inputObject == nil then
 		return nil
 	end
@@ -96,7 +167,9 @@ local function codeOf(inputObject: any)
 	return KEY_EVENTS[inputObject.KeyCode]
 end
 
-local function guiCapturing()
+local guiCapturing: any
+
+guiCapturing = function()
 	local ok, api = pcall(function()
 		return getgenv().sigmaandskibidifights
 	end)
@@ -111,7 +184,9 @@ local function guiCapturing()
 	return okCap and capturing == true
 end
 
-local function canRecord()
+local canRecord: any
+
+canRecord = function()
 	if not started then
 		return false
 	end
@@ -134,7 +209,9 @@ local function canRecord()
 	return true
 end
 
-local function syntheticBlocked(now: any)
+local syntheticBlocked: any
+
+syntheticBlocked = function(now: any)
 	local untilAt = 0
 	if Input ~= nil then
 		untilAt = tonumber(Input.syntheticUntil) or 0
@@ -142,7 +219,9 @@ local function syntheticBlocked(now: any)
 	return now < untilAt
 end
 
-local function trimEvents()
+local trimEvents: any
+
+trimEvents = function()
 	local maxEvents = maxEventsValue()
 	if #events <= maxEvents then
 		return
@@ -155,7 +234,9 @@ local function trimEvents()
 	events = kept
 end
 
-local function onBegan(inputObject: any, gameProcessed: any)
+local onBegan: any
+
+onBegan = function(inputObject: any, gameProcessed: any)
 	if gameProcessed then
 		return
 	end
@@ -178,7 +259,9 @@ local function onBegan(inputObject: any, gameProcessed: any)
 	minedDirty = true
 end
 
-local function onEnded(inputObject: any, gameProcessed: any)
+local onEnded: any
+
+onEnded = function(inputObject: any, gameProcessed: any)
 	local code = codeOf(inputObject)
 	if code == nil then
 		return
@@ -201,7 +284,9 @@ local function onEnded(inputObject: any, gameProcessed: any)
 	dirty = true
 end
 
-local function readSave()
+local readSave: any
+
+readSave = function()
 	local readFn = fsFunction("readfile")
 	if readFn == nil then
 		return nil
@@ -226,7 +311,9 @@ local function readSave()
 	return decoded
 end
 
-local function sanitizeLoaded(decoded: any)
+local sanitizeLoaded: any
+
+sanitizeLoaded = function(decoded: any)
 	if type(decoded) ~= "table" or decoded.version ~= SAVE_VERSION then
 		return false
 	end
@@ -247,7 +334,7 @@ local function sanitizeLoaded(decoded: any)
 			local t = tonumber(item.t)
 			local k = item.k
 			local hold = tonumber(item.hold) or 0
-			if t ~= nil and t == t and t ~= math.huge and t ~= -math.huge and type(k) == "string" and (#k == 1 or k == "Space" or k == "M1") then
+			if t ~= nil and t == t and t ~= math.huge and t ~= -math.huge and isValidKeyCode(k) then
 				if hold ~= hold or hold == math.huge or hold == -math.huge then
 					hold = 0
 				end
@@ -261,6 +348,7 @@ local function sanitizeLoaded(decoded: any)
 	end
 	if #clean == 0 then
 		events = {}
+		active = {}
 		return true
 	end
 	local shift = os.clock() - maxT - 0.25
@@ -272,7 +360,9 @@ local function sanitizeLoaded(decoded: any)
 	return true
 end
 
-local function median(values: any)
+local median: any
+
+median = function(values: any)
 	local n = #values
 	if n == 0 then
 		return nil
@@ -292,7 +382,9 @@ local function median(values: any)
 	return (values[n // 2] + values[n // 2 + 1]) * 0.5
 end
 
-local function newCounter()
+local newCounter: any
+
+newCounter = function()
 	local counts = {}
 	local timings = {
 		m1Gap = {},
@@ -300,24 +392,35 @@ local function newCounter()
 		upperS1 = {},
 		upperS2 = {},
 		downslamS3 = {},
+		twistedDashDelay = {},
+		kyotoCancel = {},
+		reverseKyotoWait = {},
 	}
 	return counts, timings
 end
 
-local function nextEventAfter(source: any, startIndex: any, accepted: any, maxGap: any)
+local nextEventAfter: any
+
+nextEventAfter = function(source: any, startIndex: any, accepted: any, maxGap: any)
 	for i = startIndex + 1, #source do
 		local item = source[i]
 		if item.t - source[startIndex].t > maxGap then
 			break
 		end
-		if accepted[item.k] then
+		if type(accepted) == "function" then
+			if accepted(item) then
+				return item
+			end
+		elseif type(accepted) == "table" and accepted[item.k] then
 			return item
 		end
 	end
 	return nil
 end
 
-local function nextEventOfKey(source: any, startIndex: any, key: any, maxGap: any)
+local nextEventOfKey: any
+
+nextEventOfKey = function(source: any, startIndex: any, key: any, maxGap: any)
 	for i = startIndex + 1, #source do
 		local item = source[i]
 		if item.t - source[startIndex].t > maxGap then
@@ -330,13 +433,16 @@ local function nextEventOfKey(source: any, startIndex: any, key: any, maxGap: an
 	return nil
 end
 
-local function heldAt(source: any, key: any, at: any)
+local heldAt: any
+
+heldAt = function(source: any, key: any, at: any, window: any)
+	local lookback = window or 0.7
 	for i = #source, 1, -1 do
 		local item = source[i]
 		if item.t > at + 0.03 then
 			continue
 		end
-		if item.t < at - 0.7 then
+		if item.t < at - lookback then
 			break
 		end
 		if item.k == key then
@@ -349,7 +455,34 @@ local function heldAt(source: any, key: any, at: any)
 	return false
 end
 
-local function spacePressFor(source: any, m1Event: any)
+local HELD_WINDOW = 5.1
+
+local directionHeld: any
+
+directionHeld = function(source: any, at: any): any
+	return heldAt(source, "W", at, HELD_WINDOW) or heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
+end
+
+local sideOrBackHeld: any
+
+sideOrBackHeld = function(source: any, at: any): any
+	return heldAt(source, "A", at, HELD_WINDOW) or heldAt(source, "S", at, HELD_WINDOW) or heldAt(source, "D", at, HELD_WINDOW)
+end
+
+local firstEventInWindow: any
+
+firstEventInWindow = function(source: any, key: any, minT: any, maxT: any): any
+	for _, item in ipairs(source) do
+		if item.k == key and item.t >= minT and item.t <= maxT then
+			return item
+		end
+	end
+	return nil
+end
+
+local spacePressFor: any
+
+spacePressFor = function(source: any, m1Event: any)
 	local best = nil
 	for i = #source, 1, -1 do
 		local item = source[i]
@@ -369,7 +502,9 @@ local function spacePressFor(source: any, m1Event: any)
 	return best
 end
 
-local function analyze()
+local analyze: any
+
+analyze = function()
 	if not minedDirty and mined ~= nil then
 		return mined
 	end
@@ -487,6 +622,80 @@ local function analyze()
 			end
 		end
 	end
+	for runIndex, run in ipairs(runs) do
+		if #run >= 4 then
+			local m4 = run[4]
+			local nextRun = runs[runIndex + 1]
+			local limit = nextRun ~= nil and nextRun[1].t or math.huge
+			local chosenQ = nil
+			for _, item in ipairs(events) do
+				if item.k == "Q" and item.t >= m4.t + 0.02 and item.t <= math.min(m4.t + 0.55, limit) then
+					if heldAt(events, "W", item.t, HELD_WINDOW) or not directionHeld(events, item.t) then
+						if chosenQ == nil or item.t < chosenQ.t then
+							chosenQ = item
+						end
+					end
+				end
+			end
+			if chosenQ ~= nil then
+				counts.twisted_tech = (counts.twisted_tech or 0) + 1
+				timings.twistedDashDelay[#timings.twistedDashDelay + 1] = chosenQ.t - m4.t
+			end
+		end
+	end
+	for runIndex, run in ipairs(runs) do
+		if #run >= 3 then
+			local nextRun = runs[runIndex + 1]
+			local limit = math.huge
+			if nextRun ~= nil then
+				limit = nextRun[1].t
+			end
+			local lastHit = run[#run]
+			local one = firstEventInWindow(events, "1", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
+			if one ~= nil then
+				local two = firstEventInWindow(events, "2", one.t + 0.35, math.min(one.t + 2.9, limit))
+				if two ~= nil then
+					local techQ = nil
+					local techDist = nil
+					local shiftQ = nil
+					local shiftDist = nil
+					for _, item in ipairs(events) do
+						if item.k == "Q" then
+							if item.t >= one.t + 0.25 and item.t <= math.min(two.t + 0.25, limit) and sideOrBackHeld(events, item.t) then
+								local dist = math.abs(item.t - two.t)
+								if techDist == nil or dist < techDist then
+									techQ = item
+									techDist = dist
+								end
+							end
+							if item.t >= one.t and item.t <= limit and math.abs(item.t - two.t) <= 0.22 and not directionHeld(events, item.t) then
+								local dist = math.abs(item.t - two.t)
+								if shiftDist == nil or dist < shiftDist then
+									shiftQ = item
+									shiftDist = dist
+								end
+							end
+						end
+					end
+					if techQ ~= nil then
+						counts.kyoto_tech = (counts.kyoto_tech or 0) + 1
+						timings.kyotoCancel[#timings.kyotoCancel + 1] = two.t - one.t
+					end
+					if shiftQ ~= nil then
+						counts.kyoto_shiftlock = (counts.kyoto_shiftlock or 0) + 1
+					end
+				end
+			end
+			local two = firstEventInWindow(events, "2", lastHit.t - 0.02, math.min(lastHit.t + 1.15, limit))
+			if two ~= nil then
+				local reverseOne = firstEventInWindow(events, "1", two.t + 0.4, math.min(two.t + 2.9, limit))
+				if reverseOne ~= nil then
+					counts.reverse_kyoto_tech = (counts.reverse_kyoto_tech or 0) + 1
+					timings.reverseKyotoWait[#timings.reverseKyotoWait + 1] = reverseOne.t - two.t
+				end
+			end
+		end
+	end
 	local recentActionAt = -99
 	for index, item in ipairs(events) do
 		if item.k == "M1" or item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Space" then
@@ -504,7 +713,8 @@ local function analyze()
 					counts.side_evade = (counts.side_evade or 0) + 1
 				end
 			end
-		elseif item.k == "4" then
+		end
+		if item.k == "4" then
 			counts.counter_prey = (counts.counter_prey or 0) + 1
 		end
 		if item.k == "G" or item.k == "R" then
@@ -531,6 +741,9 @@ function Recorder.planBonus(planId: any)
 	if type(planId) ~= "string" then
 		return 0
 	end
+	if not allowedByFocus(planId) then
+		return 0
+	end
 	local result = analyze()
 	local count = tonumber(result.counts[planId]) or 0
 	local minSamples = minSamplesValue()
@@ -545,9 +758,11 @@ function Recorder.getPatterns()
 	local result = analyze()
 	local out = {}
 	for _, id in ipairs(PATTERN_IDS) do
-		local count = tonumber(result.counts[id]) or 0
-		if count > 0 then
-			out[id] = count
+		if allowedByFocus(id) then
+			local count = tonumber(result.counts[id]) or 0
+			if count > 0 then
+				out[id] = count
+			end
 		end
 	end
 	return out
@@ -606,7 +821,8 @@ function Recorder.clear()
 	mined = nil
 	minedDirty = true
 	dirty = true
-	return Recorder.save()
+	Recorder.save()
+	return true
 end
 
 Recorder.reset = Recorder.clear
@@ -617,11 +833,13 @@ function Recorder.getStats()
 	local patternCount = 0
 	local sampleCount = 0
 	for _, id in ipairs(PATTERN_IDS) do
-		local count = tonumber(result.counts[id]) or 0
-		if count >= minSamples then
-			patternCount += 1
+		if allowedByFocus(id) then
+			local count = tonumber(result.counts[id]) or 0
+			if count >= minSamples then
+				patternCount += 1
+			end
+			sampleCount += count
 		end
-		sampleCount += count
 	end
 	local timingCount = 0
 	for _ in pairs(result.timings) do
@@ -637,6 +855,84 @@ function Recorder.getStats()
 		samples = sampleCount,
 		timings = timingCount,
 	}
+end
+
+function Recorder.getEvents()
+	local out = {}
+	for index, item in ipairs(events) do
+		out[index] = { t = item.t, k = item.k, hold = item.hold }
+	end
+	return out
+end
+
+function Recorder.exportReplay()
+	local out = {}
+	local firstT = #events > 0 and events[1].t or 0
+	local duration = 0
+	for index, item in ipairs(events) do
+		local t = math.max(0, item.t - firstT)
+		if t > duration then
+			duration = t
+		end
+		out[index] = { t = t, k = item.k, hold = item.hold }
+	end
+	return {
+		format = "ssf-replay",
+		version = 1,
+		exportedAt = os.time(),
+		eventCount = #out,
+		duration = duration,
+		events = out,
+	}
+end
+
+function Recorder.importReplay(decoded: any): (boolean, string)
+	if type(decoded) ~= "table" then
+		return false, "Invalid replay data."
+	end
+	if decoded.format ~= "ssf-replay" then
+		return false, "Unsupported replay format."
+	end
+	if tonumber(decoded.version) ~= 1 then
+		return false, "Unsupported replay version."
+	end
+	local raw = decoded.events
+	if type(raw) ~= "table" or #raw == 0 then
+		return false, "Replay has no events."
+	end
+	local cleanRaw = {}
+	local maxCount = maxEventsValue()
+	local startIndex = 1
+	if #raw > maxCount then
+		startIndex = #raw - maxCount + 1
+	end
+	for index = startIndex, #raw do
+		local item = raw[index]
+		if type(item) ~= "table" then
+			return false, "Replay has invalid events."
+		end
+		local t = tonumber(item.t)
+		local k = item.k
+		local hold = tonumber(item.hold) or 0
+		if t == nil or t ~= t or t == math.huge or t == -math.huge or t < 0 or not isValidKeyCode(k) then
+			return false, "Replay has invalid events."
+		end
+		if hold ~= hold or hold == math.huge or hold == -math.huge then
+			hold = 0
+		end
+		cleanRaw[#cleanRaw + 1] = { t = t, k = k, hold = math.clamp(hold, 0, 5) }
+	end
+	if #cleanRaw == 0 then
+		return false, "Replay has no valid events."
+	end
+	local ok = sanitizeLoaded({ version = SAVE_VERSION, events = cleanRaw })
+	if not ok then
+		return false, "Replay could not be loaded."
+	end
+	minedDirty = true
+	dirty = true
+	pcall(Recorder.save)
+	return true, string.format("Imported %d replay events.", #events)
 end
 
 function Recorder.setEnabled(value: any)

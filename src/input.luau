@@ -11,11 +11,15 @@ local mouseToken = 0
 local lastWatchdog = 0
 local KEY_WATCHDOG = 3.0
 
-local function noteSynthetic()
+local noteSynthetic: any
+
+noteSynthetic = function()
 	Input.syntheticUntil = math.max(Input.syntheticUntil or 0, os.clock() + 0.12)
 end
 
-local function sendKey(isDown: any, keyCode: any)
+local sendKey: any
+
+sendKey = function(isDown: any, keyCode: any)
 	if not keyCode then
 		return false
 	end
@@ -25,7 +29,9 @@ local function sendKey(isDown: any, keyCode: any)
 	end)
 end
 
-local function pressMouseButton()
+local pressMouseButton: any
+
+pressMouseButton = function()
 	noteSynthetic()
 	if type(mouse1press) == "function" then
 		local nativeOk = pcall(mouse1press)
@@ -38,7 +44,9 @@ local function pressMouseButton()
 	end)
 end
 
-local function releaseMouseButton()
+local releaseMouseButton: any
+
+releaseMouseButton = function()
 	noteSynthetic()
 	if type(mouse1release) == "function" then
 		local nativeOk = pcall(mouse1release)
@@ -91,7 +99,7 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 	if not keyCode then
 		return
 	end
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.045, 0.095), 0.02, 1.5)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.04, 0.085), 0.02, 1.5)
 	local token = (tapToken[keyCode] or 0) + 1
 	tapToken[keyCode] = token
 	Input.keyDown(keyCode, hold + 0.3)
@@ -103,7 +111,7 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 end
 
 function Input.click(holdSeconds: any)
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.07, 0.13), 0.02, 2)
+	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.06, 0.105), 0.02, 2)
 	mouseToken += 1
 	local token = mouseToken
 	if mouseDown then
@@ -134,11 +142,11 @@ function Input.dash(dirKeyCode: any)
 	if temp then
 		Input.keyDown(dir, 0.4)
 	end
-	task.delay(Humanize.range(0.025, 0.055), function()
-		Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.06, 0.11))
+	task.delay(Humanize.range(0.012, 0.03), function()
+		Input.tapKey(Enum.KeyCode.Q, Humanize.holdTime(0.04, 0.075))
 	end)
 	if temp then
-		task.delay(Humanize.range(0.18, 0.26), function()
+		task.delay(Humanize.range(0.11, 0.17), function()
 			if heldKeys[dir] and temp then
 				Input.keyUp(dir)
 			end

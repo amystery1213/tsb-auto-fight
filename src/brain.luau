@@ -11,7 +11,7 @@ local Recorder = SSF.Recorder
 local FOLDER = "SigmaAndSkibidiFights"
 local SAVE_PATH = FOLDER .. "/brain_v2.json"
 local LEGACY_PATH = FOLDER .. "/brain_v1.json"
-local DECISION_INTERVAL = 1 / 15
+local DECISION_INTERVAL = 1 / 30
 local UPDATE_INTERVAL = 0.52
 local UNTRUSTED_BONUS = 0.05
 local MAX_CONTEXTS = 256
@@ -27,6 +27,7 @@ local D = Enum.KeyCode.D
 local Q = Enum.KeyCode.Q
 local FKEY = Enum.KeyCode.F
 local SPACE = Enum.KeyCode.Space
+local LEFTSHIFT = Enum.KeyCode.LeftShift
 
 local MOVE_SET = {
 	[W] = true,
@@ -40,6 +41,34 @@ local SKILL_KEYS = {
 	LethalWhirlwind = Enum.KeyCode.Two,
 	HuntersGrasp = Enum.KeyCode.Three,
 	PreysPeril = Enum.KeyCode.Four,
+}
+
+local PLAN_CATEGORIES = {
+	hook_dash = { "sideDashes", "dashes" },
+	side_evade = { "sideDashes" },
+	ker_dash = { "dashes" },
+	m1_chain_3 = { "combos" },
+	m1_four = { "combos" },
+	m1_3_1 = { "combos" },
+	m1_2_2 = { "combos" },
+	m1_3_grasp = { "combos" },
+	twisted_tech = { "twistedTech" },
+	kyoto_tech = { "kyotoTech" },
+	kyoto_shiftlock = { "kyotoTech" },
+	reverse_kyoto_tech = { "reverseKyotoTech" },
+	uppercut_1 = { "otherGarou" },
+	uppercut_2 = { "otherGarou" },
+	upper_1_2 = { "otherGarou" },
+	downslam_3 = { "otherGarou" },
+	counter_prey = { "otherGarou" },
+}
+
+local UTILITY_PLANS = {
+	guard_approach = true,
+	approach = true,
+	strafe_guard = true,
+	retreat_guard = true,
+	bait_guard = true,
 }
 
 local DEFAULT_SKILL_CD = {
@@ -61,27 +90,37 @@ local ATTACK_ROLES = {
 	punish = true,
 }
 
-local function flat(vector: any)
+local flat: any
+
+flat = function(vector: any)
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function wrapAngle(angle: any)
+local wrapAngle: any
+
+wrapAngle = function(angle: any)
 	return (angle + math.pi) % (math.pi * 2) - math.pi
 end
 
-local function nowFn()
+local nowFn: any
+
+nowFn = function()
 	if Humanizer ~= nil and Humanizer.now ~= nil then
 		return Humanizer.now()
 	end
 	return os.clock()
 end
 
-local function humanizeOn()
+local humanizeOn: any
+
+humanizeOn = function()
 	local brainCfg = CONFIG.Brain
 	return brainCfg == nil or brainCfg.Humanize ~= false
 end
 
-local function hRange(a: any, b: any)
+local hRange: any
+
+hRange = function(a: any, b: any)
 	a = tonumber(a) or 0
 	b = tonumber(b) or a
 	if b < a then
@@ -93,7 +132,9 @@ local function hRange(a: any, b: any)
 	return (a + b) * 0.5
 end
 
-local function hHold(a: any, b: any)
+local hHold: any
+
+hHold = function(a: any, b: any)
 	a = tonumber(a) or 0.07
 	b = tonumber(b) or a
 	if b < a then
@@ -105,21 +146,27 @@ local function hHold(a: any, b: any)
 	return (a + b) * 0.5
 end
 
-local function hChance(p: any)
+local hChance: any
+
+hChance = function(p: any)
 	if Humanizer ~= nil and humanizeOn() then
 		return Humanizer.chance(p)
 	end
 	return math.random() < p
 end
 
-local function hRng()
+local hRng: any
+
+hRng = function()
 	if Humanizer ~= nil and humanizeOn() then
 		return Humanizer.rng()
 	end
 	return math.random()
 end
 
-local function distBucket(d: any)
+local distBucket: any
+
+distBucket = function(d: any)
 	if d <= 5.5 then
 		return "P"
 	elseif d <= 9.5 then
@@ -130,7 +177,9 @@ local function distBucket(d: any)
 	return "F"
 end
 
-local function hpBucket(ratio: any)
+local hpBucket: any
+
+hpBucket = function(ratio: any)
 	if ratio < 0.35 then
 		return "L"
 	elseif ratio < 0.7 then
@@ -139,7 +188,9 @@ local function hpBucket(ratio: any)
 	return "H"
 end
 
-local function hpRatioOf(info: any)
+local hpRatioOf: any
+
+hpRatioOf = function(info: any)
 	local ratio = tonumber(info.hpRatio)
 	if ratio == nil then
 		local hp = tonumber(info.health) or 0
@@ -149,7 +200,9 @@ local function hpRatioOf(info: any)
 	return math.clamp(ratio, 0, 1)
 end
 
-local function targetDistance(e: any)
+local targetDistance: any
+
+targetDistance = function(e: any)
 	if e == nil then
 		return 999
 	end
@@ -172,7 +225,9 @@ local appliedMove = {}
 local guardDesired = false
 local guardApplied = false
 
-local function applyIntent()
+local applyIntent: any
+
+applyIntent = function()
 	for code in pairs(desired) do
 		if MOVE_SET[code] then
 			Input.keyDown(code, 0.4)
@@ -194,7 +249,9 @@ local function applyIntent()
 	end
 end
 
-local function clearIntent(hardStop: any)
+local clearIntent: any
+
+clearIntent = function(hardStop: any)
 	table.clear(desired)
 	guardDesired = false
 	if hardStop then
@@ -213,7 +270,9 @@ local function clearIntent(hardStop: any)
 	end
 end
 
-local function camBasis()
+local camBasis: any
+
+camBasis = function()
 	local look = Vector3.new(0, 0, -1)
 	local camera = Workspace.CurrentCamera
 	if camera ~= nil then
@@ -225,7 +284,34 @@ local function camBasis()
 	return look, Vector3.new(-look.Z, 0, look.X)
 end
 
-local function keysToward(worldDir: any, camLook: any, camRight: any)
+local shiftlockOn: any
+
+shiftlockOn = function()
+	local ok, behavior = pcall(function()
+		return UserInputService.MouseBehavior
+	end)
+	return ok and behavior == Enum.MouseBehavior.LockCenter
+end
+
+local flickBy: any
+
+flickBy = function(radians: any)
+	if math.abs(radians) < 0.001 then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	if camera ~= nil then
+		pcall(World.turnCamera, camera, radians)
+	end
+	local myChar = LocalPlayer.Character
+	if myChar ~= nil then
+		pcall(World.turnRoot, myChar, radians)
+	end
+end
+
+local keysToward: any
+
+keysToward = function(worldDir: any, camLook: any, camRight: any)
 	local keys = {}
 	local d = flat(worldDir)
 	if d.Magnitude < 0.01 then
@@ -263,7 +349,9 @@ local NUMERIC_STATS = {
 	"rewardCount", "lastReward", "updatedAt",
 }
 
-local function defaultStats()
+local defaultStats: any
+
+defaultStats = function()
 	return {
 		fights = 0,
 		wins = 0,
@@ -324,7 +412,9 @@ local renderConn = nil
 local apm = nil
 local lastApmLimit = nil
 
-local function resetSession()
+local resetSession: any
+
+resetSession = function()
 	rt.tracked = {}
 	rt.enemies = {}
 	rt.inFight = false
@@ -381,7 +471,8 @@ local aim = {
 -- ---------------------------------------------------------------------------
 -- Actions and skills
 -- ---------------------------------------------------------------------------
-local function currentMoveset()
+local currentMoveset: any
+currentMoveset = function()
 	local cfg = CONFIG.Fights and CONFIG.Fights.Moveset
 	if type(cfg) == "string" and cfg ~= "" and cfg ~= "Auto" then
 		return cfg
@@ -395,13 +486,17 @@ local function currentMoveset()
 	return "Generic"
 end
 
-local function skillCooldownOf(name: any)
+local skillCooldownOf: any
+
+skillCooldownOf = function(name: any)
 	local tableCfg = CONFIG.Fights and CONFIG.Fights.SkillCooldowns
 	local value = type(tableCfg) == "table" and tonumber(tableCfg[name]) or nil
 	return math.clamp(value or DEFAULT_SKILL_CD[name] or 15, 0.5, 90)
 end
 
-local function dashCooldownOf(slot: any)
+local dashCooldownOf: any
+
+dashCooldownOf = function(slot: any)
 	local f = CONFIG.Fights
 	if slot == "Side" then
 		return math.clamp(tonumber(f and f.SideDashCooldown) or DEFAULT_SIDE_CD, 0.2, 30)
@@ -409,31 +504,41 @@ local function dashCooldownOf(slot: any)
 	return math.clamp(tonumber(f and f.ForwardDashCooldown) or DEFAULT_FWD_CD, 0.5, 30)
 end
 
-local function markSkillUsed(name: any)
+local markSkillUsed: any
+
+markSkillUsed = function(name: any)
 	local now = nowFn()
 	rt.skillReadyAt[name] = now + skillCooldownOf(name)
 end
 
-local function markDashUsed(slot: any)
+local markDashUsed: any
+
+markDashUsed = function(slot: any)
 	local now = nowFn()
 	rt.dashReadyAt[slot] = now + dashCooldownOf(slot)
 end
 
-local function findRoot(character: any)
+local findRoot: any
+
+findRoot = function(character: any)
 	if character == nil then
 		return nil
 	end
 	return character:FindFirstChild("HumanoidRootPart")
 end
 
-local function findHumanoid(character: any)
+local findHumanoid: any
+
+findHumanoid = function(character: any)
 	if character == nil then
 		return nil
 	end
 	return character:FindFirstChildOfClass("Humanoid")
 end
 
-local function sampleEnemy()
+local sampleEnemy: any
+
+sampleEnemy = function()
 	local ch = rt.lockCharacter
 	if ch == nil or ch.Parent == nil then
 		return nil
@@ -483,7 +588,9 @@ local function sampleEnemy()
 	}
 end
 
-local function sampleMe()
+local sampleMe: any
+
+sampleMe = function()
 	local ch = LocalPlayer.Character
 	if ch == nil or ch.Parent == nil then
 		return nil
@@ -509,7 +616,9 @@ local function sampleMe()
 	}
 end
 
-local function dirFlat(fromPos: any, toPos: any)
+local dirFlat: any
+
+dirFlat = function(fromPos: any, toPos: any)
 	local d = flat(toPos - fromPos)
 	if d.Magnitude < 0.01 then
 		return Vector3.zero
@@ -523,7 +632,9 @@ end
 local PLANS: { any } = {}
 local PLAN_BY_ID: { [string]: any } = {}
 
-local function learnedTiming(name: any, minValue: any, maxValue: any)
+local learnedTiming: any
+
+learnedTiming = function(name: any, minValue: any, maxValue: any)
 	if CONFIG.Brain == nil or CONFIG.Brain.LearnFromMe ~= true then
 		return nil
 	end
@@ -541,7 +652,9 @@ local function learnedTiming(name: any, minValue: any, maxValue: any)
 	return math.clamp(value, minValue, maxValue)
 end
 
-local function restoreAutoRotate()
+local restoreAutoRotate: any
+
+restoreAutoRotate = function()
 	local lock = rt.autoRotateLock
 	if lock == nil then
 		return
@@ -555,7 +668,9 @@ local function restoreAutoRotate()
 	end
 end
 
-local function lockAutoRotate()
+local lockAutoRotate: any
+
+lockAutoRotate = function()
 	local me = sampleMe()
 	local hum = me ~= nil and me.humanoid or nil
 	if hum == nil then
@@ -572,7 +687,9 @@ local function lockAutoRotate()
 	end)
 end
 
-local function rotateToward(myChar: any, targetPos: any, maxTurn: any)
+local rotateToward: any
+
+rotateToward = function(myChar: any, targetPos: any, maxTurn: any)
 	if myChar == nil or targetPos == nil then
 		return
 	end
@@ -583,7 +700,9 @@ local function rotateToward(myChar: any, targetPos: any, maxTurn: any)
 	end
 end
 
-local function runApproach(guardUp: any, stopDist: any, timeout: any)
+local runApproach: any
+
+runApproach = function(guardUp: any, stopDist: any, timeout: any)
 	return function(ex: any)
 		local deadline = ex.now() + timeout
 		while ex.now() < deadline do
@@ -598,14 +717,18 @@ local function runApproach(guardUp: any, stopDist: any, timeout: any)
 			if en.flatDist <= stopDist or me.stunned then
 				break
 			end
+			ex.face(0.15)
+			ex.align(true)
 			ex.setWorldDir(en.dir, guardUp)
-			ex.wait(hRange(0.04, 0.07))
+			ex.wait(hRange(0.025, 0.045))
 		end
 		ex.stopMove()
 	end
 end
 
-local function runStrafeGuard(ex: any)
+local runStrafeGuard: any
+
+runStrafeGuard = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -613,7 +736,7 @@ local function runStrafeGuard(ex: any)
 	end
 	local dir = en.dir
 	local side = Vector3.new(-dir.Z, 0, dir.X) * (hChance(0.5) and 1 or -1)
-	local untilAt = ex.now() + hRange(0.28, 0.5)
+	local untilAt = ex.now() + hRange(0.24, 0.42)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -626,13 +749,15 @@ local function runStrafeGuard(ex: any)
 			break
 		end
 		ex.setWorldDir((side * 0.9 + en2.dir * 0.25).Unit, true)
-		ex.wait(hRange(0.04, 0.07))
+		ex.wait(hRange(0.025, 0.045))
 	end
 	ex.stopMove()
 end
 
-local function runRetreatGuard(ex: any)
-	local untilAt = ex.now() + hRange(0.32, 0.58)
+local runRetreatGuard: any
+
+runRetreatGuard = function(ex: any)
+	local untilAt = ex.now() + hRange(0.28, 0.48)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -645,13 +770,15 @@ local function runRetreatGuard(ex: any)
 			break
 		end
 		ex.setWorldDir(-en.dir, true)
-		ex.wait(hRange(0.04, 0.07))
+		ex.wait(hRange(0.025, 0.045))
 	end
 	ex.stopMove()
 end
 
-local function runBaitGuard(ex: any)
-	local untilAt = ex.now() + hRange(0.42, 0.78)
+local runBaitGuard: any
+
+runBaitGuard = function(ex: any)
+	local untilAt = ex.now() + hRange(0.36, 0.64)
 	while ex.now() < untilAt do
 		if ex.dead then
 			return
@@ -668,12 +795,14 @@ local function runBaitGuard(ex: any)
 		else
 			ex.guard(true)
 		end
-		ex.wait(hRange(0.04, 0.06))
+		ex.wait(hRange(0.025, 0.042))
 	end
 	ex.stopMove()
 end
 
-local function runKerDash(ex: any)
+local runKerDash: any
+
+runKerDash = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -682,7 +811,7 @@ local function runKerDash(ex: any)
 	ex.stopMove()
 	ex.face(0.22)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.07))
+	ex.wait(hRange(0.02, 0.04))
 	en = ex.enemy()
 	me = ex.me()
 	if en == nil or me == nil then
@@ -744,13 +873,15 @@ local function runKerDash(ex: any)
 				ex.setWorldDir(d2.Unit)
 			end
 		end
-		ex.wait(0.035)
+		ex.wait(0.022)
 	end
 	ex.stopMove()
 	ex.afterDashStrike()
 end
 
-local function runHookDash(ex: any)
+local runHookDash: any
+
+runHookDash = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -759,7 +890,7 @@ local function runHookDash(ex: any)
 	ex.stopMove()
 	ex.face(0.2)
 	ex.align(true)
-	ex.wait(hRange(0.03, 0.06))
+	ex.wait(hRange(0.018, 0.036))
 	en = ex.enemy()
 	me = ex.me()
 	if en == nil or me == nil then
@@ -797,13 +928,15 @@ local function runHookDash(ex: any)
 				ex.setWorldDir(d.Unit)
 			end
 		end
-		ex.wait(0.032)
+		ex.wait(0.02)
 	end
 	ex.stopMove()
 	ex.afterDashStrike()
 end
 
-local function runSideEvade(ex: any)
+local runSideEvade: any
+
+runSideEvade = function(ex: any)
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
@@ -816,7 +949,7 @@ local function runSideEvade(ex: any)
 	if not ex.beginDash("Side", side) then
 		return
 	end
-	ex.wait(hRange(0.07, 0.11))
+	ex.wait(hRange(0.045, 0.08))
 	if ex.dead then
 		return
 	end
@@ -825,11 +958,13 @@ local function runSideEvade(ex: any)
 		return
 	end
 	ex.setWorldDir((-en2.dir * 0.8 + side * 0.35).Unit, true)
-	ex.wait(hRange(0.14, 0.22))
+	ex.wait(hRange(0.11, 0.17))
 	ex.stopMove()
 end
 
-local function runM1Chain3(ex: any)
+local runM1Chain3: any
+
+runM1Chain3 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.45)
 	ex.align(true)
@@ -837,23 +972,31 @@ local function runM1Chain3(ex: any)
 	ex.m1Chain(3)
 end
 
-local function runM1Four(ex: any)
+local runM1Four: any
+
+runM1Four = function(ex: any)
 	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(3) then
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(3, { advance = true }) then
 		return
 	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stepIn(hRange(0.03, 0.05))
 	ex.strike({ retries = 0 })
 end
 
-local function runM1ThreeSkill(ex: any, skillName: any)
+local runM1ThreeSkill: any
+
+runM1ThreeSkill = function(ex: any, skillName: any)
 	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(3) then
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(3, { advance = true }) then
 		return
 	end
 	if ex.dead or not ex.canAct() then
@@ -864,15 +1007,17 @@ local function runM1ThreeSkill(ex: any, skillName: any)
 	if not ex.skill(skillName, 0.05, 0.09) then
 		return
 	end
-	ex.wait(hRange(0.12, 0.2))
+	ex.wait(hRange(0.1, 0.17))
 end
 
-local function runM1TwoSkill2(ex: any)
+local runM1TwoSkill2: any
+
+runM1TwoSkill2 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.5)
 	ex.align(true)
-	ex.wait(hRange(0.04, 0.075))
-	if not ex.m1Chain(2) then
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(2, { advance = true }) then
 		return
 	end
 	if ex.dead or not ex.canAct() then
@@ -883,10 +1028,12 @@ local function runM1TwoSkill2(ex: any)
 	if not ex.skill("LethalWhirlwind", 0.04, 0.08) then
 		return
 	end
-	ex.wait(hRange(0.12, 0.2))
+	ex.wait(hRange(0.1, 0.17))
 end
 
-local function learnedExtra(name: any, minValue: any, maxValue: any, overhead: any, floorValue: any, ceilingValue: any)
+local learnedExtra: any
+
+learnedExtra = function(name: any, minValue: any, maxValue: any, overhead: any, floorValue: any, ceilingValue: any)
 	local total = learnedTiming(name, minValue, maxValue)
 	if total == nil then
 		return nil
@@ -894,7 +1041,9 @@ local function learnedExtra(name: any, minValue: any, maxValue: any, overhead: a
 	return math.clamp(total - overhead, floorValue, ceilingValue)
 end
 
-local function waitSkillAfterUppercut(ex: any, skillName: any)
+local waitSkillAfterUppercut: any
+
+waitSkillAfterUppercut = function(ex: any, skillName: any)
 	if skillName == "FlowingWater" then
 		local learned = learnedExtra("upperS1", 0.16, 0.42, 0.15, 0.05, 0.26)
 		ex.wait(learned or hRange(0.20, 0.30))
@@ -904,7 +1053,9 @@ local function waitSkillAfterUppercut(ex: any, skillName: any)
 	end
 end
 
-local function runUppercutInto(ex: any, skillName: any)
+local runUppercutInto: any
+
+runUppercutInto = function(ex: any, skillName: any)
 	ex.stopMove()
 	ex.face(0.55)
 	ex.align(true)
@@ -933,7 +1084,9 @@ local function runUppercutInto(ex: any, skillName: any)
 	ex.wait(hRange(0.18, 0.28))
 end
 
-local function runUppercut112(ex: any)
+local runUppercut112: any
+
+runUppercut112 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.55)
 	ex.align(true)
@@ -981,7 +1134,9 @@ local function runUppercut112(ex: any)
 	end
 end
 
-local function runDownslam3(ex: any)
+local runDownslam3: any
+
+runDownslam3 = function(ex: any)
 	ex.stopMove()
 	ex.face(0.55)
 	ex.align(true)
@@ -1065,7 +1220,9 @@ local function runDownslam3(ex: any)
 	end
 end
 
-local function runCounterPrey(ex: any)
+local runCounterPrey: any
+
+runCounterPrey = function(ex: any)
 	local en = ex.enemy()
 	if en == nil then
 		return
@@ -1108,6 +1265,229 @@ local function runCounterPrey(ex: any)
 		end
 	end
 	ex.afterDashStrike()
+end
+
+local runTwistedTech: any
+
+runTwistedTech = function(ex: any)
+	ex.stopMove()
+	ex.face(1.0)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(4, { advance = true, fastLast = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	local learned = learnedTiming("twistedDashDelay", 0.02, 0.55)
+	local delay = learned or hRange(0.09, 0.14)
+	local leadTime = hRange(0.012, 0.025)
+	local clickAt = tonumber(ex.lastStrikeAt) or ex.now()
+	local waitLeft = clickAt + delay - leadTime - ex.now()
+	if waitLeft > 0.005 then
+		ex.wait(waitLeft)
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	local en = ex.enemy()
+	local me = ex.me()
+	if en == nil or me == nil then
+		return
+	end
+	local dir = dirFlat(me.position, en.position + en.velocity * 0.06)
+	if dir == Vector3.zero then
+		dir = en.dir
+	end
+	ex.face(0.8)
+	ex.align(true)
+	if not ex.beginDash("Forward", dir, leadTime) then
+		return
+	end
+	if ex.dead then
+		return
+	end
+	ex.face(0.7)
+	ex.align(true)
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	local e2 = ex.enemy()
+	if e2 == nil then
+		return
+	end
+	ex.face(0.45)
+	ex.align(true)
+	if e2.blocked and ex.slotReady("FlowingWater") then
+		ex.skill("FlowingWater", 0.025, 0.05)
+	else
+		ex.stepIn(hRange(0.025, 0.045))
+		ex.strike({ range = STRIKE_RANGE + 0.35, retries = 0 })
+	end
+end
+
+local runKyotoUnshift: any
+
+runKyotoUnshift = function(ex: any)
+	ex.stopMove()
+	ex.face(1.5)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.setShiftlock(false) then
+		return
+	end
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stopMove()
+	ex.face(1.6)
+	ex.align(true)
+	local sideKey = hChance(0.5) and A or D
+	local pressAt = ex.now()
+	local hold = hHold(0.035, 0.06)
+	Input.keyDown(SKILL_KEYS.FlowingWater, hold + 0.3)
+	markSkillUsed("FlowingWater")
+	ex.wait(hold)
+	Input.keyUp(SKILL_KEYS.FlowingWater)
+	if ex.dead then
+		return
+	end
+	ex.face(0.35)
+	Input.keyDown(sideKey, 3.4)
+	local learned = learnedTiming("kyotoCancel", 0.35, 2.9)
+	local total = learned or hRange(0.98, 1.22)
+	local fireAt = pressAt + total + hRange(-0.012, 0.012)
+	while ex.now() < fireAt do
+		if ex.dead or not ex.check() then
+			Input.keyUp(sideKey)
+			return
+		end
+		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
+	end
+	if ex.dead then
+		Input.keyUp(sideKey)
+		return
+	end
+	local chordHold = hHold(0.04, 0.065)
+	Input.keyDown(Q, chordHold + 0.3)
+	Input.keyDown(SKILL_KEYS.LethalWhirlwind, chordHold + 0.3)
+	ex.wait(chordHold)
+	Input.keyUp(Q)
+	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
+	Input.keyUp(sideKey)
+	markDashUsed("Side")
+	markSkillUsed("LethalWhirlwind")
+	ex.wait(hRange(0.09, 0.14))
+end
+
+local runKyotoShiftlock: any
+
+runKyotoShiftlock = function(ex: any)
+	ex.stopMove()
+	ex.face(1.5)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.setShiftlock(true) then
+		return
+	end
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stopMove()
+	ex.face(1.6)
+	ex.align(true)
+	local pressAt = ex.now()
+	local hold = hHold(0.035, 0.06)
+	Input.keyDown(SKILL_KEYS.FlowingWater, hold + 0.3)
+	markSkillUsed("FlowingWater")
+	ex.wait(hold)
+	Input.keyUp(SKILL_KEYS.FlowingWater)
+	if ex.dead then
+		return
+	end
+	ex.face(1.1)
+	local learned = learnedTiming("kyotoCancel", 0.35, 2.9)
+	local total = learned or hRange(0.98, 1.22)
+	local fireAt = pressAt + total + hRange(-0.012, 0.012)
+	while ex.now() < fireAt do
+		if ex.dead or not ex.check() then
+			return
+		end
+		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
+	end
+	if ex.dead then
+		return
+	end
+	local sign = hChance(0.5) and 1 or -1
+	local angle = sign * (math.pi * 0.5)
+	ex.face(0.7)
+	flickBy(angle)
+	local chordHold = hHold(0.035, 0.06)
+	Input.keyDown(Q, chordHold + 0.3)
+	Input.keyDown(SKILL_KEYS.LethalWhirlwind, chordHold + 0.3)
+	ex.wait(chordHold)
+	Input.keyUp(Q)
+	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
+	markDashUsed("Side")
+	markSkillUsed("LethalWhirlwind")
+	flickBy(-angle)
+	ex.wait(hRange(0.09, 0.14))
+end
+
+local runReverseKyoto: any
+
+runReverseKyoto = function(ex: any)
+	ex.stopMove()
+	ex.face(1.3)
+	ex.align(true)
+	ex.wait(hRange(0.02, 0.04))
+	if not ex.m1Chain(3, { advance = true }) then
+		return
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.stopMove()
+	ex.face(1.6)
+	ex.align(true)
+	local pressAt = ex.now()
+	local hold = hHold(0.035, 0.06)
+	Input.keyDown(SKILL_KEYS.LethalWhirlwind, hold + 0.3)
+	markSkillUsed("LethalWhirlwind")
+	ex.wait(hold)
+	Input.keyUp(SKILL_KEYS.LethalWhirlwind)
+	if ex.dead then
+		return
+	end
+	ex.face(1.2)
+	local learned = learnedTiming("reverseKyotoWait", 0.35, 2.85)
+	local total = learned or hRange(0.82, 1.02)
+	local fireAt = pressAt + total + hRange(-0.012, 0.012)
+	while ex.now() < fireAt do
+		if ex.dead or not ex.check() then
+			return
+		end
+		ex.wait(math.min(0.03, math.max(0.008, fireAt - ex.now())))
+	end
+	if ex.dead or not ex.canAct() then
+		return
+	end
+	ex.face(0.7)
+	ex.align(true)
+	if not ex.skill("FlowingWater", 0.02, 0.04) then
+		return
+	end
+	ex.wait(hRange(0.08, 0.13))
 end
 
 local PLAN_DEFS: { any } = {
@@ -1193,6 +1573,52 @@ local PLAN_DEFS: { any } = {
 		requirePressure = true,
 		dashSlots = { "Side" },
 		run = runSideEvade,
+	},
+	{
+		id = "twisted_tech",
+		name = "Twisted Tech",
+		role = "dash",
+		maxRange = 5.8,
+		maxTime = 4.4,
+		cost = 4,
+		tech = true,
+		dashSlots = { "Forward" },
+		run = runTwistedTech,
+	},
+	{
+		id = "kyoto_tech",
+		name = "Kyoto Tech (Unshiftlock)",
+		role = "skill",
+		maxRange = 5.8,
+		maxTime = 5.4,
+		cost = 4,
+		tech = true,
+		skills = { "FlowingWater", "LethalWhirlwind" },
+		dashSlots = { "Side" },
+		run = runKyotoUnshift,
+	},
+	{
+		id = "kyoto_shiftlock",
+		name = "Kyoto Tech (Shiftlock)",
+		role = "skill",
+		maxRange = 5.8,
+		maxTime = 5.4,
+		cost = 4,
+		tech = true,
+		skills = { "FlowingWater", "LethalWhirlwind" },
+		dashSlots = { "Side" },
+		run = runKyotoShiftlock,
+	},
+	{
+		id = "reverse_kyoto_tech",
+		name = "Reverse Kyoto Tech",
+		role = "combo",
+		maxRange = 5.8,
+		maxTime = 5.0,
+		cost = 4,
+		tech = true,
+		skills = { "LethalWhirlwind", "FlowingWater" },
+		run = runReverseKyoto,
 	},
 	{
 		id = "m1_chain_3",
@@ -1321,12 +1747,14 @@ end
 -- ---------------------------------------------------------------------------
 -- Executor helpers exposed to plans
 -- ---------------------------------------------------------------------------
-local function newExecutor(token: any, entry: any): any
-	local ex: any = {
+local newExecutor: any
+newExecutor = function(token: any, entry: any): any
+	local ex: {[string]: any} = {
 		token = token,
 		entry = entry,
 		dead = false,
 		deadline = nil,
+		lastStrikeAt = 0,
 	}
 	if entry ~= nil and entry.at ~= nil then
 		ex.deadline = entry.at + (tonumber(entry.maxTime) or 3.4)
@@ -1469,42 +1897,106 @@ local function newExecutor(token: any, entry: any): any
 			if hp0 == nil then
 				return false
 			end
-			local hold = hHold(opts.holdMin or 0.055, opts.holdMax or 0.10)
+			local hold = hHold(opts.holdMin or 0.04, opts.holdMax or 0.07)
 			local gap
-			local learnedGap = learnedTiming("m1Gap", 0.17, 0.38)
+			local learnedGap = learnedTiming("m1Gap", 0.12, 0.3)
 			if learnedGap ~= nil then
 				gap = learnedGap
 			else
-				gap = hRange(0.20, 0.28)
+				gap = hRange(0.16, 0.22)
 			end
 			local clickAt = nowFn()
+			ex.lastStrikeAt = clickAt
 			Input.click(hold)
 			if ex.entry ~= nil then
 				ex.entry.attempted = true
 			end
-			local timeout = opts.hitTimeout or math.min(0.42, math.max(0.24, gap + 0.14))
-			local hit = ex.pollDamage(hp0, timeout, 0.018)
+			local timeout = opts.hitTimeout or math.min(0.36, math.max(0.2, gap + 0.13))
+			local hit = ex.pollDamage(hp0, timeout, 0.014)
 			if hit then
+				if opts.noSettle then
+					ex.wait(hRange(0.004, 0.01))
+					return not ex.dead
+				end
 				local elapsed = nowFn() - clickAt
-				local settle = math.clamp(gap - elapsed, 0.02, 0.28)
-				ex.wait(settle + hRange(0, 0.016))
+				local settle = math.clamp(gap - elapsed, 0.018, 0.26)
+				ex.wait(settle + hRange(0, 0.012))
 				return not ex.dead
 			end
 			if attempt < attempts then
-				ex.wait(hRange(0.035, 0.065))
+				ex.wait(hRange(0.025, 0.05))
 			end
 		end
 		return false
 	end
 
+	function ex.stepIn(duration: any)
+		if ex.dead then
+			return
+		end
+		local en = sampleEnemy()
+		if en == nil then
+			return
+		end
+		if en.flatDist <= 3.25 or en.flatDist > STRIKE_RANGE + 0.8 then
+			return
+		end
+		local untilAt = nowFn() + (tonumber(duration) or 0.04)
+		while nowFn() < untilAt do
+			if ex.dead then
+				break
+			end
+			local e2 = sampleEnemy()
+			if e2 == nil or e2.flatDist <= 3.15 then
+				break
+			end
+			ex.setWorldDir(e2.dir, false)
+			ex.wait(0.016)
+		end
+		ex.stopMove()
+	end
+
 	function ex.m1Chain(count: any, opts: any)
 		count = math.floor(tonumber(count) or 1)
-		for _ = 1, count do
-			if not ex.strike(opts) then
+		local base = opts or {}
+		for i = 1, count do
+			if base.advance ~= false and i > 1 then
+				ex.stepIn(hRange(0.025, 0.045))
+			end
+			local stepOpts: any = {}
+			for key, value in pairs(base) do
+				stepOpts[key] = value
+			end
+			if i == count and base.fastLast == true then
+				stepOpts.noSettle = true
+			end
+			if not ex.strike(stepOpts) then
 				return false
 			end
 		end
 		return true
+	end
+
+	function ex.setShiftlock(on: any)
+		if ex.dead or not ex.check() then
+			return false
+		end
+		local want = on == true
+		if shiftlockOn() == want then
+			return true
+		end
+		local hold = hHold(0.04, 0.07)
+		Input.keyDown(LEFTSHIFT, hold + 0.3)
+		ex.wait(hold)
+		Input.keyUp(LEFTSHIFT)
+		local deadline = nowFn() + 0.12
+		while nowFn() < deadline do
+			if shiftlockOn() == want then
+				return true
+			end
+			ex.wait(0.012)
+		end
+		return shiftlockOn() == want
 	end
 
 	function ex.uppercutStrike()
@@ -1662,12 +2154,12 @@ local function newExecutor(token: any, entry: any): any
 		if not ex.canAct() then
 			return false
 		end
-		local hold = hHold(0.055, 0.095)
+		local hold = hHold(0.035, 0.06)
 		Input.keyDown(code, hold + 0.3)
+		markSkillUsed(name)
 		ex.wait(hold)
 		Input.keyUp(code)
-		markSkillUsed(name)
-		ex.wait(hRange(afterMin or 0.03, afterMax or 0.07))
+		ex.wait(hRange(afterMin or 0.015, afterMax or 0.035))
 		return true
 	end
 
@@ -1712,7 +2204,7 @@ local function newExecutor(token: any, entry: any): any
 		applyIntent()
 	end
 
-	function ex.beginDash(slot: any, worldDir: any)
+	function ex.beginDash(slot: any, worldDir: any, leadTime: any)
 		if ex.dead or not ex.check() then
 			return false
 		end
@@ -1730,16 +2222,20 @@ local function newExecutor(token: any, entry: any): any
 		end
 		guardDesired = false
 		applyIntent()
-		ex.wait(hRange(0.03, 0.055))
+		local lead = tonumber(leadTime)
+		if lead == nil then
+			lead = hRange(0.012, 0.025)
+		end
+		ex.wait(lead)
 		if ex.dead or not ex.check() then
 			return false
 		end
-		local hold = hHold(0.065, 0.105)
+		local hold = hHold(0.038, 0.065)
 		Input.keyDown(Q, hold + 0.3)
+		markDashUsed(slot)
 		ex.wait(hold)
 		Input.keyUp(Q)
-		markDashUsed(slot)
-		ex.wait(hRange(0.015, 0.035))
+		ex.wait(hRange(0.006, 0.016))
 		return true
 	end
 
@@ -1754,7 +2250,7 @@ local function newExecutor(token: any, entry: any): any
 				break
 			end
 			ex.setWorldDir(en.dir, guardUp == true)
-			ex.wait(hRange(0.035, 0.06))
+			ex.wait(hRange(0.022, 0.04))
 		end
 		ex.stopMove()
 	end
@@ -1803,14 +2299,14 @@ local function newExecutor(token: any, entry: any): any
 			if d2.Magnitude > 0.05 then
 				ex.setWorldDir(d2.Unit)
 			end
-			ex.wait(0.03)
+			ex.wait(0.018)
 		end
 		ex.stopMove()
 		return arrived
 	end
 
 	function ex.nudgeToward(duration: any, guardUp: any)
-		local untilAt = nowFn() + (tonumber(duration) or 0.12)
+		local untilAt = nowFn() + (tonumber(duration) or 0.1)
 		while nowFn() < untilAt do
 			if ex.dead or not ex.canAct() then
 				break
@@ -1820,7 +2316,7 @@ local function newExecutor(token: any, entry: any): any
 				break
 			end
 			ex.setWorldDir(en.dir, guardUp == true)
-			ex.wait(hRange(0.03, 0.05))
+			ex.wait(hRange(0.02, 0.035))
 		end
 		ex.stopMove()
 	end
@@ -1844,6 +2340,7 @@ local function newExecutor(token: any, entry: any): any
 		ex.stopMove()
 		ex.face(0.42)
 		ex.align(true)
+		ex.stepIn(hRange(0.02, 0.04))
 		if not ex.strike({ range = STRIKE_RANGE + 0.4, retries = 0 }) then
 			return
 		end
@@ -1857,7 +2354,7 @@ local function newExecutor(token: any, entry: any): any
 		if en.blocked and ex.slotReady("FlowingWater") then
 			ex.face(0.4)
 			ex.align(true)
-			ex.skill("FlowingWater", 0.04, 0.08)
+			ex.skill("FlowingWater", 0.025, 0.05)
 			return
 		end
 		ex.face(0.42)
@@ -1871,7 +2368,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Reward attribution and learning
 -- ---------------------------------------------------------------------------
-local function entryActive(e: any, now: any)
+local entryActive: any
+entryActive = function(e: any, now: any)
 	if e == nil then
 		return false
 	end
@@ -1881,7 +2379,9 @@ local function entryActive(e: any, now: any)
 	return now - e.endedAt <= TAIL_WINDOW
 end
 
-local function creditDealt(dmg: any, now: any)
+local creditDealt: any
+
+creditDealt = function(dmg: any, now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
 		if entryActive(e, now) and e.attempted then
@@ -1892,7 +2392,9 @@ local function creditDealt(dmg: any, now: any)
 	return nil
 end
 
-local function creditTaken(dmg: any, now: any)
+local creditTaken: any
+
+creditTaken = function(dmg: any, now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
 		if entryActive(e, now) then
@@ -1903,7 +2405,9 @@ local function creditTaken(dmg: any, now: any)
 	return nil
 end
 
-local function creditKill(now: any)
+local creditKill: any
+
+creditKill = function(now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
 		if entryActive(e, now) and e.attempted then
@@ -1919,7 +2423,9 @@ local function creditKill(now: any)
 	return nil
 end
 
-local function creditDeath(now: any)
+local creditDeath: any
+
+creditDeath = function(now: any)
 	local active = rt.activeEntry
 	if active ~= nil then
 		active.deaths += 1
@@ -1935,7 +2441,9 @@ local function creditDeath(now: any)
 	return nil
 end
 
-local function countContexts()
+local countContexts: any
+
+countContexts = function()
 	local total = 0
 	for _, cxt in pairs(bandit.contexts) do
 		if type(cxt) == "table" then
@@ -1950,19 +2458,9 @@ local function countContexts()
 	return total
 end
 
-local function ctxTotal(cxt: any)
-	local total = 0
-	if type(cxt) == "table" then
-		for _, entry in pairs(cxt) do
-			if type(entry) == "table" then
-				total += tonumber(entry.n) or 0
-			end
-		end
-	end
-	return total
-end
+local banditUpdate: any
 
-local function banditUpdate(ctxKey: any, planId: any, reward: any)
+banditUpdate = function(ctxKey: any, planId: any, reward: any)
 	if type(ctxKey) ~= "string" or ctxKey == "" or PLAN_BY_ID[planId] == nil then
 		return
 	end
@@ -1988,12 +2486,37 @@ local function banditUpdate(ctxKey: any, planId: any, reward: any)
 	stats.updatedAt = os.time()
 end
 
-local function settleEntry(e: any, now: any)
+local extrasCall: any
+
+extrasCall = function(name: any, ...: any): any
+	local extras = SSF.Extras
+	if type(extras) ~= "table" then
+		return nil
+	end
+	local fn = extras[name]
+	if type(fn) ~= "function" then
+		return nil
+	end
+	local ok, value = pcall(fn, ...)
+	if not ok then
+		return nil
+	end
+	return value
+end
+
+local settleEntry: any
+
+settleEntry = function(e: any, now: any)
+	if type(e) ~= "table" or e.settled then
+		return
+	end
+	e.settled = true
+	local dealt = e.dealt or 0
+	local taken = e.taken or 0
+	extrasCall("notePlanSettled", e.planId, dealt, taken)
 	if not state.training then
 		return
 	end
-	local dealt = e.dealt or 0
-	local taken = e.taken or 0
 	local kills = e.kills or 0
 	local deaths = e.deaths or 0
 	local aggressive = ATTACK_ROLES[e.role] == true
@@ -2015,24 +2538,47 @@ local function settleEntry(e: any, now: any)
 	banditUpdate(e.ctxKey, e.planId, reward)
 end
 
-local function flushTrail(now: any)
+local settleTrail: any
+
+settleTrail = function(now: any)
+	for _, e in ipairs(rt.trail) do
+		if type(e) == "table" and not e.settled then
+			settleEntry(e, now)
+		end
+	end
+	rt.trail = {}
+end
+
+local flushTrail: any
+
+flushTrail = function(now: any)
 	for i = #rt.trail, 1, -1 do
 		local e = rt.trail[i]
-		if e.endedAt ~= nil and now - e.endedAt > TAIL_WINDOW then
+		if type(e) == "table" and e.endedAt ~= nil and now - e.endedAt > TAIL_WINDOW then
 			settleEntry(e, now)
 			table.remove(rt.trail, i)
 		end
 	end
-	if #rt.trail > MAX_TRAIL then
-		local e = rt.trail[1]
-		if e ~= nil and e ~= rt.activeEntry then
-			settleEntry(e, now)
-			table.remove(rt.trail, 1)
+	while #rt.trail > MAX_TRAIL do
+		local removed = false
+		for i = 1, #rt.trail do
+			local e = rt.trail[i]
+			if e ~= rt.activeEntry then
+				settleEntry(e, now)
+				table.remove(rt.trail, i)
+				removed = true
+				break
+			end
+		end
+		if not removed then
+			break
 		end
 	end
 end
 
-local function finishEntry(now: any)
+local finishEntry: any
+
+finishEntry = function(now: any)
 	local e = rt.activeEntry
 	if e ~= nil and e.endedAt == nil then
 		e.endedAt = now
@@ -2040,7 +2586,9 @@ local function finishEntry(now: any)
 	rt.activeEntry = nil
 end
 
-local function noteCombat(now: any)
+local noteCombat: any
+
+noteCombat = function(now: any)
 	if not rt.inFight then
 		rt.inFight = true
 		rt.winRecorded = false
@@ -2051,7 +2599,9 @@ local function noteCombat(now: any)
 	rt.lastCombatAt = now
 end
 
-local function registerKill(now: any)
+local registerKill: any
+
+registerKill = function(now: any)
 	stats.kills += 1
 	creditKill(now)
 	if not rt.inFight then
@@ -2070,7 +2620,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Context, bias, selection
 -- ---------------------------------------------------------------------------
-local function buildContext(me: any, target: any, enemies: any)
+local buildContext: any
+buildContext = function(me: any, target: any, enemies: any)
 	local agg = math.clamp(tonumber(CONFIG.Fights.Aggression) or 0.55, 0, 1)
 	local style = tostring(CONFIG.Fights.Style or "Normal")
 	local now = nowFn()
@@ -2157,7 +2708,42 @@ local function buildContext(me: any, target: any, enemies: any)
 	return ctx
 end
 
-local function planEligible(plan: any, ctx: any, now: any)
+local trainingFocusActive: any
+
+trainingFocusActive = function()
+	local brainCfg = CONFIG.Brain
+	if brainCfg == nil or state.training ~= true then
+		return false
+	end
+	return brainCfg.LearnEverything == false
+end
+
+local planFocusAllowed: any
+
+planFocusAllowed = function(planId: any)
+	local brainCfg = CONFIG.Brain
+	if brainCfg == nil or brainCfg.LearnEverything ~= false then
+		return true
+	end
+	local categories = PLAN_CATEGORIES[planId]
+	if categories == nil then
+		return false
+	end
+	local trainTypes = brainCfg.TrainTypes
+	if type(trainTypes) ~= "table" then
+		return false
+	end
+	for _, category in ipairs(categories) do
+		if trainTypes[category] == true then
+			return true
+		end
+	end
+	return false
+end
+
+local planEligible: any
+
+planEligible = function(plan: any, ctx: any, now: any, skipRange: any)
 	local f = CONFIG.Fights
 	if f == nil then
 		return false
@@ -2169,6 +2755,9 @@ local function planEligible(plan: any, ctx: any, now: any)
 		return false
 	end
 	if plan.guard and f.GuardApproach == false then
+		return false
+	end
+	if plan.tech and f.UseTechs == false then
 		return false
 	end
 	if plan.needsSkills and f.UseSkills == false then
@@ -2204,13 +2793,15 @@ local function planEligible(plan: any, ctx: any, now: any)
 	if plan.requirePressure and not ctx.pressure then
 		return false
 	end
-	if ctx.distance < plan.minRange or ctx.distance > plan.maxRange then
+	if skipRange ~= true and (ctx.distance < plan.minRange or ctx.distance > plan.maxRange) then
 		return false
 	end
 	return true
 end
 
-local function planBias(plan: any, c: any)
+local planBias: any
+
+planBias = function(plan: any, c: any)
 	local agg = math.clamp(tonumber(c.agg) or 0.55, 0, 1)
 	local def = 1 - agg
 	if c.style == "Aggressive" then
@@ -2239,94 +2830,96 @@ local function planBias(plan: any, c: any)
 	if id == "guard_approach" or id == "approach" then
 		local guard = id == "guard_approach"
 		if d <= 5.6 then
-			b = 0.10 + 0.08 * agg
+			b = 0.04 + 0.05 * agg
 			if blocking then
-				b += 0.08
+				b += 0.05
 			end
 		elseif d <= 9.5 then
-			b = 0.95 + 0.18 * agg
+			b = 0.42 + 0.14 * agg
+			if guard then
+				b += 0.04 * def
+			end
 		elseif d <= 18 then
-			b = 1.05 + 0.18 * agg
+			b = 0.62 + 0.16 * agg
 		else
-			b = 1.25 + 0.18 * agg
+			b = 0.95 + 0.16 * agg
 		end
 		if guard then
-			b += 0.05 * def
 			if pressure then
-				b += 0.08
+				b += 0.06
 			end
 		elseif blocking then
-			b -= 0.12
+			b -= 0.10
 		end
 		if pressure and not guard then
-			b -= 0.08
+			b -= 0.06
 		end
 	elseif id == "strafe_guard" then
-		b = 0.10 + 0.20 * def
+		b = 0.06 + 0.12 * def
 		if blocking then
-			b += 0.12
+			b += 0.10
 		end
 		if stunned then
-			b -= 0.35
+			b -= 0.30
 		end
 		if pressure then
-			b += 0.08
+			b += 0.06
 		end
 	elseif id == "retreat_guard" then
-		b = 0.12 + 0.38 * def
+		b = 0.06 + 0.24 * def
 		if lowHp then
-			b += 0.40
+			b += 0.32
 		end
 		if c.crowd then
-			b += 0.25
+			b += 0.18
 		end
 		if enemyLow and not lowHp then
-			b -= 0.30
+			b -= 0.26
 		end
 		if stunned then
 			b -= 0.40
 		end
 	elseif id == "bait_guard" then
-		b = 0.08 + 0.14 * def
+		b = 0.04 + 0.08 * def
 		if blocking then
-			b += 0.22
+			b += 0.16
 		end
 		if pressure then
-			b += 0.10
+			b += 0.08
 		end
 		if stunned then
 			b -= 0.50
 		end
 		if enemyLow then
-			b -= 0.20
+			b -= 0.15
 		end
 	elseif id == "ker_dash" then
-		b = 0.40 + 0.22 * agg
-		if blocking then
-			b += 0.18
-		end
-		if stunned then
-			b -= 0.20
-		end
-		if d <= 5.6 then
-			b -= 0.20
-		end
-	elseif id == "hook_dash" then
-		b = 0.38 + 0.22 * agg
+		b = 0.86 + 0.26 * agg
 		if blocking then
 			b += 0.22
+		end
+		if stunned then
+			b -= 0.18
+		end
+		if d <= 5.6 then
+			b -= 0.22
+		end
+	elseif id == "hook_dash" then
+		b = 0.82 + 0.26 * agg
+		if blocking then
+			b += 0.25
 		end
 		if pressure then
 			b += 0.12
 		end
 		if stunned then
-			b -= 0.40
+			b -= 0.32
 		end
 		if enemyLow then
 			b += 0.08
 		end
 	elseif id == "side_evade" then
-		b = 0.32 + 0.22 * def
+		b = 0.38 + 0.2 * def
 		if pressure then
 			b += 0.25
 		end
@@ -2342,30 +2935,86 @@ local function planBias(plan: any, c: any)
 		if stunned then
 			b -= 0.50
 		end
-	elseif id == "m1_chain_3" then
-		b = 0.46 + 0.15 * agg
+	elseif id == "twisted_tech" then
+		b = 1.02 + 0.2 * agg
 		if blocking then
-			b -= 0.35
+			b += 0.16
+		end
+		if stunned then
+			b += 0.06
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b -= 0.55
+		end
+	elseif id == "kyoto_tech" then
+		b = 0.94 + 0.16 * agg
+		if blocking then
+			b += 0.20
+		end
+		if stunned then
+			b += 0.05
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b -= 0.45
+		end
+	elseif id == "kyoto_shiftlock" then
+		b = 0.90 + 0.16 * agg
+		if blocking then
+			b += 0.20
+		end
+		if stunned then
+			b += 0.05
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b -= 0.45
+		end
+	elseif id == "reverse_kyoto_tech" then
+		b = 0.96 + 0.16 * agg
+		if blocking then
+			b += 0.12
+		end
+		if stunned then
+			b += 0.08
+		end
+		if enemyLow then
+			b += 0.08
+		end
+		if airborne then
+			b += 0.22
+		end
+	elseif id == "m1_chain_3" then
+		b = 0.68 + 0.15 * agg
+		if blocking then
+			b -= 0.28
 		end
 		if enemyLow then
 			b += 0.08
 		end
 		if stunned then
-			b += 0.05
+			b += 0.06
 		end
 	elseif id == "m1_four" then
-		b = 0.50 + 0.15 * agg
+		b = 0.74 + 0.15 * agg
 		if enemyLow then
-			b += 0.15
+			b += 0.12
 		end
 		if blocking then
-			b -= 0.35
+			b -= 0.28
 		end
 		if stunned then
-			b += 0.05
+			b += 0.06
 		end
 	elseif id == "m1_3_1" then
-		b = 0.73 + 0.18 * agg
+		b = 0.88 + 0.16 * agg
 		if blocking then
 			b += 0.05
 		end
@@ -2376,18 +3025,18 @@ local function planBias(plan: any, c: any)
 			b += 0.05
 		end
 	elseif id == "m1_2_2" then
-		b = 0.69 + 0.18 * agg
+		b = 0.86 + 0.16 * agg
 		if stunned then
 			b += 0.10
 		end
 		if blocking then
-			b -= 0.35
+			b -= 0.28
 		end
 		if enemyLow then
 			b += 0.05
 		end
 	elseif id == "m1_3_grasp" then
-		b = 0.81 + 0.18 * agg
+		b = 0.92 + 0.16 * agg
 		if stunned then
 			b += 0.12
 		end
@@ -2477,7 +3126,9 @@ local function planBias(plan: any, c: any)
 	return b
 end
 
-local function ucbScore(entry: any, totalN: any, c: any)
+local ucbScore: any
+
+ucbScore = function(entry: any, totalN: any, c: any)
 	local n = 0
 	local mean = 0
 	if type(entry) == "table" then
@@ -2491,7 +3142,9 @@ local function ucbScore(entry: any, totalN: any, c: any)
 	return mean + c * math.sqrt(logTerm / n)
 end
 
-local function learnedBonus(plan: any)
+local learnedBonus: any
+
+learnedBonus = function(plan: any)
 	if CONFIG.Brain == nil or CONFIG.Brain.LearnFromMe ~= true then
 		return 0
 	end
@@ -2506,7 +3159,29 @@ local function learnedBonus(plan: any)
 	return weight * math.clamp(bonus, 0, 1)
 end
 
-local function eligibleTotalN(cxt: any, eligible: any)
+local adaptBonus: any
+
+adaptBonus = function(planId: any, ctx: any): number
+	local bonus = extrasCall("adaptBias", planId, ctx)
+	if type(bonus) ~= "number" or bonus ~= bonus then
+		return 0
+	end
+	return math.clamp(bonus, -0.6, 0.6)
+end
+
+local practiceTargetId: any
+
+practiceTargetId = function(): any
+	local id = extrasCall("practiceTarget")
+	if type(id) == "string" and PLAN_BY_ID[id] ~= nil then
+		return id
+	end
+	return nil
+end
+
+local eligibleTotalN: any
+
+eligibleTotalN = function(cxt: any, eligible: any)
 	local total = 0
 	if type(cxt) ~= "table" then
 		return 0
@@ -2520,18 +3195,63 @@ local function eligibleTotalN(cxt: any, eligible: any)
 	return total
 end
 
-local function selectPlan(ctx: any, now: any)
+local selectPlan: any
+
+selectPlan = function(ctx: any, now: any)
+	local practiceId = practiceTargetId()
+	if practiceId ~= nil then
+		local targetPlan = PLAN_BY_ID[practiceId]
+		if targetPlan ~= nil and planEligible(targetPlan, ctx, now) then
+			return targetPlan
+		end
+		local bestUtility = nil
+		local bestUtilityBias = -math.huge
+		for _, plan in ipairs(PLANS) do
+			if UTILITY_PLANS[plan.id] == true and planEligible(plan, ctx, now) then
+				local bias = planBias(plan, ctx)
+				if bias > bestUtilityBias then
+					bestUtilityBias = bias
+					bestUtility = plan
+				end
+			end
+		end
+		return bestUtility
+	end
 	local eligible = {}
 	local biases = {}
 	local pool = {}
+	local focusOn = trainingFocusActive()
+	local fallback = {}
 	for _, plan in ipairs(PLANS) do
 		if planEligible(plan, ctx, now) then
-			eligible[#eligible + 1] = plan
+			local allowed = not focusOn or planFocusAllowed(plan.id)
+			if allowed then
+				eligible[#eligible + 1] = plan
+				local bias = planBias(plan, ctx)
+				biases[plan.id] = bias
+				if bias >= 0.1 then
+					pool[#pool + 1] = plan
+				end
+			elseif focusOn and UTILITY_PLANS[plan.id] == true then
+				fallback[#fallback + 1] = plan
+			end
+		elseif focusOn and UTILITY_PLANS[plan.id] == true and planEligible(plan, ctx, now, true) then
+			fallback[#fallback + 1] = plan
+		end
+	end
+	if #eligible == 0 and focusOn and #fallback > 0 then
+		local bestFallback = nil
+		local bestFallbackBias = -math.huge
+		for _, plan in ipairs(fallback) do
 			local bias = planBias(plan, ctx)
 			biases[plan.id] = bias
-			if bias >= 0.1 then
-				pool[#pool + 1] = plan
+			if bias > bestFallbackBias then
+				bestFallbackBias = bias
+				bestFallback = plan
 			end
+		end
+		if bestFallback ~= nil then
+			return bestFallback
 		end
 	end
 	local count = #eligible
@@ -2562,7 +3282,7 @@ local function selectPlan(ctx: any, now: any)
 		if type(cxt) == "table" then
 			entry = cxt[plan.id]
 		end
-		local score = ucbScore(entry, totalN, c) + (biases[plan.id] or 0) + learnedBonus(plan) + hRange(-0.01, 0.01)
+		local score = ucbScore(entry, totalN, c) + (biases[plan.id] or 0) + learnedBonus(plan) + adaptBonus(plan.id, ctx) + hRange(-0.01, 0.01)
 		if score > bestScore then
 			bestScore = score
 			bestPlan = plan
@@ -2574,7 +3294,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Target resolution
 -- ---------------------------------------------------------------------------
-local function safeMe()
+local safeMe: any
+safeMe = function()
 	local ok, me = pcall(World.me)
 	if ok and type(me) == "table" then
 		return me
@@ -2582,7 +3303,9 @@ local function safeMe()
 	return nil
 end
 
-local function safeEnemies()
+local safeEnemies: any
+
+safeEnemies = function()
 	local ok, list = pcall(World.enemies)
 	if ok and type(list) == "table" then
 		return list
@@ -2590,21 +3313,27 @@ local function safeEnemies()
 	return {}
 end
 
-local function targetMode()
+local targetMode: any
+
+targetMode = function()
 	if CONFIG.Fights ~= nil and CONFIG.Fights.TargetMode == "Target" then
 		return "Target"
 	end
 	return "Auto"
 end
 
-local function targetKey()
+local targetKey: any
+
+targetKey = function()
 	if CONFIG.Fights ~= nil then
 		return tostring(CONFIG.Fights.TargetKey or "")
 	end
 	return ""
 end
 
-local function resolveTargetInfo(preferStunned: any)
+local resolveTargetInfo: any
+
+resolveTargetInfo = function(preferStunned: any)
 	local mode = targetMode()
 	local key = mode == "Target" and targetKey() or ""
 	if mode == "Target" then
@@ -2631,14 +3360,18 @@ local function resolveTargetInfo(preferStunned: any)
 	return nil, mode, key
 end
 
-local function currentContext()
+local currentContext: any
+
+currentContext = function()
 	local me = safeMe()
 	local target = resolveTargetInfo(true)
 	local enemies = safeEnemies()
 	return buildContext(me, target, enemies)
 end
 
-local function cancelPlan(now: any, releaseKeys: any)
+local cancelPlan: any
+
+cancelPlan = function(now: any, releaseKeys: any)
 	restoreAutoRotate()
 	state.gen += 1
 	rt.runner = nil
@@ -2648,7 +3381,9 @@ local function cancelPlan(now: any, releaseKeys: any)
 	rt.faceUntil = 0
 end
 
-local function decide(now: any)
+local decide: any
+
+decide = function(now: any)
 	local me = safeMe()
 	if me == nil or me.alive ~= true then
 		rt.lastTargetName = "none"
@@ -2710,11 +3445,14 @@ local function decide(now: any)
 	return plan, ctx
 end
 
-local function launchPlan(plan: any, ctx: any, now: any)
+local launchPlan: any
+
+launchPlan = function(plan: any, ctx: any, now: any)
 	state.gen += 1
 	local token = state.gen
 	rt.active = plan
 	stats.lastPlan = plan.id
+	extrasCall("notePlanLaunched", plan.id)
 	local entry = {
 		planId = plan.id,
 		ctxKey = ctx.key,
@@ -2731,7 +3469,10 @@ local function launchPlan(plan: any, ctx: any, now: any)
 	rt.trail[#rt.trail + 1] = entry
 	rt.activeEntry = entry
 	if #rt.trail > MAX_TRAIL then
-		table.remove(rt.trail, 1)
+		local evicted = table.remove(rt.trail, 1)
+		if evicted ~= nil and evicted ~= rt.activeEntry then
+			settleEntry(evicted, now)
+		end
 	end
 	local co = coroutine.create(function()
 		plan.run(newExecutor(token, entry))
@@ -2739,7 +3480,9 @@ local function launchPlan(plan: any, ctx: any, now: any)
 	rt.runner = { co = co, token = token, wakeAt = now }
 end
 
-local function resumeRunner(now: any)
+local resumeRunner: any
+
+resumeRunner = function(now: any)
 	local r = rt.runner
 	if r == nil then
 		return
@@ -2752,7 +3495,7 @@ local function resumeRunner(now: any)
 	if not ok then
 		pcall(warn, "SigmaAndSkibidiFights brain runner error: " .. tostring(wakeAt))
 		cancelPlan(now, true)
-		rt.nextDecisionAt = now + hRange(0.08, 0.16)
+		rt.nextDecisionAt = now + hRange(0.05, 0.1)
 		return
 	end
 	if coroutine.status(r.co) == "dead" then
@@ -2760,7 +3503,7 @@ local function resumeRunner(now: any)
 		rt.active = nil
 		finishEntry(now)
 		clearIntent(false)
-		rt.nextDecisionAt = now + hRange(0.03, 0.08)
+		rt.nextDecisionAt = now + hRange(0.012, 0.035)
 	else
 		r.wakeAt = tonumber(wakeAt) or now
 	end
@@ -2769,7 +3512,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Perception and session bookkeeping
 -- ---------------------------------------------------------------------------
-local function perception(now: any)
+local perception: any
+perception = function(now: any)
 	local me = safeMe()
 	local enemies = safeEnemies()
 	rt.enemies = enemies
@@ -2870,7 +3614,9 @@ local function perception(now: any)
 	end
 end
 
-local function ensureApm(limit: any)
+local ensureApm: any
+
+ensureApm = function(limit: any)
 	if apm ~= nil then
 		return
 	end
@@ -2886,7 +3632,9 @@ local function ensureApm(limit: any)
 	end
 end
 
-local function syncConfig()
+local syncConfig: any
+
+syncConfig = function()
 	local brainCfg = CONFIG.Brain
 	if brainCfg == nil then
 		return
@@ -2911,7 +3659,9 @@ local function syncConfig()
 	end
 end
 
-local function onHeartbeat(dt: any)
+local onHeartbeat: any
+
+onHeartbeat = function(dt: any)
 	local now = nowFn()
 	dt = tonumber(dt) or 0
 	if dt < 0 then
@@ -2924,6 +3674,7 @@ local function onHeartbeat(dt: any)
 	if not enabled then
 		if rt.sessionActive or rt.runner ~= nil or rt.active ~= nil or #rt.trail > 0 or next(desired) ~= nil or guardDesired then
 			cancelPlan(now, true)
+			settleTrail(now)
 			resetSession()
 			if dirty then
 				Brain.save()
@@ -2990,7 +3741,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Aim tick (RenderStepped): human facing with lag, glances, slight overshoot
 -- ---------------------------------------------------------------------------
-local function legacyAimTick(step: any)
+local legacyAimTick: any
+legacyAimTick = function(step: any)
 	local target = rt.lockCharacter
 	if target == nil or target.Parent == nil then
 		return
@@ -3031,7 +3783,9 @@ local function legacyAimTick(step: any)
 	pcall(World.rotateRootToward, myChar, targetPos, 22 * step)
 end
 
-local function aimTick(dt: any)
+local aimTick: any
+
+aimTick = function(dt: any)
 	if not state.started then
 		return
 	end
@@ -3166,7 +3920,8 @@ end
 -- ---------------------------------------------------------------------------
 -- Persistence
 -- ---------------------------------------------------------------------------
-local function fsFunction(name: any)
+local fsFunction: any
+fsFunction = function(name: any)
 	local ok, fn = pcall(function()
 		local env = _G
 		if type(env) == "table" then
@@ -3192,11 +3947,34 @@ local function fsFunction(name: any)
 	return nil
 end
 
-local function buildPayload()
+local copyContexts: any
+
+copyContexts = function(source: any): any
+	local out = {}
+	if type(source) ~= "table" then
+		return out
+	end
+	for key, plans in pairs(source) do
+		if type(key) == "string" and type(plans) == "table" then
+			local planCopy = {}
+			for planId, entry in pairs(plans) do
+				if type(planId) == "string" and type(entry) == "table" then
+					planCopy[planId] = { n = entry.n, mean = entry.mean }
+				end
+			end
+			out[key] = planCopy
+		end
+	end
+	return out
+end
+
+local buildPayload: any
+
+buildPayload = function()
 	return {
 		version = 2,
 		updatedAt = os.time(),
-		contexts = bandit.contexts,
+		contexts = copyContexts(bandit.contexts),
 		stats = {
 			fights = stats.fights,
 			wins = stats.wins,
@@ -3215,47 +3993,56 @@ local function buildPayload()
 	}
 end
 
-local function applyLoaded(decoded: any)
-	if type(decoded) ~= "table" then
-		return false
-	end
+local cleanContexts: any
+
+cleanContexts = function(rawContexts: any): (any, number)
 	local newContexts = {}
-	local rawContexts = decoded.contexts
-	if type(rawContexts) == "table" then
-		local contextCount = 0
-		for key, plans in pairs(rawContexts) do
-			if contextCount >= MAX_CONTEXTS then
-				break
-			end
-			if type(key) == "string" and #key > 0 and #key <= 24 and type(plans) == "table" then
-				local clean = {}
-				local any = false
-				for planId, entry in pairs(plans) do
-					if type(planId) == "string" and PLAN_BY_ID[planId] ~= nil and type(entry) == "table" then
-						local n = tonumber(entry.n)
-						local mean = tonumber(entry.mean)
-						if n ~= nil and mean ~= nil and n == n and mean == mean and n > 0 then
-							n = math.floor(n)
-							if n > 100000000 then
-								n = 100000000
-							end
-							if mean > 100000 then
-								mean = 100000
-							elseif mean < -100000 then
-								mean = -100000
-							end
-							clean[planId] = { n = n, mean = mean }
-							any = true
+	local contextCount = 0
+	if type(rawContexts) ~= "table" then
+		return newContexts, 0
+	end
+	for key, plans in pairs(rawContexts) do
+		if contextCount >= MAX_CONTEXTS then
+			break
+		end
+		if type(key) == "string" and #key > 0 and #key <= 24 and type(plans) == "table" then
+			local clean = {}
+			local any = false
+			for planId, entry in pairs(plans) do
+				if type(planId) == "string" and PLAN_BY_ID[planId] ~= nil and type(entry) == "table" then
+					local n = tonumber(entry.n)
+					local mean = tonumber(entry.mean)
+					if n ~= nil and mean ~= nil and n == n and mean == mean and n > 0 then
+						n = math.floor(n)
+						if n > 100000000 then
+							n = 100000000
 						end
+						if mean > 100000 then
+							mean = 100000
+						elseif mean < -100000 then
+							mean = -100000
+						end
+						clean[planId] = { n = n, mean = mean }
+						any = true
 					end
 				end
-				if any then
-					newContexts[key] = clean
-					contextCount += 1
-				end
+			end
+			if any then
+				newContexts[key] = clean
+				contextCount += 1
 			end
 		end
 	end
+	return newContexts, contextCount
+end
+
+local applyLoaded: any
+
+applyLoaded = function(decoded: any)
+	if type(decoded) ~= "table" then
+		return false
+	end
+	local newContexts = cleanContexts(decoded.contexts)
 	local newStats = defaultStats()
 	local rawStats = decoded.stats
 	if type(rawStats) == "table" then
@@ -3293,7 +4080,9 @@ local function applyLoaded(decoded: any)
 	return true
 end
 
-local function readSave(path: any)
+local readSave: any
+
+readSave = function(path: any)
 	local readFn = fsFunction("readfile")
 	if readFn == nil then
 		return nil
@@ -3352,6 +4141,7 @@ function Brain.stop()
 		CONFIG.Fights.Enabled = false
 	end
 	cancelPlan(now, true)
+	settleTrail(now)
 	resetSession()
 	aim.character = nil
 	rt.uiAcc = 0
@@ -3372,6 +4162,7 @@ function Brain.setEnabled(value: any)
 	else
 		local now = nowFn()
 		cancelPlan(now, true)
+		settleTrail(now)
 		resetSession()
 		if dirty then
 			Brain.save()
@@ -3421,13 +4212,15 @@ function Brain.setTargetMode(mode: any, key: any, label: any)
 end
 
 function Brain.resetLearning()
-	cancelPlan(nowFn(), true)
+	local now = nowFn()
+	cancelPlan(now, true)
+	settleTrail(now)
 	resetSession()
 	bandit.contexts = {}
 	stats = defaultStats()
 	updatesSinceSave = 0
 	dirty = true
-	Brain.save()
+	return Brain.save()
 end
 
 function Brain.save()
@@ -3471,6 +4264,113 @@ function Brain.load()
 	return changed
 end
 
+function Brain.exportPolicy()
+	return {
+		format = "ssf-brain-policy",
+		version = 1,
+		exportedAt = os.time(),
+		source = SSF.Name,
+		scriptVersion = SSF.Version,
+		payload = buildPayload(),
+	}
+end
+
+local policyPayload: any
+
+policyPayload = function(decoded: any)
+	if type(decoded) ~= "table" then
+		return nil
+	end
+	local payload = decoded
+	if decoded.format == "ssf-brain-policy" then
+		if decoded.version ~= nil and tonumber(decoded.version) ~= 1 then
+			return nil
+		end
+		payload = decoded.payload
+	end
+	if type(payload) ~= "table" or tonumber(payload.version) ~= 2 then
+		return nil
+	end
+	if type(payload.contexts) ~= "table" or type(payload.stats) ~= "table" then
+		return nil
+	end
+	local rawContexts = 0
+	for _ in pairs(payload.contexts) do
+		rawContexts += 1
+	end
+	if rawContexts > 0 then
+		local _, validContexts = cleanContexts(payload.contexts)
+		if validContexts == 0 then
+			return nil
+		end
+	end
+	return payload
+end
+
+local mergePolicy: any
+
+mergePolicy = function(payload: any): (number, number, number)
+	local incoming, incomingCount = cleanContexts(payload.contexts)
+	local addedContexts = 0
+	local mergedPlans = 0
+	for key, plans in pairs(incoming) do
+		local target = bandit.contexts[key]
+		if type(target) ~= "table" then
+			if countContexts() < MAX_CONTEXTS then
+				bandit.contexts[key] = plans
+				addedContexts += 1
+				for _ in pairs(plans) do
+					mergedPlans += 1
+				end
+			end
+		else
+			for planId, entry in pairs(plans) do
+				local existing = target[planId]
+				local nIn = tonumber(entry.n) or 0
+				local mIn = tonumber(entry.mean) or 0
+				if type(existing) == "table" then
+					local nOld = tonumber(existing.n) or 0
+					local mOld = tonumber(existing.mean) or 0
+					local total = nOld + nIn
+					if total > 0 then
+						local weighted = (nOld * mOld + nIn * mIn) / total
+						existing.mean = math.clamp(weighted, -100000, 100000)
+						existing.n = math.min(100000000, total)
+					end
+				else
+					target[planId] = { n = math.min(100000000, math.floor(nIn)), mean = math.clamp(mIn, -100000, 100000) }
+				end
+				mergedPlans += 1
+			end
+		end
+	end
+	return addedContexts, mergedPlans, incomingCount
+end
+
+function Brain.importPolicy(decoded: any, mode: any): (boolean, string)
+	local payload = policyPayload(decoded)
+	if payload == nil then
+		return false, "Invalid shared brain data."
+	end
+	if mode == "replace" then
+		if not applyLoaded(payload) then
+			return false, "Shared brain data could not be loaded."
+		end
+		dirty = true
+		updatesSinceSave = 0
+		Brain.save()
+		return true, string.format("Replaced learned policy (%d contexts).", countContexts())
+	end
+	local addedContexts, mergedPlans, incomingCount = mergePolicy(payload)
+	if incomingCount == 0 or mergedPlans == 0 then
+		return false, "Shared brain has no learned entries."
+	end
+	dirty = true
+	updatesSinceSave = 0
+	Brain.save()
+	return true, string.format("Merged %d new contexts and %d plan entries.", addedContexts, mergedPlans)
+end
+
 function Brain.isBusy()
 	return rt.runner ~= nil or rt.active ~= nil
 end
@@ -3509,9 +4409,22 @@ function Brain.getPlanScores()
 	local now = nowFn()
 	local ctx = currentContext()
 	local cxt = bandit.contexts[ctx.key]
-	local totalN = ctxTotal(cxt)
 	local c = math.clamp(tonumber(CONFIG.Brain.Exploration) or 0.06, 0, 3)
+	local practiceId = practiceTargetId()
+	local practicePlan = practiceId ~= nil and PLAN_BY_ID[practiceId] or nil
+	local practiceUsable = practicePlan ~= nil and planEligible(practicePlan, ctx, now)
+	local focusOn = practiceId == nil and trainingFocusActive()
+	local anyFocusedEligible = false
+	if focusOn then
+		for _, plan in ipairs(PLANS) do
+			if planFocusAllowed(plan.id) and planEligible(plan, ctx, now) then
+				anyFocusedEligible = true
+				break
+			end
+		end
+	end
 	local out = {}
+	local eligiblePlans = {}
 	for _, plan in ipairs(PLANS) do
 		local entry = nil
 		if type(cxt) == "table" then
@@ -3523,14 +4436,43 @@ function Brain.getPlanScores()
 			plays = tonumber(entry.n) or 0
 			mean = tonumber(entry.mean) or 0
 		end
+		local baseEligible = planEligible(plan, ctx, now)
+		local eligible = baseEligible
+		if practiceId ~= nil then
+			if plan.id == practiceId then
+				eligible = baseEligible
+			elseif UTILITY_PLANS[plan.id] == true and not practiceUsable then
+				eligible = planEligible(plan, ctx, now)
+			else
+				eligible = false
+			end
+		elseif focusOn then
+			if planFocusAllowed(plan.id) then
+				eligible = baseEligible
+			elseif UTILITY_PLANS[plan.id] == true and not anyFocusedEligible then
+				eligible = planEligible(plan, ctx, now, true)
+			else
+				eligible = false
+			end
+		end
+		if eligible then
+			eligiblePlans[#eligiblePlans + 1] = plan
+		end
 		out[#out + 1] = {
 			id = plan.id,
 			name = plan.name,
 			plays = plays,
 			mean = mean,
-			ucb = ucbScore(entry, totalN, c),
-			eligible = planEligible(plan, ctx, now),
+			eligible = eligible,
 		}
+	end
+	local totalN = eligibleTotalN(cxt, eligiblePlans)
+	for _, row in ipairs(out) do
+		local entry = nil
+		if type(cxt) == "table" then
+			entry = cxt[row.id]
+		end
+		row.ucb = ucbScore(entry, totalN, c)
 	end
 	return out
 end

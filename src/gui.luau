@@ -1,7 +1,7 @@
 -- Gui: blackflash-style control panel for SigmaAndSkibidi Fights
 local Gui: any = {}
 
-local PAL: any = {
+local PAL: {[string]: any} = {
 	Base = Color3.fromRGB(8, 9, 12),
 	BaseDeep = Color3.fromRGB(5, 6, 8),
 	Surface = Color3.fromRGB(15, 17, 22),
@@ -44,7 +44,9 @@ local RAJDHANI = (function(): Enum.Font?
 	return nil
 end)()
 
-local function resolveFont(marker: string): (Enum.Font, Enum.FontWeight?)
+local resolveFont: any
+
+resolveFont = function(marker: string): (Enum.Font, Enum.FontWeight?)
 	if RAJDHANI ~= nil then
 		if marker == FONT_HEAD then
 			return RAJDHANI, Enum.FontWeight.SemiBold
@@ -68,8 +70,8 @@ local TWEEN_MED = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection
 local TWEEN_PAGE = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 local TWEEN_NAV = TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 
-local PAGE_ORDER = { home = 1, main = 2, block = 3, brain = 4, settings = 5 }
-local PAGE_Y = { home = 42, main = 92, block = 142, brain = 192, settings = 242 }
+local PAGE_ORDER = { home = 1, main = 2, block = 3, brain = 4, extras = 5, settings = 6 }
+local PAGE_Y = { home = 32, main = 74, block = 116, brain = 158, extras = 200, settings = 242 }
 
 local KEY_LABELS = {
 	MouseButton1 = "LMB",
@@ -106,7 +108,9 @@ local RESERVED_KEYS = {
 	[Enum.KeyCode.RightShift] = true,
 }
 
-local function keyLabel(name: any): string
+local keyLabel: any
+
+keyLabel = function(name: any): string
 	if type(name) ~= "string" or name == "" then
 		return "--"
 	end
@@ -117,11 +121,15 @@ local function keyLabel(name: any): string
 	return name
 end
 
-local function targetName(target: string): string
+local targetName: any
+
+targetName = function(target: string): string
 	return TARGET_NAMES[target] or target
 end
 
-local function pingMilliseconds(): number
+local pingMilliseconds: any
+
+pingMilliseconds = function(): number
 	local pingItem: any = nil
 	local okStats, perf = pcall(function()
 		return (Stats :: any).PerformanceStats
@@ -143,7 +151,9 @@ local function pingMilliseconds(): number
 	return 0
 end
 
-local function pingColor(ms: number): Color3
+local pingColor: any
+
+pingColor = function(ms: number): Color3
 	if ms <= 0 then
 		return PAL.Dim
 	end
@@ -156,14 +166,18 @@ local function pingColor(ms: number): Color3
 	return PAL.Accent
 end
 
-local function pingText(ms: number): string
+local pingText: any
+
+pingText = function(ms: number): string
 	if ms <= 0 then
 		return "-- ms"
 	end
 	return string.format("%d ms", ms)
 end
 
-local function formatReward(value: any): string
+local formatReward: any
+
+formatReward = function(value: any): string
 	local n = tonumber(value) or 0
 	if math.abs(n) < 0.005 then
 		n = 0
@@ -171,7 +185,9 @@ local function formatReward(value: any): string
 	return string.format("%+.2f", n)
 end
 
-local function formatCount(value: any): string
+local formatCount: any
+
+formatCount = function(value: any): string
 	local n = tonumber(value) or 0
 	if math.abs(n) >= 1000000 then
 		return string.format("%.2fM", n / 1000000)
@@ -182,7 +198,9 @@ local function formatCount(value: any): string
 	return tostring(math.floor(n + 0.5))
 end
 
-local function roundValue(value: any): number
+local roundValue: any
+
+roundValue = function(value: any): number
 	local n = tonumber(value) or 0
 	if n >= 0 then
 		return math.floor(n + 0.5)
@@ -190,14 +208,18 @@ local function roundValue(value: any): number
 	return -math.floor(-n + 0.5)
 end
 
-local function truncate(text: string, limit: number): string
+local truncate: any
+
+truncate = function(text: string, limit: number): string
 	if #text <= limit then
 		return text
 	end
 	return string.sub(text, 1, math.max(0, limit - 3)) .. "..."
 end
 
-local function new(className: string, props: any?, parent: Instance?): any
+local new: any
+
+new = function(className: string, props: any?, parent: Instance?): any
 	local inst: any = Instance.new(className)
 	local target = parent
 	if props then
@@ -206,7 +228,14 @@ local function new(className: string, props: any?, parent: Instance?): any
 			if k ~= "Parent" then
 				if k == "Font" and type(v) == "string" then
 					local font, weight = resolveFont(v)
-					inst.Font = font
+					local okFont = pcall(function()
+						inst.Font = font
+					end)
+					if not okFont then
+						pcall(function()
+							inst.Font = Enum.Font.SourceSans
+						end)
+					end
 					if weight ~= nil and not hasWeight then
 						pcall(function()
 							inst.FontWeight = weight
@@ -234,11 +263,15 @@ local function new(className: string, props: any?, parent: Instance?): any
 	return inst
 end
 
-local function rounded(inst: Instance, radius: number): any
+local rounded: any
+
+rounded = function(inst: Instance, radius: number): any
 	return new("UICorner", { CornerRadius = UDim.new(0, radius) }, inst)
 end
 
-local function stroke(inst: Instance, color: Color3, thickness: number?, transparency: number?): any
+local stroke: any
+
+stroke = function(inst: Instance, color: Color3, thickness: number?, transparency: number?): any
 	return new("UIStroke", {
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Color = color,
@@ -247,14 +280,18 @@ local function stroke(inst: Instance, color: Color3, thickness: number?, transpa
 	}, inst)
 end
 
-local function paintGradient(inst: Instance, colorA: Color3, colorB: Color3, rotation: number?): any
+local paintGradient: any
+
+paintGradient = function(inst: Instance, colorA: Color3, colorB: Color3, rotation: number?): any
 	return new("UIGradient", {
 		Color = ColorSequence.new(colorA, colorB),
 		Rotation = rotation or 0,
 	}, inst)
 end
 
-local function padding(inst: Instance, left: number, right: number, top: number?, bottom: number?): any
+local padding: any
+
+padding = function(inst: Instance, left: number, right: number, top: number?, bottom: number?): any
 	return new("UIPadding", {
 		PaddingLeft = UDim.new(0, left),
 		PaddingRight = UDim.new(0, right),
@@ -263,8 +300,10 @@ local function padding(inst: Instance, left: number, right: number, top: number?
 	}, inst)
 end
 
-local function makeLabel(props: any?): any
-	local base: any = {
+local makeLabel: any
+
+makeLabel = function(props: any?): any
+	local base: {[string]: any} = {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Font = FONT_BODY,
@@ -283,8 +322,10 @@ local function makeLabel(props: any?): any
 	return new("TextLabel", base)
 end
 
-local function makeButton(props: any?): any
-	local base: any = {
+local makeButton: any
+
+makeButton = function(props: any?): any
+	local base: {[string]: any} = {
 		AutoButtonColor = false,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -302,17 +343,23 @@ local function makeButton(props: any?): any
 	return new("TextButton", base)
 end
 
-local function track(ctx: any, signal: any, callback: any): any
+local track: any
+
+track = function(ctx: any, signal: any, callback: any): any
 	local connection = signal:Connect(callback)
 	ctx.connections[#ctx.connections + 1] = connection
 	return connection
 end
 
-local function addRefresher(ctx: any, fn: any)
+local addRefresher: any
+
+addRefresher = function(ctx: any, fn: any)
 	ctx.refreshers[#ctx.refreshers + 1] = fn
 end
 
-local function addSheen(ctx: any, parent: Instance, zIndex: number, radius: number): any
+local addSheen: any
+
+addSheen = function(ctx: any, parent: Instance, zIndex: number, radius: number): any
 	local sheen = new("Frame", {
 		Name = "Sheen",
 		Active = false,
@@ -338,7 +385,9 @@ local function addSheen(ctx: any, parent: Instance, zIndex: number, radius: numb
 	return sheen
 end
 
-local function makePanel(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any?): any
+local makePanel: any
+
+makePanel = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any?): any
 	opts = opts or {}
 	local tinted = opts.tinted == true
 	local radius = opts.radius or 8
@@ -374,7 +423,9 @@ local function makePanel(ctx: any, parent: Instance, x: number, y: number, w: nu
 	return frame
 end
 
-local function addRail(parent: Instance, height: number): any
+local addRail: any
+
+addRail = function(parent: Instance, height: number): any
 	local rail = new("Frame", {
 		Name = "Rail",
 		Active = false,
@@ -388,7 +439,9 @@ local function addRail(parent: Instance, height: number): any
 	return rail
 end
 
-local function addDivider(parent: Instance, x: number, y: number, w: number, color: Color3?): any
+local addDivider: any
+
+addDivider = function(parent: Instance, x: number, y: number, w: number, color: Color3?): any
 	return new("Frame", {
 		Name = "Divider",
 		Active = false,
@@ -400,7 +453,116 @@ local function addDivider(parent: Instance, x: number, y: number, w: number, col
 	}, parent)
 end
 
-local function makeIcon(parent: Instance, x: number, y: number, size: number, text: string, accent: boolean, radius: number?): any
+local makeVectorIcon: any
+
+makeVectorIcon = function(parent: Instance, size: number, id: string, zIndex: number?, color: Color3?): any
+	local root = new("Frame", {
+		Name = "VectorIcon_" .. id,
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(size, size),
+		ZIndex = zIndex or 5,
+	}, parent)
+	local scale = size / 24
+	local z = zIndex or 5
+	local parts = {}
+	local add: any
+	add = function(cx: number, cy: number, w: number, h: number, rot: number?, radius: number?)
+		local part = new("Frame", {
+			Name = "Part",
+			Active = false,
+			BackgroundColor3 = color or PAL.Muted,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(cx * scale, cy * scale),
+			Size = UDim2.fromOffset(math.max(1, w * scale), math.max(1, h * scale)),
+			Rotation = rot or 0,
+			ZIndex = z + 1,
+		}, root)
+		if radius and radius > 0 then
+			rounded(part, math.max(1, radius * scale))
+		end
+		parts[#parts + 1] = part
+		return part
+	end
+	local polar: any
+	polar = function(cx: number, cy: number, dist: number, angleDeg: number, w: number, h: number)
+		local rad = math.rad(angleDeg)
+		add(cx + math.cos(rad) * dist, cy + math.sin(rad) * dist, w, h, angleDeg, 0.8)
+	end
+
+	if id == "home" then
+		add(8.0, 7.6, 10.8, 2.0, -41, 1.0)
+		add(16.0, 7.6, 10.8, 2.0, 41, 1.0)
+		add(6.0, 15.0, 2.0, 9.6, 0, 1.0)
+		add(18.0, 15.0, 2.0, 9.6, 0, 1.0)
+		add(12.0, 19.5, 14.0, 2.0, 0, 1.0)
+		add(12.0, 16.2, 2.4, 6.6, 0, 1.0)
+	elseif id == "main" then
+		add(12.0, 6.0, 12.0, 2.0, 0, 1.0)
+		add(12.0, 18.0, 12.0, 2.0, 0, 1.0)
+		add(6.0, 12.0, 2.0, 12.0, 0, 1.0)
+		add(18.0, 12.0, 2.0, 12.0, 0, 1.0)
+		add(12.0, 2.4, 2.0, 2.6, 0, 0.8)
+		add(12.0, 21.6, 2.0, 2.6, 0, 0.8)
+		add(2.4, 12.0, 2.6, 2.0, 0, 0.8)
+		add(21.6, 12.0, 2.6, 2.0, 0, 0.8)
+		add(12.0, 12.0, 3.8, 3.8, 45, 1.0)
+	elseif id == "block" then
+		add(12.0, 4.6, 9.6, 2.0, 0, 1.0)
+		add(7.0, 6.55, 4.6, 2.0, -58.4, 1.0)
+		add(17.0, 6.55, 4.6, 2.0, 58.4, 1.0)
+		add(5.8, 12.4, 2.0, 8.0, 0, 1.0)
+		add(18.2, 12.4, 2.0, 8.0, 0, 1.0)
+		add(8.9, 18.5, 8.0, 2.0, 38.9, 1.0)
+		add(15.1, 18.5, 8.0, 2.0, -38.9, 1.0)
+		add(10.5, 13.3, 3.2, 2.0, 50.7, 0.8)
+		add(13.4, 11.9, 6.6, 2.0, -51.3, 0.8)
+	elseif id == "brain" then
+		add(12.1, 7.2, 11.9, 1.8, 3.9, 0.9)
+		add(9.1, 12.2, 12.3, 1.8, 61.8, 0.9)
+		add(15.0, 12.6, 11.7, 1.8, -59.0, 0.9)
+		add(6.2, 6.8, 4.8, 4.8, 0, 2.4)
+		add(18.0, 7.6, 4.4, 4.4, 0, 2.2)
+		add(12.0, 17.6, 5.0, 5.0, 0, 2.5)
+	elseif id == "settings" then
+		for index = 0, 7 do
+			polar(12.0, 12.0, 7.9, index * 45, 3.0, 3.2)
+		end
+		add(12.0, 12.0, 12.8, 12.8, 0, 6.4)
+		add(12.0, 12.0, 6.2, 6.2, 0, 3.1)
+		add(12.0, 12.0, 2.8, 2.8, 0, 1.4)
+	elseif id == "extras" then
+		add(10.2, 4.8, 3.0, 5.4, 0, 1.0)
+		add(12.0, 2.6, 6.6, 1.8, 0, 0.9)
+		add(7.9, 12.75, 11.5, 2.0, -66.3, 1.0)
+		add(16.1, 12.75, 11.5, 2.0, 66.3, 1.0)
+		add(12.0, 19.6, 10.6, 2.0, 0, 1.0)
+		add(12.0, 15.2, 7.8, 1.6, 0, 0.8)
+		add(10.6, 11.6, 1.8, 1.8, 0, 0.9)
+		add(13.8, 13.2, 1.4, 1.4, 0, 0.7)
+		add(20.3, 5.2, 1.4, 4.6, 0, 0.7)
+		add(20.3, 5.2, 4.6, 1.4, 0, 0.7)
+	else
+		add(12.0, 12.0, 8.0, 8.0, 0, 2.0)
+	end
+
+	local setColor: any
+
+	setColor = function(c: Color3)
+		for index = 1, #parts do
+			parts[index].BackgroundColor3 = c
+		end
+	end
+
+	return { root = root, parts = parts, setColor = setColor }
+end
+
+local makeIcon: any
+
+makeIcon = function(parent: Instance, x: number, y: number, size: number, text: string, accent: boolean, radius: number?): any
 	local frame = new("Frame", {
 		Name = "Icon",
 		Active = false,
@@ -432,7 +594,9 @@ local function makeIcon(parent: Instance, x: number, y: number, size: number, te
 	return frame
 end
 
-local function attachPress(ctx: any, button: any): any
+local attachPress: any
+
+attachPress = function(ctx: any, button: any): any
 	local scale = new("UIScale", { Scale = 1 }, button)
 	track(ctx, button.MouseButton1Down, function()
 		TweenService:Create(scale, TWEEN_PRESS, { Scale = 0.955 }):Play()
@@ -445,7 +609,8 @@ local function attachPress(ctx: any, button: any): any
 	end)
 	return scale
 end
-local function makeSwitch(ctx: any, parent: Instance, x: number, y: number, opts: any?): any
+local makeSwitch: any
+makeSwitch = function(ctx: any, parent: Instance, x: number, y: number, opts: any?): any
 	opts = opts or {}
 	local w = opts.w or 68
 	local h = opts.h or 32
@@ -479,7 +644,9 @@ local function makeSwitch(ctx: any, parent: Instance, x: number, y: number, opts
 	paintGradient(knob, PAL.White, Color3.fromRGB(206, 208, 216), 90)
 	attachPress(ctx, button)
 
-	local function apply(animate: boolean)
+	local apply: any
+
+	apply = function(animate: boolean)
 		local bgColor = PAL.SurfaceHi
 		local strokeColor = PAL.Stroke
 		local knobColor = PAL.Muted
@@ -542,7 +709,9 @@ local function makeSwitch(ctx: any, parent: Instance, x: number, y: number, opts
 	}
 end
 
-local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, width: number, text: string, subText: string?, getter: any, setter: any, opts: any?): any
+local makeMiniToggle: any
+
+makeMiniToggle = function(ctx: any, parent: Instance, x: number, y: number, width: number, text: string, subText: string?, getter: any, setter: any, opts: any?): any
 	opts = opts or {}
 	local compact = opts.compact == true
 	local rootHeight = opts.height or (compact and 22 or 27)
@@ -600,7 +769,9 @@ local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, 
 		})
 	end
 
-	local function toggleFromLabel()
+	local toggleFromLabel: any
+
+	toggleFromLabel = function()
 		local nextValue = not (getter() == true)
 		setter(nextValue)
 		sw.set(nextValue, true)
@@ -613,7 +784,9 @@ local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, 
 		labelButton.TextColor3 = PAL.Text
 	end)
 
-	local function refresh()
+	local refresh: any
+
+	refresh = function()
 		sw.set(getter() == true, false)
 	end
 	addRefresher(ctx, refresh)
@@ -621,7 +794,9 @@ local function makeMiniToggle(ctx: any, parent: Instance, x: number, y: number, 
 	return { root = root, switch = sw, refresh = refresh }
 end
 
-local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: number, opts: any?): any
+local makeSlider: any
+
+makeSlider = function(ctx: any, parent: Instance, x: number, y: number, w: number, opts: any?): any
 	opts = opts or {}
 	local minValue = tonumber(opts.min) or 0
 	local maxValue = tonumber(opts.max) or 1
@@ -728,14 +903,18 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 		ZIndex = 10,
 	})
 
-	local function clampValue(v: number): number
+	local clampValue: any
+
+	clampValue = function(v: number): number
 		return math.clamp(v, minValue, maxValue)
 	end
-	local function snap(v: number): number
+	local snap: any
+	snap = function(v: number): number
 		local snapped = math.floor((clampValue(v) - minValue) / step + 0.5) * step + minValue
 		return clampValue(snapped)
 	end
-	local function formatValue(v: number): string
+	local formatValue: any
+	formatValue = function(v: number): string
 		if opts.format then
 			return tostring(opts.format(v))
 		end
@@ -743,7 +922,8 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 	end
 
 	local value = snap(tonumber(opts.value) or minValue)
-	local function paint()
+	local paint: any
+	paint = function()
 		local fraction = (value - minValue) / (maxValue - minValue)
 		fill.Size = UDim2.new(fraction, 0, 0, 4)
 		knob.Position = UDim2.new(fraction, 0, 0.5, 0)
@@ -752,7 +932,8 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 	paint()
 
 	local dragging = false
-	local function setFromPointer(pointerX: number)
+	local setFromPointer: any
+	setFromPointer = function(pointerX: number)
 		local absX = hit.AbsolutePosition.X
 		local absW = hit.AbsoluteSize.X
 		if absW <= 0 then
@@ -795,7 +976,9 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 		knob.BackgroundColor3 = PAL.White
 	end)
 
-	local function setValue(nextValue: any)
+	local setValue: any
+
+	setValue = function(nextValue: any)
 		local snapped = snap(tonumber(nextValue) or minValue)
 		if math.abs(snapped - value) < step * 0.25 then
 			return
@@ -818,7 +1001,9 @@ local function makeSlider(ctx: any, parent: Instance, x: number, y: number, w: n
 	}
 end
 
-local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, getActive: any, onClick: any): any
+local makeChoiceChip: any
+
+makeChoiceChip = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, getActive: any, onClick: any, fontSize: number?): any
 	local hover = false
 	local button = makeButton({
 		Parent = parent,
@@ -829,14 +1014,16 @@ local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, 
 		Font = FONT_BOLD,
 		Text = text,
 		TextColor3 = PAL.Muted,
-		TextSize = 9,
+		TextSize = fontSize or 9,
 		ZIndex = 5,
 	})
 	rounded(button, 5)
 	local buttonStroke = stroke(button, PAL.Stroke, 1)
 	attachPress(ctx, button)
 
-	local function paint()
+	local paint: any
+
+	paint = function()
 		local active = getActive() == true
 		if active then
 			button.BackgroundColor3 = PAL.AccentTint
@@ -871,9 +1058,11 @@ local function makeChoiceChip(ctx: any, parent: Instance, x: number, y: number, 
 	return { button = button, refresh = paint }
 end
 
-local function makeActionButton(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, styleName: string, onClick: any, opts: any?): any
+local makeActionButton: any
+
+makeActionButton = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, text: string, styleName: string, onClick: any, opts: any?): any
 	opts = opts or {}
-	local styles: any = {
+	local styles: {[string]: any} = {
 		default = { bg = PAL.Raised, border = PAL.Stroke, text = PAL.Text, hoverBg = PAL.RaisedHover, hoverBorder = PAL.Muted, hoverText = PAL.Text },
 		accent = { bg = PAL.AccentTint, border = PAL.AccentDeep, text = PAL.AccentSoft, hoverBg = PAL.AccentDeep, hoverBorder = PAL.Accent, hoverText = PAL.Text },
 		primary = { bg = PAL.Accent, border = PAL.AccentHover, text = PAL.Text, hoverBg = PAL.AccentHover, hoverBorder = PAL.Text, hoverText = PAL.Text },
@@ -911,7 +1100,9 @@ local function makeActionButton(ctx: any, parent: Instance, x: number, y: number
 	})
 	attachPress(ctx, button)
 
-	local function paint(animate: boolean)
+	local paint: any
+
+	paint = function(animate: boolean)
 		local bg = hover and style.hoverBg or style.bg
 		local border = hover and style.hoverBorder or style.border
 		local txt = hover and style.hoverText or style.text
@@ -948,7 +1139,9 @@ local function makeActionButton(ctx: any, parent: Instance, x: number, y: number
 	}
 end
 
-local function makeKeybindButton(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any): any
+local makeKeybindButton: any
+
+makeKeybindButton = function(ctx: any, parent: Instance, x: number, y: number, w: number, h: number, opts: any): any
 	opts = opts or {}
 	local fontSize = opts.fontSize or 16
 	local hover = false
@@ -999,7 +1192,9 @@ local function makeKeybindButton(ctx: any, parent: Instance, x: number, y: numbe
 	})
 	attachPress(ctx, button)
 
-	local function refresh()
+	local refresh: any
+
+	refresh = function()
 		local state = "idle"
 		if opts.getState then
 			state = opts.getState()
@@ -1048,7 +1243,9 @@ local function makeKeybindButton(ctx: any, parent: Instance, x: number, y: numbe
 	return { button = button, label = label, refresh = refresh }
 end
 
-local function notify(ctx: any, message: string, color: Color3?)
+local notify: any
+
+notify = function(ctx: any, message: string, color: Color3?)
 	if not ctx.toastLabel or ctx.destroyed then
 		return
 	end
@@ -1058,18 +1255,24 @@ local function notify(ctx: any, message: string, color: Color3?)
 	ctx.toastExpires = os.clock() + 2.4
 end
 
-local function finishCapture(ctx: any)
+local finishCapture: any
+
+finishCapture = function(ctx: any)
 	if ctx.captureTarget ~= nil then
 		ctx.captureTarget = nil
 		ctx.captureLockUntil = os.clock() + 0.35
 	end
 end
 
-local function cancelCapture(ctx: any)
+local cancelCapture: any
+
+cancelCapture = function(ctx: any)
 	finishCapture(ctx)
 end
 
-local function toggleCapture(ctx: any, target: string)
+local toggleCapture: any
+
+toggleCapture = function(ctx: any, target: string)
 	if ctx.captureTarget == target then
 		finishCapture(ctx)
 		notify(ctx, "Key capture cancelled.", PAL.Muted)
@@ -1082,7 +1285,9 @@ local function toggleCapture(ctx: any, target: string)
 	end
 end
 
-local function validateCapture(ctx: any, target: string, key: any): (boolean, string?)
+local validateCapture: any
+
+validateCapture = function(ctx: any, target: string, key: any): (boolean, string?)
 	if key == nil or key == Enum.KeyCode.Unknown or RESERVED_KEYS[key] then
 		return false, "That key is reserved."
 	end
@@ -1094,7 +1299,9 @@ local function validateCapture(ctx: any, target: string, key: any): (boolean, st
 	return true, nil
 end
 
-local function handleCaptureInput(ctx: any, inputObject: any): boolean
+local handleCaptureInput: any
+
+handleCaptureInput = function(ctx: any, inputObject: any): boolean
 	local target = ctx.captureTarget
 	if target == nil then
 		return false
@@ -1133,22 +1340,39 @@ local function handleCaptureInput(ctx: any, inputObject: any): boolean
 	return true
 end
 
-local function pageHeader(ctx: any, page: Instance, index: string, title: string, subtitle: string)
-	local tick = new("Frame", {
-		Name = "Tick",
+local pageHeader: any
+
+pageHeader = function(ctx: any, page: Instance, index: string, title: string, subtitle: string, iconId: string?)
+	local badge = new("Frame", {
+		Name = "HeaderBadge",
 		Active = false,
 		BackgroundColor3 = PAL.White,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(24, 18),
-		Size = UDim2.fromOffset(3, 38),
+		Position = UDim2.fromOffset(22, 14),
+		Size = UDim2.fromOffset(38, 38),
 		ZIndex = 4,
 	}, page)
-	rounded(tick, 1)
-	paintGradient(tick, PAL.AccentHover, PAL.AccentDeep, 90)
+	rounded(badge, 9)
+	stroke(badge, PAL.AccentDeep, 1, 0.15)
+	paintGradient(badge, Color3.fromRGB(74, 22, 32), PAL.BaseDeep, 90)
+	local badgeGlow = new("Frame", {
+		Name = "BadgeGlow",
+		Active = false,
+		BackgroundColor3 = PAL.Accent,
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(19, 19),
+		Size = UDim2.fromOffset(34, 34),
+		ZIndex = 5,
+	}, badge)
+	rounded(badgeGlow, 17)
+	local icon = makeVectorIcon(badge, 24, iconId or "home", 6, PAL.AccentSoft)
+	icon.root.Position = UDim2.fromOffset(7, 7)
 	makeLabel({
 		Parent = page,
-		Position = UDim2.fromOffset(40, 8),
-		Size = UDim2.fromOffset(440, 12),
+		Position = UDim2.fromOffset(70, 8),
+		Size = UDim2.fromOffset(400, 12),
 		Font = FONT_BOLD,
 		Text = index .. "  " .. subtitle,
 		TextColor3 = PAL.AccentSoft,
@@ -1157,8 +1381,8 @@ local function pageHeader(ctx: any, page: Instance, index: string, title: string
 	})
 	makeLabel({
 		Parent = page,
-		Position = UDim2.fromOffset(40, 17),
-		Size = UDim2.fromOffset(400, 42),
+		Position = UDim2.fromOffset(70, 17),
+		Size = UDim2.fromOffset(380, 42),
 		Font = FONT_HEAD,
 		Text = title,
 		TextColor3 = PAL.Text,
@@ -1170,8 +1394,8 @@ local function pageHeader(ctx: any, page: Instance, index: string, title: string
 		Active = false,
 		BackgroundColor3 = PAL.Edge,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(24, 68),
-		Size = UDim2.fromOffset(640, 1),
+		Position = UDim2.fromOffset(22, 68),
+		Size = UDim2.fromOffset(644, 1),
 		ZIndex = 4,
 	}, page)
 	new("UIGradient", {
@@ -1182,7 +1406,9 @@ local function pageHeader(ctx: any, page: Instance, index: string, title: string
 	}, rule)
 end
 
-local function makePage(ctx: any, id: string): any
+local makePage: any
+
+makePage = function(ctx: any, id: string): any
 	local page = new("Frame", {
 		Name = "Page_" .. id,
 		Active = false,
@@ -1196,7 +1422,8 @@ local function makePage(ctx: any, id: string): any
 	ctx.pages[id] = page
 	return page
 end
-local function readBrainStats(ctx: any): any
+local readBrainStats: any
+readBrainStats = function(ctx: any): any
 	if ctx.api and ctx.api.brain and type(ctx.api.brain.getStats) == "function" then
 		local ok, res = pcall(ctx.api.brain.getStats)
 		if ok and type(res) == "table" then
@@ -1206,7 +1433,9 @@ local function readBrainStats(ctx: any): any
 	return {}
 end
 
-local function makeStatRow(parent: Instance, y: number, text: string, valueX: number, valueW: number, valueSize: number?, captionX: number?, captionW: number?): any
+local makeStatRow: any
+
+makeStatRow = function(parent: Instance, y: number, text: string, valueX: number, valueW: number, valueSize: number?, captionX: number?, captionW: number?): any
 	makeLabel({
 		Parent = parent,
 		Position = UDim2.fromOffset(captionX or 16, y + 4),
@@ -1232,7 +1461,9 @@ local function makeStatRow(parent: Instance, y: number, text: string, valueX: nu
 	})
 end
 
-local function executorGlobal(name: string): any
+local executorGlobal: any
+
+executorGlobal = function(name: string): any
 	local globalTable: any = _G
 	local direct = globalTable[name]
 	if direct ~= nil then
@@ -1256,7 +1487,9 @@ local function executorGlobal(name: string): any
 	return nil
 end
 
-local function encodeQueryValue(text: any): string
+local encodeQueryValue: any
+
+encodeQueryValue = function(text: any): string
 	local ok, encoded = pcall(function()
 		return HttpService:UrlEncode(tostring(text))
 	end)
@@ -1266,7 +1499,9 @@ local function encodeQueryValue(text: any): string
 	return tostring(text)
 end
 
-local function httpGetText(url: string): string?
+local httpGetText: any
+
+httpGetText = function(url: string): string?
 	local requestFn = executorGlobal("request")
 	if type(requestFn) == "function" then
 		local ok, response = pcall(requestFn, { Url = url, Method = "GET" })
@@ -1299,7 +1534,9 @@ local function httpGetText(url: string): string?
 	return nil
 end
 
-local function decodeJsonText(text: string?): any
+local decodeJsonText: any
+
+decodeJsonText = function(text: string?): any
 	if type(text) ~= "string" or #text == 0 then
 		return nil
 	end
@@ -1312,7 +1549,9 @@ local function decodeJsonText(text: string?): any
 	return nil
 end
 
-local function serverListFromText(decoded: any): any
+local serverListFromText: any
+
+serverListFromText = function(decoded: any): any
 	if type(decoded) ~= "table" then
 		return nil
 	end
@@ -1335,7 +1574,9 @@ local function serverListFromText(decoded: any): any
 	return nil
 end
 
-local function regionFromServerEntry(entry: any): (string?, string?)
+local regionFromServerEntry: any
+
+regionFromServerEntry = function(entry: any): (string?, string?)
 	if type(entry) ~= "table" then
 		return nil, nil
 	end
@@ -1358,7 +1599,9 @@ local function regionFromServerEntry(entry: any): (string?, string?)
 	return nil, nil
 end
 
-local function jobIdFromEntry(entry: any): string?
+local jobIdFromEntry: any
+
+jobIdFromEntry = function(entry: any): string?
 	if type(entry) == "string" then
 		if #entry > 8 then
 			return entry
@@ -1381,7 +1624,9 @@ local function jobIdFromEntry(entry: any): string?
 	return nil
 end
 
-local function findHopCandidate(): (string?, string?)
+local findHopCandidate: any
+
+findHopCandidate = function(): (string?, string?)
 	local placeId = tostring(game.PlaceId)
 	local currentJob = game.JobId
 	if type(currentJob) ~= "string" or #currentJob == 0 then
@@ -1444,7 +1689,9 @@ local function findHopCandidate(): (string?, string?)
 	return candidates[math.random(1, #candidates)], city and ("region " .. city) or "public"
 end
 
-local function rejoinCurrentServer(): (boolean, string)
+local rejoinCurrentServer: any
+
+rejoinCurrentServer = function(): (boolean, string)
 	local jobId = game.JobId
 	if type(jobId) ~= "string" or #jobId == 0 then
 		return false, "No live server"
@@ -1458,7 +1705,9 @@ local function rejoinCurrentServer(): (boolean, string)
 	return true, "Rejoining current server"
 end
 
-local function hopToFreshServer(): (boolean, string)
+local hopToFreshServer: any
+
+hopToFreshServer = function(): (boolean, string)
 	local okFind, candidate, info = pcall(findHopCandidate)
 	if not okFind then
 		return false, "Region lookup failed"
@@ -1476,9 +1725,11 @@ local function hopToFreshServer(): (boolean, string)
 	return true, "Hopping to " .. regionText
 end
 
-local function buildHome(ctx: any, page: any)
+local buildHome: any
+
+buildHome = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "01", "HOME", "OVERVIEW")
+	pageHeader(ctx, page, "01", "HOME", "OVERVIEW", "home")
 
 	makeLabel({
 		Parent = page,
@@ -1709,7 +1960,9 @@ local function buildHome(ctx: any, page: any)
 	makeLabel({ Parent = serverCard, Position = UDim2.fromOffset(286, 15), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "SHORTCUTS", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	addDivider(serverCard, 16, 38, 360)
 
-	local function makeCommandRow(x: number, y: number, w: number, title: string, sub: string, onClick: any): any
+	local makeCommandRow: any
+
+	makeCommandRow = function(x: number, y: number, w: number, title: string, sub: string, onClick: any): any
 		local button = makeButton({
 			Parent = serverCard,
 			Position = UDim2.fromOffset(x, y),
@@ -1939,9 +2192,11 @@ local function buildHome(ctx: any, page: any)
 	end)
 end
 
-local function buildMain(ctx: any, page: any)
+local buildMain: any
+
+buildMain = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "02", "MAIN", "AUTO FIGHT")
+	pageHeader(ctx, page, "02", "MAIN", "AUTO FIGHT", "main")
 
 	makeLabel({
 		Parent = page,
@@ -1989,9 +2244,9 @@ local function buildMain(ctx: any, page: any)
 		end,
 	})
 
-	local openSelector = function() end
-	local closeSelector = function() end
-	local selectTarget = function(_key: string, _label: string) end
+	local openSelector: any
+	local closeSelector: any
+	local selectTarget: any
 
 	local targetCard = makePanel(ctx, page, 24, 164, 640, 180, { radius = 8 })
 	makeLabel({ Parent = targetCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(240, 22), Font = FONT_HEAD, Text = "TARGET SELECTOR", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
@@ -2111,7 +2366,9 @@ local function buildMain(ctx: any, page: any)
 	local selectorOpen = false
 	local rowCache = {}
 
-	local function paintRow(row: any, hover: boolean)
+	local paintRow: any
+
+	paintRow = function(row: any, hover: boolean)
 		if row.active then
 			row.button.BackgroundColor3 = PAL.AccentTint
 			row.buttonStroke.Color = PAL.AccentDeep
@@ -2135,7 +2392,9 @@ local function buildMain(ctx: any, page: any)
 		end
 	end
 
-	local function makeRow(key: string)
+	local makeRow: any
+
+	makeRow = function(key: string)
 		local button = makeButton({
 			Parent = listFrame,
 			Position = UDim2.fromOffset(0, 0),
@@ -2162,7 +2421,7 @@ local function buildMain(ctx: any, page: any)
 		local nameLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(52, 7), Size = UDim2.fromOffset(330, 18), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Text, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 46 })
 		local subLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(52, 26), Size = UDim2.fromOffset(380, 13), Font = FONT_BODY, Text = "", TextColor3 = PAL.Muted, TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 46 })
 		local tagLabel = makeLabel({ Parent = button, Position = UDim2.fromOffset(420, 16), Size = UDim2.fromOffset(78, 14), Font = FONT_HEAD, Text = "", TextColor3 = PAL.Muted, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 46 })
-		local row: any = {
+		local row: {[string]: any} = {
 			key = key,
 			button = button,
 			buttonStroke = buttonStroke,
@@ -2351,7 +2610,9 @@ local function buildMain(ctx: any, page: any)
 	end)
 end
 
-local function saveBrainFromGui(ctx: any)
+local saveBrainFromGui: any
+
+saveBrainFromGui = function(ctx: any)
 	local saved = false
 	if ctx.api and type(ctx.api.saveBrain) == "function" then
 		local okCall, result = pcall(ctx.api.saveBrain)
@@ -2364,19 +2625,27 @@ local function saveBrainFromGui(ctx: any)
 	end
 end
 
-local function formatSeconds(v: number): string
+local formatSeconds: any
+
+formatSeconds = function(v: number): string
 	return string.format("%.2fs", v)
 end
 
-local function formatMillis(v: number): string
+local formatMillis: any
+
+formatMillis = function(v: number): string
 	return string.format("%.3fs", v)
 end
 
-local function formatPct(v: number): string
+local formatPct: any
+
+formatPct = function(v: number): string
 	return string.format("%d%%", math.floor(v * 100 + 0.5))
 end
 
-local function buildBlockHumanLeft(ctx: any, card: any, config: any)
+local buildBlockHumanLeft: any
+
+buildBlockHumanLeft = function(ctx: any, card: any, config: any)
 	makeSlider(ctx, card, 16, 38, 290, {
 		label = "REACTION MIN",
 		min = 0.04,
@@ -2457,7 +2726,9 @@ local function buildBlockHumanLeft(ctx: any, card: any, config: any)
 	})
 end
 
-local function buildBlockHumanRight(ctx: any, card: any, config: any)
+local buildBlockHumanRight: any
+
+buildBlockHumanRight = function(ctx: any, card: any, config: any)
 	makeSlider(ctx, card, 334, 38, 290, {
 		label = "MISS CHANCE",
 		min = 0,
@@ -2538,7 +2809,9 @@ local function buildBlockHumanRight(ctx: any, card: any, config: any)
 	})
 end
 
-local function buildBlockHumanCard(ctx: any, page: any, config: any): any
+local buildBlockHumanCard: any
+
+buildBlockHumanCard = function(ctx: any, page: any, config: any): any
 	local humanCard = makePanel(ctx, page, 24, 390, 640, 140, { radius = 8 })
 	makeLabel({ Parent = humanCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(180, 22), Font = FONT_HEAD, Text = "HUMANIZATION", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	local defaultsButton = makeActionButton(ctx, humanCard, 438, 7, 74, 22, "DEFAULTS", "default", function()
@@ -2580,9 +2853,11 @@ local function buildBlockHumanCard(ctx: any, page: any, config: any): any
 	return humanSwitch
 end
 
-local function buildBlock(ctx: any, page: any)
+local buildBlock: any
+
+buildBlock = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "03", "BLOCK", "HUMANIZED AUTO BLOCK")
+	pageHeader(ctx, page, "03", "BLOCK", "HUMANIZED AUTO BLOCK", "block")
 
 	makeLabel({
 		Parent = page,
@@ -2704,9 +2979,223 @@ local function buildBlock(ctx: any, page: any)
 		humanSwitch.set(config.AutoBlock.Humanize == true, false)
 	end)
 end
-local function buildBrain(ctx: any, page: any)
+local BRAIN_FOCUS_CATS = { "sideDashes", "dashes", "combos", "twistedTech", "kyotoTech", "reverseKyotoTech", "otherGarou" }
+
+local brainLearnAll: any
+
+brainLearnAll = function(config: any): boolean
+	return config.Brain.LearnEverything ~= false
+end
+
+local brainEnsureFocusTypes: any
+
+brainEnsureFocusTypes = function(config: any): any
+	if type(config.Brain.TrainTypes) ~= "table" then
+		config.Brain.TrainTypes = {}
+	end
+	return config.Brain.TrainTypes
+end
+
+local brainLearnEverything: any
+
+brainLearnEverything = function(ctx: any, config: any)
+	config.Brain.LearnEverything = true
+	local types = brainEnsureFocusTypes(config)
+	for _, cat in ipairs(BRAIN_FOCUS_CATS) do
+		types[cat] = true
+	end
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local brainCategoryActive: any
+
+brainCategoryActive = function(config: any, cat: string): boolean
+	if brainLearnAll(config) then
+		return true
+	end
+	local types = config.Brain.TrainTypes
+	return type(types) == "table" and types[cat] == true
+end
+
+local brainFocusStatus: any
+
+brainFocusStatus = function(config: any): string
+	if brainLearnAll(config) then
+		return "ALL CATEGORIES"
+	end
+	local selected = 0
+	local types = config.Brain.TrainTypes
+	if type(types) == "table" then
+		for _, cat in ipairs(BRAIN_FOCUS_CATS) do
+			if types[cat] == true then
+				selected += 1
+			end
+		end
+	end
+	return string.format("%d / %d SELECTED", selected, #BRAIN_FOCUS_CATS)
+end
+
+local brainToggleFocusCategory: any
+
+brainToggleFocusCategory = function(ctx: any, config: any, cat: string)
+	local types = brainEnsureFocusTypes(config)
+	if brainLearnAll(config) then
+		config.Brain.LearnEverything = false
+		for _, key in ipairs(BRAIN_FOCUS_CATS) do
+			types[key] = key == cat
+		end
+	else
+		types[cat] = not (types[cat] == true)
+		local allSelected = true
+		for _, key in ipairs(BRAIN_FOCUS_CATS) do
+			if types[key] ~= true then
+				allSelected = false
+				break
+			end
+		end
+		if allSelected then
+			config.Brain.LearnEverything = true
+		end
+	end
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local refreshBrainPanelState: any
+
+refreshBrainPanelState = function(ctx: any, config: any, refs: any)
+	local fightOn = config.Fights.Enabled == true
+	local trainingOn = config.Brain.Training == true
+	refs.trainingSwitch.set(trainingOn, false)
+	refs.trainingState.Text = trainingOn and "ON" or "OFF"
+	refs.trainingState.TextColor3 = trainingOn and PAL.Success or PAL.Muted
+
+	local recStats: any = {}
+	local api = ctx.api
+	if api and api.recorder and type(api.recorder.getStats) == "function" then
+		local okRec, resultRec = pcall(api.recorder.getStats)
+		if okRec and type(resultRec) == "table" then
+			recStats = resultRec
+		end
+	end
+	local recorderOn = config.Recorder ~= nil and config.Recorder.Enabled == true
+	local recordingNow = recStats.recording == true
+	refs.recSwitch.set(recorderOn, false)
+	if not recorderOn then
+		refs.recState.Text = "OFF"
+		refs.recState.TextColor3 = PAL.Muted
+	elseif recordingNow then
+		refs.recState.Text = "REC"
+		refs.recState.TextColor3 = PAL.Success
+	else
+		refs.recState.Text = "PAUSED"
+		refs.recState.TextColor3 = PAL.AccentSoft
+	end
+
+	refs.headerState.Text = fightOn and (trainingOn and "TRAINING" or "FIGHTING") or "IDLE"
+	refs.headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
+	refs.focusHint.Text = brainFocusStatus(config)
+
+	local now = os.clock()
+	refs.resetButton.setText(now < (ctx.resetArmedUntil or 0) and "CONFIRM RESET" or "RESET LEARNING")
+	refs.clearButton.setText(now < (ctx.recorderClearArmedUntil or 0) and "CONFIRM CLEAR" or "CLEAR MY INPUTS")
+	local recLine = recorderOn and (recordingNow and "recording" or "paused in fight") or "recorder off"
+	refs.actionHint.Text = string.format(
+		"%s | %d inputs, %d patterns | %s",
+		trainingOn and "Learning ON" or "Learning PAUSED",
+		math.floor(tonumber(recStats.events) or 0),
+		math.floor(tonumber(recStats.patterns) or 0),
+		recLine
+	)
+	refs.actionHint.TextColor3 = trainingOn and PAL.Success or PAL.Dim
+end
+
+local refreshBrainPanelStats: any
+
+refreshBrainPanelStats = function(ctx: any, statLabels: any)
+	local stats = readBrainStats(ctx)
+	statLabels.fights.Text = tostring(roundValue(stats.fights or 0))
+	statLabels.wins.Text = tostring(roundValue(stats.wins or 0))
+	statLabels.losses.Text = tostring(roundValue(stats.losses or 0))
+	statLabels.kills.Text = tostring(roundValue(stats.kills or 0))
+	statLabels.deaths.Text = tostring(roundValue(stats.deaths or 0))
+	statLabels.damageDealt.Text = formatCount(stats.damageDealt or 0)
+	local avg = tonumber(stats.avgReward) or 0
+	statLabels.avgReward.Text = formatReward(avg)
+	if avg > 0 then
+		statLabels.avgReward.TextColor3 = PAL.Success
+	elseif avg < 0 then
+		statLabels.avgReward.TextColor3 = PAL.AccentSoft
+	else
+		statLabels.avgReward.TextColor3 = PAL.Text
+	end
+	statLabels.contextCount.Text = tostring(roundValue(stats.contextCount or 0))
+	local lastPlan = stats.lastPlan
+	if type(lastPlan) == "string" and lastPlan ~= "" and lastPlan ~= "none" then
+		statLabels.lastPlan.Text = truncate(lastPlan, 16)
+		statLabels.lastPlan.TextColor3 = PAL.AccentSoft
+	else
+		statLabels.lastPlan.Text = "--"
+		statLabels.lastPlan.TextColor3 = PAL.Dim
+	end
+end
+
+local refreshBrainPanelPlans: any
+
+refreshBrainPanelPlans = function(ctx: any, contextLabel: any, planRows: any, planEmpty: any, rowCount: number)
+	local stats = readBrainStats(ctx)
+	contextLabel.Text = "CONTEXT " .. tostring(roundValue(stats.contextCount or 0))
+
+	local scores = {}
+	local api = ctx.api
+	if api and api.brain and type(api.brain.getPlanScores) == "function" then
+		local okScores, result = pcall(api.brain.getPlanScores)
+		if okScores and type(result) == "table" then
+			scores = result
+		end
+	end
+	table.sort(scores, function(a: any, b: any): boolean
+		return (tonumber(a.ucb) or 0) > (tonumber(b.ucb) or 0)
+	end)
+	planEmpty.Visible = #scores == 0
+	for index = 1, rowCount do
+		local row = planRows[index]
+		local entry = scores[index]
+		if entry then
+			row.root.Visible = true
+			row.root.BackgroundTransparency = index == 1 and 0.78 or 1
+			local eligible = entry.eligible == true
+			row.name.Text = tostring(entry.name or entry.id or "plan")
+			row.name.TextColor3 = eligible and PAL.Text or PAL.Dim
+			row.plays.Text = tostring(roundValue(entry.plays or 0))
+			row.plays.TextColor3 = eligible and PAL.Muted or PAL.Dim
+			row.mean.Text = string.format("%+.2f", tonumber(entry.mean) or 0)
+			row.mean.TextColor3 = (tonumber(entry.mean) or 0) >= 0 and PAL.Text or PAL.AccentSoft
+			row.ucb.Text = string.format("%+.2f", tonumber(entry.ucb) or 0)
+			row.ucb.TextColor3 = eligible and PAL.AccentSoft or PAL.Dim
+			row.dot.BackgroundColor3 = eligible and PAL.Success or PAL.Dim
+		else
+			row.root.Visible = false
+		end
+	end
+end
+
+local refreshBrainPanel: any
+
+refreshBrainPanel = function(ctx: any, config: any, refs: any)
+	refreshBrainPanelState(ctx, config, refs)
+	refreshBrainPanelStats(ctx, refs.statLabels)
+	refreshBrainPanelPlans(ctx, refs.contextLabel, refs.planRows, refs.planEmpty, refs.rowCount)
+end
+
+local buildBrain: any
+
+buildBrain = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "04", "BRAIN", "SELF-LEARNING FIGHT PLANNER")
+	pageHeader(ctx, page, "04", "BRAIN", "SELF-LEARNING FIGHT PLANNER", "brain")
 
 	makeLabel({
 		Parent = page,
@@ -2731,11 +3220,11 @@ local function buildBrain(ctx: any, page: any)
 		ZIndex = 5,
 	})
 
-	local trainingCard = makePanel(ctx, page, 24, 82, 640, 78, { tinted = true, radius = 9 })
-	addRail(trainingCard, 78)
+	local trainingCard = makePanel(ctx, page, 24, 76, 640, 82, { tinted = true, radius = 9 })
+	addRail(trainingCard, 82)
 	makeIcon(trainingCard, 16, 19, 40, "BR", true, 8)
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 9), Size = UDim2.fromOffset(228, 26), Font = FONT_HEAD, Text = "TRAINING MODE", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 34), Size = UDim2.fromOffset(214, 34), Font = FONT_BODY, Text = "ON updates plan values after every fight. OFF freezes learning.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 8), Size = UDim2.fromOffset(120, 22), Font = FONT_HEAD, Text = "TRAINING MODE", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(68, 31), Size = UDim2.fromOffset(120, 46), Font = FONT_BODY, Text = "ON updates plan values after every fight. OFF freezes learning.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
 	local trainingState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(190, 25), Size = UDim2.fromOffset(46, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	local trainingSwitch = makeSwitch(ctx, trainingCard, 242, 23, {
 		on = false,
@@ -2760,8 +3249,8 @@ local function buildBrain(ctx: any, page: any)
 	}, trainingCard)
 
 	makeIcon(trainingCard, 336, 19, 40, "IN", true, 8)
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 9), Size = UDim2.fromOffset(200, 26), Font = FONT_HEAD, Text = "LEARN FROM ME", TextColor3 = PAL.Text, TextSize = 20, ZIndex = 5 })
-	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 34), Size = UDim2.fromOffset(214, 34), Font = FONT_BODY, Text = "ON records your manual inputs and mines combo rhythms to bias the brain.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 8), Size = UDim2.fromOffset(120, 22), Font = FONT_HEAD, Text = "LEARN FROM ME", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(388, 31), Size = UDim2.fromOffset(120, 46), Font = FONT_BODY, Text = "ON records your manual inputs and mines combo rhythms to bias the brain.", TextColor3 = PAL.Muted, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
 	local recState = makeLabel({ Parent = trainingCard, Position = UDim2.fromOffset(510, 25), Size = UDim2.fromOffset(46, 22), Font = FONT_HEAD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	local recSwitch = makeSwitch(ctx, trainingCard, 562, 23, {
 		on = false,
@@ -2775,10 +3264,55 @@ local function buildBrain(ctx: any, page: any)
 		end,
 	})
 
-	local tuneCard = makePanel(ctx, page, 24, 168, 640, 110, { radius = 8 })
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 9), Size = UDim2.fromOffset(220, 22), Font = FONT_HEAD, Text = "LEARNING TUNING", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(480, 15), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "CONFIG.BRAIN", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	addDivider(tuneCard, 16, 34, 608)
+	local focusCard = makePanel(ctx, page, 24, 162, 640, 82, { radius = 8 })
+	makeLabel({ Parent = focusCard, Position = UDim2.fromOffset(16, 8), Size = UDim2.fromOffset(240, 18), Font = FONT_HEAD, Text = "TRAINING FOCUS", TextColor3 = PAL.Text, TextSize = 14, ZIndex = 5 })
+	local focusHint = makeLabel({ Parent = focusCard, Position = UDim2.fromOffset(300, 10), Size = UDim2.fromOffset(324, 12), Font = FONT_BOLD, Text = brainFocusStatus(config), TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(focusCard, 16, 27, 608)
+	makeChoiceChip(ctx, focusCard, 16, 34, 204, 21, "LEARN EVERYTHING", function()
+		return brainLearnAll(config)
+	end, function()
+		brainLearnEverything(ctx, config)
+	end)
+	makeChoiceChip(ctx, focusCard, 228, 34, 140, 21, "SIDE DASHES", function(): boolean
+		return brainCategoryActive(config, "sideDashes")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "sideDashes")
+	end)
+	makeChoiceChip(ctx, focusCard, 376, 34, 124, 21, "DASHES", function(): boolean
+		return brainCategoryActive(config, "dashes")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "dashes")
+	end)
+	makeChoiceChip(ctx, focusCard, 508, 34, 116, 21, "COMBOS", function(): boolean
+		return brainCategoryActive(config, "combos")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "combos")
+	end)
+	makeChoiceChip(ctx, focusCard, 16, 58, 146, 21, "TWISTED TECH", function(): boolean
+		return brainCategoryActive(config, "twistedTech")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "twistedTech")
+	end)
+	makeChoiceChip(ctx, focusCard, 170, 58, 134, 21, "KYOTO TECH", function(): boolean
+		return brainCategoryActive(config, "kyotoTech")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "kyotoTech")
+	end)
+	makeChoiceChip(ctx, focusCard, 312, 58, 158, 21, "REVERSE KYOTO", function(): boolean
+		return brainCategoryActive(config, "reverseKyotoTech")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "reverseKyotoTech")
+	end)
+	makeChoiceChip(ctx, focusCard, 478, 58, 146, 21, "OTHER GAROU", function(): boolean
+		return brainCategoryActive(config, "otherGarou")
+	end, function()
+		brainToggleFocusCategory(ctx, config, "otherGarou")
+	end)
+
+	local tuneCard = makePanel(ctx, page, 24, 250, 640, 92, { radius = 8 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 6), Size = UDim2.fromOffset(220, 22), Font = FONT_HEAD, Text = "LEARNING TUNING", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(480, 13), Size = UDim2.fromOffset(144, 11), Font = FONT_BOLD, Text = "CONFIG.BRAIN", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	addDivider(tuneCard, 16, 30, 608)
 
 	local tuneColumns = {
 		{ field = "LearningRate", label = "LEARNING RATE", min = 0.05, max = 0.9, step = 0.05, format = "%.2f" },
@@ -2789,7 +3323,7 @@ local function buildBrain(ctx: any, page: any)
 	for index, item in ipairs(tuneColumns) do
 		local fieldName: string = item.field
 		local pattern: string = item.format
-		makeSlider(ctx, tuneCard, 16 + (index - 1) * 156, 42, 140, {
+		makeSlider(ctx, tuneCard, 16 + (index - 1) * 156, 36, 140, {
 			label = item.label,
 			min = item.min,
 			max = item.max,
@@ -2812,9 +3346,9 @@ local function buildBrain(ctx: any, page: any)
 			end,
 		})
 	end
-	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 82), Size = UDim2.fromOffset(608, 12), Font = FONT_BODY, Text = "Learning rate scales value updates. Exploration adds controlled variety. APM limit caps humanized actions per minute.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = tuneCard, Position = UDim2.fromOffset(16, 72), Size = UDim2.fromOffset(608, 12), Font = FONT_BODY, Text = "Learning rate scales value updates. Exploration adds controlled variety. APM limit caps humanized actions per minute.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
 
-	local statsCard = makePanel(ctx, page, 24, 286, 252, 188, { radius = 8 })
+	local statsCard = makePanel(ctx, page, 24, 348, 252, 144, { radius = 8 })
 	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(140, 22), Font = FONT_HEAD, Text = "LIVE STATS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(160, 14), Size = UDim2.fromOffset(78, 11), Font = FONT_BOLD, Text = "SESSION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
@@ -2833,15 +3367,15 @@ local function buildBrain(ctx: any, page: any)
 	}
 	local statLabels: any = {}
 	for index, item in ipairs(statDefs) do
-		local rowY = 40 + (index - 1) * 16
-		makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, rowY + 3), Size = UDim2.fromOffset(112, 11), Font = FONT_BOLD, Text = item.label, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
-		statLabels[item.key] = makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(112, rowY), Size = UDim2.fromOffset(126, 16), Font = FONT_HEAD, Text = "--", TextColor3 = PAL.Text, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+		local rowY = 38 + (index - 1) * 11
+		makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(14, rowY + 1), Size = UDim2.fromOffset(96, 11), Font = FONT_BOLD, Text = item.label, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+		statLabels[item.key] = makeLabel({ Parent = statsCard, Position = UDim2.fromOffset(112, rowY), Size = UDim2.fromOffset(126, 11), Font = FONT_HEAD, Text = "--", TextColor3 = PAL.Text, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
 	end
 
-	local plansCard = makePanel(ctx, page, 284, 286, 380, 188, { radius = 8 })
+	local plansCard = makePanel(ctx, page, 284, 348, 380, 144, { radius = 8 })
 	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(170, 22), Font = FONT_HEAD, Text = "PLAN SCORES", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
-	local contextLabel = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(228, 14), Size = UDim2.fromOffset(138, 11), Font = FONT_BOLD, Text = "CONTEXT 0", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local contextLabel = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(228, 15), Size = UDim2.fromOffset(138, 11), Font = FONT_BOLD, Text = "CONTEXT 0", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	addDivider(plansCard, 14, 33, 352)
 
 	makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(16, 38), Size = UDim2.fromOffset(120, 10), Font = FONT_BOLD, Text = "PLAN", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
@@ -2856,8 +3390,8 @@ local function buildBrain(ctx: any, page: any)
 		Active = true,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 50),
-		Size = UDim2.fromOffset(356, 130),
+		Position = UDim2.fromOffset(12, 49),
+		Size = UDim2.fromOffset(356, 90),
 		CanvasSize = UDim2.new(0, 0, 0, ROW_COUNT * ROW_H + 4),
 		ScrollBarThickness = 3,
 		ScrollBarImageColor3 = PAL.Accent,
@@ -2886,19 +3420,21 @@ local function buildBrain(ctx: any, page: any)
 		rounded(dot, 3)
 		planRows[index] = { root = row, name = nameLabel, plays = playsLabel, mean = meanLabel, ucb = ucbLabel, dot = dot }
 	end
-	local planEmpty = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(18, 66), Size = UDim2.fromOffset(330, 28), Font = FONT_BODY, Text = "No plan scores yet. Enable the fight brain to start learning.", TextColor3 = PAL.Dim, TextSize = 9, TextWrapped = true, Visible = false, ZIndex = 7 })
+	local planEmpty = makeLabel({ Parent = plansCard, Position = UDim2.fromOffset(18, 60), Size = UDim2.fromOffset(330, 28), Font = FONT_BODY, Text = "No plan scores yet. Enable the fight brain to start learning.", TextColor3 = PAL.Dim, TextSize = 9, TextWrapped = true, Visible = false, ZIndex = 7 })
 
-	makeActionButton(ctx, page, 24, 482, 132, 40, "SAVE BRAIN", "accent", function()
+	makeActionButton(ctx, page, 24, 496, 132, 36, "SAVE BRAIN", "accent", function()
 		saveBrainFromGui(ctx)
 	end, { fontSize = 10 })
-	local resetButton = makeActionButton(ctx, page, 164, 482, 148, 40, "RESET LEARNING", "danger", function()
+	local resetButton = makeActionButton(ctx, page, 164, 496, 148, 36, "RESET LEARNING", "danger", function()
 		local now = os.clock()
 		if now < (ctx.resetArmedUntil or 0) then
 			ctx.resetArmedUntil = 0
+			local cleared = false
 			if type(ctx.api.resetBrain) == "function" then
-				pcall(ctx.api.resetBrain)
+				local ok, result = pcall(ctx.api.resetBrain)
+				cleared = ok and result == true
 			end
-			notify(ctx, "Learning data reset.", PAL.Ember)
+			notify(ctx, cleared and "Learning data reset." or "Could not reset learning data.", cleared and PAL.Ember or PAL.Dim)
 			if ctx.refreshAll then
 				ctx.refreshAll()
 			end
@@ -2910,7 +3446,7 @@ local function buildBrain(ctx: any, page: any)
 			end
 		end
 	end, { fontSize = 10 })
-	local clearButton = makeActionButton(ctx, page, 320, 482, 148, 40, "CLEAR MY INPUTS", "danger", function()
+	local clearButton = makeActionButton(ctx, page, 320, 496, 148, 36, "CLEAR MY INPUTS", "danger", function()
 		local now = os.clock()
 		if now < (ctx.recorderClearArmedUntil or 0) then
 			ctx.recorderClearArmedUntil = 0
@@ -2931,126 +3467,206 @@ local function buildBrain(ctx: any, page: any)
 			end
 		end
 	end, { fontSize = 9 })
-	local actionHint = makeLabel({ Parent = page, Position = UDim2.fromOffset(476, 484), Size = UDim2.fromOffset(188, 36), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 5 })
+	local actionHint = makeLabel({ Parent = page, Position = UDim2.fromOffset(476, 497), Size = UDim2.fromOffset(188, 34), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 5 })
 
+	local refs = {
+		trainingSwitch = trainingSwitch,
+		trainingState = trainingState,
+		recSwitch = recSwitch,
+		recState = recState,
+		headerState = headerState,
+		focusHint = focusHint,
+		resetButton = resetButton,
+		clearButton = clearButton,
+		actionHint = actionHint,
+		statLabels = statLabels,
+		contextLabel = contextLabel,
+		planRows = planRows,
+		planEmpty = planEmpty,
+		rowCount = ROW_COUNT,
+	}
 	addRefresher(ctx, function()
-		local fightOn = config.Fights.Enabled == true
-		local trainingOn = config.Brain.Training == true
-		trainingSwitch.set(trainingOn, false)
-		trainingState.Text = trainingOn and "ON" or "OFF"
-		trainingState.TextColor3 = trainingOn and PAL.Success or PAL.Muted
-
-		local recStats: any = {}
-		if ctx.api.recorder and type(ctx.api.recorder.getStats) == "function" then
-			local okRec, resultRec = pcall(ctx.api.recorder.getStats)
-			if okRec and type(resultRec) == "table" then
-				recStats = resultRec
-			end
-		end
-		local recorderOn = config.Recorder ~= nil and config.Recorder.Enabled == true
-		local recordingNow = recStats.recording == true
-		recSwitch.set(recorderOn, false)
-		if not recorderOn then
-			recState.Text = "OFF"
-			recState.TextColor3 = PAL.Muted
-		elseif recordingNow then
-			recState.Text = "REC"
-			recState.TextColor3 = PAL.Success
-		else
-			recState.Text = "PAUSED"
-			recState.TextColor3 = PAL.AccentSoft
-		end
-
-		headerState.Text = fightOn and (trainingOn and "TRAINING" or "FIGHTING") or "IDLE"
-		headerState.TextColor3 = fightOn and (trainingOn and PAL.Success or PAL.AccentSoft) or PAL.Dim
-
-		if os.clock() < (ctx.resetArmedUntil or 0) then
-			resetButton.setText("CONFIRM RESET")
-		else
-			resetButton.setText("RESET LEARNING")
-		end
-		if os.clock() < (ctx.recorderClearArmedUntil or 0) then
-			clearButton.setText("CONFIRM CLEAR")
-		else
-			clearButton.setText("CLEAR MY INPUTS")
-		end
-		local recLine = recorderOn and (recordingNow and "recording" or "paused in fight") or "recorder off"
-		actionHint.Text = string.format(
-			"%s | %d inputs, %d patterns | %s",
-			trainingOn and "Learning ON" or "Learning PAUSED",
-			math.floor(tonumber(recStats.events) or 0),
-			math.floor(tonumber(recStats.patterns) or 0),
-			recLine
-		)
-		actionHint.TextColor3 = trainingOn and PAL.Success or PAL.Dim
-
-		local stats = readBrainStats(ctx)
-		statLabels.fights.Text = tostring(roundValue(stats.fights or 0))
-		statLabels.wins.Text = tostring(roundValue(stats.wins or 0))
-		statLabels.losses.Text = tostring(roundValue(stats.losses or 0))
-		statLabels.kills.Text = tostring(roundValue(stats.kills or 0))
-		statLabels.deaths.Text = tostring(roundValue(stats.deaths or 0))
-		statLabels.damageDealt.Text = formatCount(stats.damageDealt or 0)
-		local avg = tonumber(stats.avgReward) or 0
-		statLabels.avgReward.Text = formatReward(avg)
-		statLabels.avgReward.TextColor3 = avg > 0 and PAL.Success or (avg < 0 and PAL.AccentSoft or PAL.Text)
-		statLabels.contextCount.Text = tostring(roundValue(stats.contextCount or 0))
-		local lastPlan = stats.lastPlan
-		if type(lastPlan) == "string" and lastPlan ~= "" and lastPlan ~= "none" then
-			statLabels.lastPlan.Text = truncate(lastPlan, 16)
-			statLabels.lastPlan.TextColor3 = PAL.AccentSoft
-		else
-			statLabels.lastPlan.Text = "--"
-			statLabels.lastPlan.TextColor3 = PAL.Dim
-		end
-		contextLabel.Text = "CONTEXT " .. tostring(roundValue(stats.contextCount or 0))
-
-		local scores = {}
-		if ctx.api.brain and type(ctx.api.brain.getPlanScores) == "function" then
-			local okScores, result = pcall(ctx.api.brain.getPlanScores)
-			if okScores and type(result) == "table" then
-				scores = result
-			end
-		end
-		table.sort(scores, function(a: any, b: any): boolean
-			return (tonumber(a.ucb) or 0) > (tonumber(b.ucb) or 0)
-		end)
-		planEmpty.Visible = #scores == 0
-		for index = 1, ROW_COUNT do
-			local row = planRows[index]
-			local entry = scores[index]
-			if entry then
-				row.root.Visible = true
-				row.root.BackgroundTransparency = index == 1 and 0.78 or 1
-				local eligible = entry.eligible == true
-				row.name.Text = tostring(entry.name or entry.id or "plan")
-				row.name.TextColor3 = eligible and PAL.Text or PAL.Dim
-				row.plays.Text = tostring(roundValue(entry.plays or 0))
-				row.plays.TextColor3 = eligible and PAL.Muted or PAL.Dim
-				row.mean.Text = string.format("%+.2f", tonumber(entry.mean) or 0)
-				row.mean.TextColor3 = (tonumber(entry.mean) or 0) >= 0 and PAL.Text or PAL.AccentSoft
-				row.ucb.Text = string.format("%+.2f", tonumber(entry.ucb) or 0)
-				row.ucb.TextColor3 = eligible and PAL.AccentSoft or PAL.Dim
-				row.dot.BackgroundColor3 = eligible and PAL.Success or PAL.Dim
-			else
-				row.root.Visible = false
-			end
-		end
+		refreshBrainPanel(ctx, config, refs)
 	end)
 end
 
-local function buildSettings(ctx: any, page: any)
+local extrasModule: any
+
+extrasModule = function(ctx: any): any
+	local api = ctx.api
+	if api and type(api.extras) == "table" then
+		return api.extras
+	end
+	local root: any = SSF
+	if root and type(root.Extras) == "table" then
+		return root.Extras
+	end
+	return nil
+end
+
+local extrasRead: any
+
+extrasRead = function(ctx: any, method: string): any
+	local mod = extrasModule(ctx)
+	if mod == nil or type(mod[method]) ~= "function" then
+		return nil
+	end
+	local ok, result = pcall(mod[method])
+	if ok and type(result) == "table" then
+		return result
+	end
+	return nil
+end
+
+local extrasCall: any
+
+extrasCall = function(ctx: any, method: string, ...: any): (boolean, any, any)
+	local mod = extrasModule(ctx)
+	if mod == nil or type(mod[method]) ~= "function" then
+		return false, nil, nil
+	end
+	local packed = table.pack(pcall(mod[method], ...))
+	if packed[1] ~= true then
+		return false, nil, nil
+	end
+	return true, packed[2], packed[3]
+end
+
+local extrasFinish: any
+
+extrasFinish = function(ctx: any, ok: boolean, message: string, color: Color3?)
+	notify(ctx, message, color or (ok and PAL.Success or PAL.Ember))
+	if ctx.refreshAll then
+		ctx.refreshAll()
+	end
+end
+
+local extrasKeybindReport: any
+
+extrasKeybindReport = function(ctx: any): any
+	return extrasRead(ctx, "keybindReport")
+end
+
+local extrasKeybindHint: any
+
+extrasKeybindHint = function(ctx: any): (string, Color3)
+	local report = extrasKeybindReport(ctx)
+	if report == nil then
+		return "KEYBIND REPORT UNAVAILABLE", PAL.Dim
+	end
+	if report.valid == false then
+		return truncate(string.upper(tostring(report.summary or "KEYBIND CONFLICT")), 64), PAL.AccentSoft
+	end
+	return "NO KEYBIND CONFLICTS - CLICK A KEYCAP, THEN PRESS A KEY", PAL.Dim
+end
+
+local extrasInvoke: any
+
+extrasInvoke = function(ctx: any, method: string, failLabel: string, ...: any): (boolean, any, any)
+	local okCall, first, second = extrasCall(ctx, method, ...)
+	if not okCall then
+		extrasFinish(ctx, false, failLabel .. " is unavailable in this build.", PAL.Ember)
+		return false, nil, nil
+	end
+	local ok = first == true
+	local message = type(second) == "string" and second or (ok and (failLabel .. " complete.") or (failLabel .. " failed."))
+	extrasFinish(ctx, ok, message, ok and PAL.Success or PAL.Ember)
+	return true, first, second
+end
+
+local extrasApplyProfile: any
+
+extrasApplyProfile = function(ctx: any, id: string, label: string)
+	local okCall, success, message = extrasCall(ctx, "applyProfile", id)
+	if not okCall then
+		local api = ctx.api
+		if api and type(api.applyProfile) == "function" then
+			local okApi, applied = pcall(api.applyProfile, id)
+			okCall = true
+			success = okApi and applied == true
+			message = success and ("Applied " .. label .. " profile. Masters stay off.") or "Profile apply failed."
+		end
+	end
+	if not okCall then
+		extrasFinish(ctx, false, "Profile apply is unavailable in this build.", PAL.Ember)
+		return
+	end
+	local ok = success == true
+	local text = type(message) == "string" and message or (ok and ("Applied " .. label .. " profile.") or "Profile apply failed.")
+	extrasFinish(ctx, ok, text, ok and PAL.Success or PAL.Ember)
+end
+
+local extrasSaveConfig: any
+
+extrasSaveConfig = function(ctx: any)
+	local okCall, success = extrasCall(ctx, "saveConfig")
+	if not okCall then
+		local api = ctx.api
+		if api and type(api.saveConfig) == "function" then
+			local okApi, saved = pcall(api.saveConfig)
+			okCall = true
+			success = okApi and saved == true
+		end
+	end
+	if not okCall then
+		extrasFinish(ctx, false, "Config save is unavailable in this build.", PAL.Ember)
+		return
+	end
+	local ok = success == true
+	extrasFinish(ctx, ok, ok and "Config saved to disk." or "Config save failed.", ok and PAL.Success or PAL.Ember)
+end
+
+local extrasResetConfig: any
+
+extrasResetConfig = function(ctx: any)
+	local okCall, success = extrasCall(ctx, "resetPreferences")
+	if not okCall then
+		local api = ctx.api
+		if api and type(api.resetConfig) == "function" then
+			local okApi, done = pcall(api.resetConfig)
+			okCall = true
+			success = okApi and done == true
+		end
+	end
+	if not okCall then
+		extrasFinish(ctx, false, "Config reset is unavailable in this build.", PAL.Ember)
+		return
+	end
+	local ok = success == true
+	extrasFinish(ctx, ok, ok and "Extras preferences reset to defaults." or "Config reset failed.", ok and PAL.Success or PAL.Ember)
+end
+
+local extrasSyncFlag: any
+
+extrasSyncFlag = function(config: any, field: string, result: any)
+	if result == nil then
+		return
+	end
+	if type(config.Extras) ~= "table" then
+		config.Extras = {}
+	end
+	config.Extras[field] = result == true
+end
+
+local buildSettings: any
+
+buildSettings = function(ctx: any, page: any)
 	local config = ctx.config
-	pageHeader(ctx, page, "05", "SETTINGS", "INPUTS AND INTERFACE")
+	pageHeader(ctx, page, "06", "SETTINGS", "INPUTS AND INTERFACE", "settings")
 
 	makeLabel({ Parent = page, Position = UDim2.fromOffset(470, 11), Size = UDim2.fromOffset(170, 12), Font = FONT_BOLD, Text = "BUILD VERSION", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	makeLabel({ Parent = page, Position = UDim2.fromOffset(470, 25), Size = UDim2.fromOffset(170, 24), Font = FONT_HEAD, Text = "v" .. SSF.Version, TextColor3 = PAL.AccentSoft, TextSize = 19, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 
-	local keysCard = makePanel(ctx, page, 24, 82, 640, 164, { radius = 8 })
+	local keysCard = makePanel(ctx, page, 24, 82, 640, 152, { radius = 8 })
 	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(16, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "01", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(40, 8), Size = UDim2.fromOffset(200, 22), Font = FONT_HEAD, Text = "KEYBINDS", TextColor3 = PAL.Text, TextSize = 17, ZIndex = 5 })
-	makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(350, 14), Size = UDim2.fromOffset(274, 11), Font = FONT_BOLD, Text = "CLICK A KEYCAP, THEN PRESS A KEY", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local keybindHint = makeLabel({ Parent = keysCard, Position = UDim2.fromOffset(236, 12), Size = UDim2.fromOffset(388, 12), Font = FONT_BOLD, Text = "NO KEYBIND CONFLICTS - CLICK A KEYCAP, THEN PRESS A KEY", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
 	addDivider(keysCard, 16, 36, 608)
+	addRefresher(ctx, function()
+		local hintText, hintColor = extrasKeybindHint(ctx)
+		keybindHint.Text = hintText
+		keybindHint.TextColor3 = hintColor
+	end)
 
 	local keybindDefs = {
 		{ target = "Toggle", title = "TOGGLE ENGINE", desc = "Arm or disarm the fight brain and auto block.", active = function()
@@ -3092,14 +3708,14 @@ local function buildSettings(ctx: any, page: any)
 		end)
 	end
 
-	local interfaceCard = makePanel(ctx, page, 24, 254, 312, 118, { radius = 8 })
+	local interfaceCard = makePanel(ctx, page, 24, 242, 312, 130, { radius = 8 })
 	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "02", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(140, 22), Font = FONT_HEAD, Text = "INTERFACE", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	addDivider(interfaceCard, 14, 34, 284)
-	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 44), Size = UDim2.fromOffset(180, 14), Font = FONT_BOLD, Text = "STATUS HUD OVERLAY", TextColor3 = PAL.Text, TextSize = 10, ZIndex = 5 })
-	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 59), Size = UDim2.fromOffset(190, 12), Font = FONT_BODY, Text = "Live status and ping while playing.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
-	local hudStateLabel = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(206, 51), Size = UDim2.fromOffset(38, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
-	local hudSwitch = makeSwitch(ctx, interfaceCard, 252, 46, {
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 40), Size = UDim2.fromOffset(180, 13), Font = FONT_BOLD, Text = "STATUS HUD OVERLAY", TextColor3 = PAL.Text, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 53), Size = UDim2.fromOffset(190, 12), Font = FONT_BODY, Text = "Live status and ping while playing.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	local hudStateLabel = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(202, 45), Size = UDim2.fromOffset(38, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local hudSwitch = makeSwitch(ctx, interfaceCard, 252, 40, {
 		w = 44,
 		h = 22,
 		knob = 16,
@@ -3112,22 +3728,45 @@ local function buildSettings(ctx: any, page: any)
 			end
 		end,
 	})
-	local interfaceHint = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 82), Size = UDim2.fromOffset(284, 26), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	addDivider(interfaceCard, 14, 66, 284)
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 72), Size = UDim2.fromOffset(180, 13), Font = FONT_BOLD, Text = "BACKGROUND DOT MATRIX", TextColor3 = PAL.Text, TextSize = 9, ZIndex = 5 })
+	makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 85), Size = UDim2.fromOffset(190, 12), Font = FONT_BODY, Text = "Animated grid, glow and energy bolts.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
+	local dotsStateLabel = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(202, 77), Size = UDim2.fromOffset(38, 12), Font = FONT_BOLD, Text = "ON", TextColor3 = PAL.Success, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local dotsSwitch = makeSwitch(ctx, interfaceCard, 252, 72, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = true,
+		onChanged = function(on: boolean)
+			if ctx.setDots then
+				ctx.setDots(on)
+			end
+		end,
+	})
+	local interfaceHint = makeLabel({ Parent = interfaceCard, Position = UDim2.fromOffset(14, 104), Size = UDim2.fromOffset(284, 20), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
 	addRefresher(ctx, function()
 		local hudOn = ctx.options.hud == true
 		hudSwitch.set(hudOn, false)
 		hudStateLabel.Text = hudOn and "ON" or "OFF"
 		hudStateLabel.TextColor3 = hudOn and PAL.Success or PAL.Muted
+		local dotsOn = ctx.options.dots ~= false
+		dotsSwitch.set(dotsOn, false)
+		dotsStateLabel.Text = dotsOn and "ON" or "OFF"
+		dotsStateLabel.TextColor3 = dotsOn and PAL.Success or PAL.Muted
 		interfaceHint.Text = "GUI key: " .. keyLabel(config.Keys.Gui) .. ". Hidden panel leaves the S&S chip on screen."
 	end)
 
-	local licenseCard = makePanel(ctx, page, 344, 254, 320, 118, { radius = 8 })
+	local licenseCard = makePanel(ctx, page, 344, 242, 320, 130, { radius = 8 })
 	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "03", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
 	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(36, 8), Size = UDim2.fromOffset(240, 22), Font = FONT_HEAD, Text = "LICENSE AND CREDITS", TextColor3 = PAL.Text, TextSize = 16, ZIndex = 5 })
 	addDivider(licenseCard, 14, 34, 292)
 	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 43), Size = UDim2.fromOffset(292, 14), Font = FONT_BOLD, Text = "Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.AccentSoft, TextSize = 9, ZIndex = 5 })
-	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 60), Size = UDim2.fromOffset(292, 34), Font = FONT_BODY, Text = "M1AutoBlock is used under the MIT License with Attribution Requirement. Source: gitlab.com/aristooey/open-source", TextColor3 = PAL.Muted, TextSize = 8, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
-	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 96), Size = UDim2.fromOffset(292, 12), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights - new build v" .. SSF.Version, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 60), Size = UDim2.fromOffset(292, 32), Font = FONT_BODY, Text = "M1AutoBlock is used under the MIT License with Attribution Requirement. Source: gitlab.com/aristooey/open-source", TextColor3 = PAL.Muted, TextSize = 8, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
+	addDivider(licenseCard, 14, 94, 292)
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 100), Size = UDim2.fromOffset(292, 12), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights - new build v" .. SSF.Version, TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
+	makeLabel({ Parent = licenseCard, Position = UDim2.fromOffset(14, 113), Size = UDim2.fromOffset(292, 12), Font = FONT_BODY, Text = "Includes profiles, brain sharing, combos, adaptation, recovery and replay tools.", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 5 })
 
 	local sessionCard = makePanel(ctx, page, 24, 380, 640, 130, { radius = 8 })
 	makeLabel({ Parent = sessionCard, Position = UDim2.fromOffset(16, 12), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = "04", TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
@@ -3167,13 +3806,603 @@ local function buildSettings(ctx: any, page: any)
 
 	makeLabel({ Parent = page, Position = UDim2.fromOffset(24, 516), Size = UDim2.fromOffset(640, 14), Font = FONT_BODY, Text = "SigmaAndSkibidi Fights v" .. SSF.Version .. "  -  Auto Block: Original work by Ayer (@aristooey)", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 5 })
 end
-local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
+
+local extrasClockText: any
+
+extrasClockText = function(timestamp: any): string
+	local n = tonumber(timestamp) or 0
+	if n <= 0 then
+		return "never"
+	end
+	local ok, text = pcall(function()
+		return os.date("%H:%M:%S", n)
+	end)
+	if ok and type(text) == "string" and text ~= "" then
+		return text
+	end
+	return "saved"
+end
+
+local extrasPaintOnOff: any
+
+extrasPaintOnOff = function(label: any, on: boolean)
+	label.Text = on and "ON" or "OFF"
+	label.TextColor3 = on and PAL.Success or PAL.Muted
+end
+
+local refreshExtrasProfile: any
+
+refreshExtrasProfile = function(ctx: any, config: any, refs: any)
+	local info = extrasRead(ctx, "getConfigInfo")
+	if info == nil then
+		refs.badge.Text = "OFFLINE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.info.Text = "Config info is unavailable in this build."
+		return
+	end
+	local profile = tostring(info.profile or "custom")
+	if type(config.Extras) ~= "table" then
+		config.Extras = {}
+	end
+	config.Extras.ActiveProfile = profile
+	local label = info.profileLabel
+	if type(label) ~= "string" then
+		local okLabel, fromModule = extrasCall(ctx, "profileLabel", profile)
+		label = okLabel and type(fromModule) == "string" and fromModule or (profile == "custom" and "CUSTOM" or string.upper(profile))
+	end
+	refs.badge.Text = string.upper(tostring(label))
+	refs.badge.TextColor3 = PAL.AccentSoft
+	refs.info.Text = string.format(
+		"CONFIG %s | FILE %s | AUTO %s\nPROFILE %s | SAVED %s | %s",
+		info.loaded and "LOADED" or "DEFAULT",
+		info.available and "READY" or "UNAVAILABLE",
+		info.autoPersist and "ON" or "OFF",
+		string.upper(label),
+		extrasClockText(info.savedAt),
+		tostring(info.path or "config_v1.json")
+	)
+end
+
+local refreshExtrasShare: any
+
+refreshExtrasShare = function(ctx: any, refs: any)
+	local share = extrasRead(ctx, "getShareInfo")
+	if share == nil then
+		refs.hint.Text = "Brain sharing module unavailable in this build."
+		refs.hint.TextColor3 = PAL.Dim
+		refs.info.Text = "SHARE FILE: --"
+		return
+	end
+	local action = tostring(share.action or "")
+	local message = tostring(share.message or "")
+	if action ~= "" and message ~= "" then
+		refs.hint.Text = "LAST " .. string.upper(action) .. ": " .. message
+		refs.hint.TextColor3 = PAL.AccentSoft
+	else
+		refs.hint.Text = "Export or import brain policies through file or clipboard JSON."
+		refs.hint.TextColor3 = PAL.Dim
+	end
+	refs.info.Text = string.format(
+		"SHARE FILE: %s\nLAST ACTION: %s | %s",
+		tostring(share.path or "brain_shared_v1.json"),
+		action ~= "" and string.upper(action) or "NONE",
+		extrasClockText(share.at)
+	)
+end
+
+local refreshExtrasPractice: any
+
+refreshExtrasPractice = function(ctx: any, refs: any)
+	local stats = extrasRead(ctx, "getPracticeStats")
+	if stats == nil then
+		refs.switch.set(false, false)
+		refs.state.Text = "N/A"
+		refs.state.TextColor3 = PAL.Dim
+		refs.badge.Text = "UNAVAILABLE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.target.Text = "TARGET  --"
+		refs.info.Text = "Combo practice module unavailable in this build."
+		return
+	end
+	local enabled = stats.enabled == true
+	refs.switch.set(enabled, false)
+	extrasPaintOnOff(refs.state, enabled)
+	extrasPaintOnOff(refs.badge, enabled)
+	refs.target.Text = string.format("TARGET  %s  (%d)", string.upper(tostring(stats.label or stats.targetId or "--")), math.floor(tonumber(stats.targetCount) or 0))
+	local rate = tonumber(stats.rate) or 0
+	local last = string.upper(tostring(stats.lastResult or "idle"))
+	local dealt = tonumber(stats.lastDealt) or 0
+	if dealt > 0 then
+		last = last .. " " .. formatCount(dealt)
+	end
+	refs.info.Text = string.format(
+		"REPS %d | LANDED %d | RATE %s | LAST %s",
+		math.floor(tonumber(stats.reps) or 0),
+		math.floor(tonumber(stats.landed) or 0),
+		formatPct(rate),
+		last
+	)
+end
+
+local refreshExtrasAdapt: any
+
+refreshExtrasAdapt = function(ctx: any, refs: any)
+	local stats = extrasRead(ctx, "getAdaptStats")
+	if stats == nil then
+		refs.switch.set(false, false)
+		refs.state.Text = "N/A"
+		refs.state.TextColor3 = PAL.Dim
+		refs.badge.Text = "UNAVAILABLE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.strength.Text = "STRENGTH --"
+		refs.line1.Text = "Adaptation module unavailable in this build."
+		refs.line2.Text = ""
+		return
+	end
+	local enabled = stats.enabled == true
+	local tracked = math.floor(tonumber(stats.tracked) or 0)
+	local samples = math.floor(tonumber(stats.samples) or 0)
+	refs.switch.set(enabled, false)
+	extrasPaintOnOff(refs.state, enabled)
+	refs.badge.Text = string.format("%d PROFILES", tracked)
+	refs.badge.TextColor3 = tracked > 0 and PAL.AccentSoft or PAL.Dim
+	refs.strength.Text = string.format("STRENGTH %s", formatPct(tonumber(stats.strength) or 0.18))
+	refs.line1.Text = string.format("TRACKED %d | SAMPLES %d | TAG %s", tracked, samples, string.upper(tostring(stats.currentTag or "neutral")))
+	local currentName = tostring(stats.currentName or "none")
+	refs.line2.Text = "NAME " .. truncate(string.upper(currentName), 24)
+	refs.line2.TextColor3 = currentName ~= "none" and PAL.Text or PAL.Dim
+end
+
+local refreshExtrasRecover: any
+
+refreshExtrasRecover = function(ctx: any, refs: any)
+	local stats = extrasRead(ctx, "getRecoveryStats")
+	if stats == nil then
+		refs.autoSwitch.set(false, false)
+		refs.rejoinSwitch.set(false, false)
+		refs.wakeSwitch.set(false, false)
+		extrasPaintOnOff(refs.autoState, false)
+		extrasPaintOnOff(refs.rejoinState, false)
+		extrasPaintOnOff(refs.wakeState, false)
+		refs.badge.Text = "UNAVAILABLE"
+		refs.badge.TextColor3 = PAL.Dim
+		refs.info.Text = "Recovery module unavailable in this build."
+		return
+	end
+	local autoRecover = stats.autoRecover == true
+	local rejoin = stats.rejoin == true
+	local autoWake = stats.autoWake == true
+	refs.autoSwitch.set(autoRecover, false)
+	refs.rejoinSwitch.set(rejoin, false)
+	refs.wakeSwitch.set(autoWake, false)
+	extrasPaintOnOff(refs.autoState, autoRecover)
+	extrasPaintOnOff(refs.rejoinState, rejoin)
+	extrasPaintOnOff(refs.wakeState, autoWake)
+	local status = string.upper(tostring(stats.status or "idle"))
+	refs.badge.Text = status
+	refs.badge.TextColor3 = status == "IDLE" and PAL.Dim or PAL.AccentSoft
+	refs.info.Text = string.format(
+		"DEATHS %d | RECOVERIES %d | WAKES %d\nREJOIN ATTEMPTS %d | DELAY %.1fs | WAKE %.2fs",
+		math.floor(tonumber(stats.deaths) or 0),
+		math.floor(tonumber(stats.recoveries) or 0),
+		math.floor(tonumber(stats.wakes) or 0),
+		math.floor(tonumber(stats.rejoinAttempts) or 0),
+		tonumber(stats.recoverDelay) or 2.5,
+		tonumber(stats.wakeInterval) or 0.55
+	)
+end
+
+local refreshExtrasReplay: any
+
+refreshExtrasReplay = function(ctx: any, config: any, refs: any)
+	local recStats: any = {}
+	local api = ctx.api
+	if api and api.recorder and type(api.recorder.getStats) == "function" then
+		local okRec, result = pcall(api.recorder.getStats)
+		if okRec and type(result) == "table" then
+			recStats = result
+		end
+	end
+	local recorderOn = config.Recorder ~= nil and config.Recorder.Enabled == true
+	local recordingNow = recStats.recording == true
+	local state = recorderOn and (recordingNow and "REC" or "PAUSED") or "OFF"
+	refs.badge.Text = state
+	refs.badge.TextColor3 = recorderOn and (recordingNow and PAL.Success or PAL.AccentSoft) or PAL.Muted
+	local exportInfo = extrasRead(ctx, "getExportInfo")
+	local lastAction = "NONE"
+	local lastMessage = ""
+	local replayPath = "replay_v1.json"
+	if exportInfo then
+		lastAction = string.upper(tostring(exportInfo.action or "none"))
+		lastMessage = tostring(exportInfo.message or "")
+		replayPath = tostring(exportInfo.replayPath or replayPath)
+	end
+	refs.info.Text = string.format(
+		"EVENTS %d | PATTERNS %d | SAMPLES %d | TIMINGS %d\nLAST %s | REPLAY %s",
+		math.floor(tonumber(recStats.events) or 0),
+		math.floor(tonumber(recStats.patterns) or 0),
+		math.floor(tonumber(recStats.samples) or 0),
+		math.floor(tonumber(recStats.timings) or 0),
+		lastAction,
+		replayPath
+	)
+	refs.hint.Text = lastMessage ~= "" and truncate(lastMessage, 70) or "Export replays and telemetry to file or clipboard JSON."
+end
+
+local refreshExtrasKeybinds: any
+
+refreshExtrasKeybinds = function(ctx: any, config: any, refs: any)
+	local report = extrasKeybindReport(ctx)
+	if report == nil then
+		refs.summary.Text = "KEYBIND REPORT UNAVAILABLE"
+		refs.summary.TextColor3 = PAL.Dim
+		refs.body.Text = "Keybind conflict tools are unavailable in this build."
+		refs.body.TextColor3 = PAL.Dim
+		refs.tip.Text = "GUARD --"
+		return
+	end
+	local valid = report.valid == true
+	local conflicts = type(report.conflicts) == "table" and #report.conflicts or 0
+	local invalid = type(report.invalid) == "table" and #report.invalid or 0
+	local summary = tostring(report.summary or (valid and "Keybinds clear." or "Keybind conflict detected."))
+	refs.summary.Text = truncate(string.upper(summary), 84)
+	refs.summary.TextColor3 = valid and PAL.Success or PAL.AccentSoft
+	refs.body.TextColor3 = valid and PAL.Dim or PAL.AccentSoft
+	local bindings = type(report.bindings) == "table" and report.bindings or {}
+	local keys = config.Keys or {}
+	refs.body.Text = string.format(
+		"VALID %s | CONFLICTS %d | INVALID %d\nTOGGLE %s | GUI %s | AUTO BLOCK %s",
+		valid and "YES" or "NO",
+		conflicts,
+		invalid,
+		keyLabel(bindings.Toggle or keys.Toggle),
+		keyLabel(bindings.Gui or keys.Gui),
+		keyLabel(bindings.AutoBlock or keys.AutoBlock)
+	)
+	local guardOn = type(config.Extras) == "table" and config.Extras.KeybindGuard ~= false
+	refs.tip.Text = guardOn and "GUARD ACTIVE" or "GUARD OFF"
+	refs.tip.TextColor3 = guardOn and PAL.Success or PAL.Dim
+end
+
+local makeExtrasCard: any
+
+makeExtrasCard = function(ctx: any, page: Instance, x: number, y: number, w: number, h: number, index: string, title: string, tinted: boolean?): any
+	local card = makePanel(ctx, page, x, y, w, h, { radius = 8, tinted = tinted == true })
+	local left = 12
+	if tinted == true then
+		addRail(card, h)
+		left = 14
+	end
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(left, 8), Size = UDim2.fromOffset(22, 16), Font = FONT_HEAD, Text = index, TextColor3 = PAL.AccentSoft, TextSize = 12, ZIndex = 5 })
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(left + 22, 6), Size = UDim2.fromOffset(w - left - 110, 20), Font = FONT_HEAD, Text = title, TextColor3 = PAL.Text, TextSize = 15, ZIndex = 5 })
+	addDivider(card, left, 28, w - left * 2)
+	return card
+end
+
+local makeExtrasBadge: any
+
+makeExtrasBadge = function(card: any, w: number, text: string, color: Color3?): any
+	return makeLabel({ Parent = card, Position = UDim2.fromOffset(w - 118, 11), Size = UDim2.fromOffset(104, 11), Font = FONT_BOLD, Text = text, TextColor3 = color or PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+end
+
+local buildExtrasProfile: any
+
+buildExtrasProfile = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 24, 78, 314, 128, "01", "PROFILE & CONFIG", true)
+	local badge = makeExtrasBadge(card, 314, "CUSTOM")
+	local profiles: any = extrasRead(ctx, "getProfiles")
+	local presets: any = {}
+	if type(profiles) == "table" then
+		for index = 1, math.min(#profiles, 5) do
+			local item = profiles[index]
+			if type(item) == "table" and type(item.id) == "string" then
+				presets[#presets + 1] = { id = item.id, label = tostring(item.label or item.id) }
+			end
+		end
+	end
+	if #presets == 0 then
+		presets = {
+			{ id = "balanced", label = "BALANCED" },
+			{ id = "rush", label = "RUSH" },
+			{ id = "turtle", label = "TURTLE" },
+			{ id = "techlab", label = "TECH LAB" },
+			{ id = "chaos", label = "CHAOS" },
+		}
+	end
+	for index, item in ipairs(presets) do
+		local id: string = item.id
+		local label: string = item.label
+		makeChoiceChip(ctx, card, 14 + (index - 1) * 48, 36, 45, 20, label, function(): boolean
+			return type(config.Extras) == "table" and config.Extras.ActiveProfile == id
+		end, function()
+			extrasApplyProfile(ctx, id, label)
+		end, 8)
+	end
+	makeChoiceChip(ctx, card, 254, 36, 45, 20, "CUSTOM", function(): boolean
+		return type(config.Extras) ~= "table" or config.Extras.ActiveProfile == nil or config.Extras.ActiveProfile == "custom"
+	end, function()
+		notify(ctx, "CUSTOM profile edits stay live in this panel.", PAL.AccentSoft)
+		if ctx.refreshAll then
+			ctx.refreshAll()
+		end
+	end, 8)
+	makeActionButton(ctx, card, 14, 62, 138, 24, "SAVE CONFIG", "accent", function()
+		extrasSaveConfig(ctx)
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 160, 62, 140, 24, "RESET CONFIG", "danger", function()
+		extrasResetConfig(ctx)
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 90), Size = UDim2.fromOffset(286, 34), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	local refs = { badge = badge, info = info }
+	addRefresher(ctx, function()
+		refreshExtrasProfile(ctx, config, refs)
+	end)
+end
+
+local buildExtrasSharing: any
+
+buildExtrasSharing = function(ctx: any, page: any)
+	local card = makeExtrasCard(ctx, page, 350, 78, 314, 128, "02", "BRAIN SHARING", false)
+	makeExtrasBadge(card, 314, "FILE + CLIPBOARD")
+	local hint = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 34), Size = UDim2.fromOffset(286, 26), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	makeActionButton(ctx, card, 14, 64, 74, 24, "EXPORT", "accent", function()
+		extrasInvoke(ctx, "exportBrain", "Brain export")
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 94, 64, 100, 24, "IMPORT MERGE", "default", function()
+		extrasInvoke(ctx, "importBrain", "Brain import", "merge")
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 200, 64, 100, 24, "IMPORT REPLACE", "danger", function()
+		extrasInvoke(ctx, "importBrain", "Brain import", "replace")
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 93), Size = UDim2.fromOffset(286, 30), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	local refs = { hint = hint, info = info }
+	addRefresher(ctx, function()
+		refreshExtrasShare(ctx, refs)
+	end)
+end
+
+local buildExtrasPractice: any
+
+buildExtrasPractice = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 24, 214, 314, 108, "03", "COMBO PRACTICE", true)
+	local badge = makeExtrasBadge(card, 314, "OFF")
+	local sw = makeSwitch(ctx, card, 14, 38, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = type(config.Extras) == "table" and config.Extras.ComboPractice == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setPracticeEnabled", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Combo practice is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "ComboPractice", result)
+			extrasFinish(ctx, result == true, result == true and "Combo practice ON." or "Combo practice OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local state = makeLabel({ Parent = card, Position = UDim2.fromOffset(64, 44), Size = UDim2.fromOffset(34, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local target = makeLabel({ Parent = card, Position = UDim2.fromOffset(100, 40), Size = UDim2.fromOffset(200, 18), Font = FONT_HEAD, Text = "TARGET  --", TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	makeActionButton(ctx, card, 14, 64, 138, 22, "CYCLE TARGET", "default", function()
+		local okCall, nextId = extrasCall(ctx, "cyclePracticeTarget")
+		if not okCall then
+			extrasFinish(ctx, false, "Practice targets are unavailable in this build.", PAL.Ember)
+			return
+		end
+		extrasFinish(ctx, true, "Practice target: " .. tostring(nextId or "--") .. ".", PAL.AccentSoft)
+	end, { fontSize = 8, radius = 5 })
+	makeActionButton(ctx, card, 160, 64, 140, 22, "RESET PRACTICE", "danger", function()
+		extrasInvoke(ctx, "resetPractice", "Practice reset")
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 90), Size = UDim2.fromOffset(286, 14), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local refs = { switch = sw, state = state, badge = badge, target = target, info = info }
+	addRefresher(ctx, function()
+		refreshExtrasPractice(ctx, refs)
+	end)
+end
+
+local buildExtrasAdaptation: any
+
+buildExtrasAdaptation = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 350, 214, 314, 108, "04", "OPPONENT ADAPTATION", false)
+	local badge = makeExtrasBadge(card, 314, "0 PROFILES")
+	local sw = makeSwitch(ctx, card, 14, 38, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = type(config.Extras) == "table" and config.Extras.OpponentAdaptation == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setAdaptationEnabled", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Opponent adaptation is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "OpponentAdaptation", result)
+			extrasFinish(ctx, result == true, result == true and "Opponent adaptation ON." or "Opponent adaptation OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local state = makeLabel({ Parent = card, Position = UDim2.fromOffset(64, 44), Size = UDim2.fromOffset(34, 12), Font = FONT_BOLD, Text = "OFF", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local strength = makeLabel({ Parent = card, Position = UDim2.fromOffset(100, 40), Size = UDim2.fromOffset(200, 18), Font = FONT_HEAD, Text = "STRENGTH 18%", TextColor3 = PAL.AccentSoft, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local line1 = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 64), Size = UDim2.fromOffset(286, 12), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 8, ZIndex = 5 })
+	local line2 = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 80), Size = UDim2.fromOffset(200, 14), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Text, TextSize = 8, ZIndex = 5 })
+	makeActionButton(ctx, card, 222, 76, 80, 22, "RESET", "danger", function()
+		extrasInvoke(ctx, "resetAdaptation", "Adaptation reset")
+	end, { fontSize = 8, radius = 5 })
+	local refs = { badge = badge, switch = sw, state = state, strength = strength, line1 = line1, line2 = line2 }
+	addRefresher(ctx, function()
+		refreshExtrasAdapt(ctx, refs)
+	end)
+end
+
+local buildExtrasRecover: any
+
+buildExtrasRecover = function(ctx: any, page: any)
+	local config = ctx.config
+	local extrasCfg = type(config.Extras) == "table" and config.Extras or {}
+	local card = makeExtrasCard(ctx, page, 24, 330, 314, 108, "05", "RECOVER & WAKE", true)
+	local badge = makeExtrasBadge(card, 314, "IDLE")
+
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 33), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "AUTO RECOVER", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
+	local autoSwitch = makeSwitch(ctx, card, 14, 46, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = extrasCfg.AutoRecover == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setAutoRecover", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Auto recover is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "AutoRecover", result)
+			extrasFinish(ctx, result == true, result == true and "Auto recover ON." or "Auto recover OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local autoState = makeLabel({ Parent = card, Position = UDim2.fromOffset(64, 51), Size = UDim2.fromOffset(36, 12), Font = FONT_BOLD, Text = extrasCfg.AutoRecover == true and "ON" or "OFF", TextColor3 = extrasCfg.AutoRecover == true and PAL.Success or PAL.Muted, TextSize = 8, ZIndex = 5 })
+
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(112, 33), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "REJOIN", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
+	local rejoinSwitch = makeSwitch(ctx, card, 112, 46, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = extrasCfg.RecoverRejoin == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setRecoverRejoin", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Rejoin is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "RecoverRejoin", result)
+			extrasFinish(ctx, result == true, result == true and "Rejoin ON." or "Rejoin OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local rejoinState = makeLabel({ Parent = card, Position = UDim2.fromOffset(162, 51), Size = UDim2.fromOffset(36, 12), Font = FONT_BOLD, Text = extrasCfg.RecoverRejoin == true and "ON" or "OFF", TextColor3 = extrasCfg.RecoverRejoin == true and PAL.Success or PAL.Muted, TextSize = 8, ZIndex = 5 })
+
+	makeLabel({ Parent = card, Position = UDim2.fromOffset(210, 33), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "AUTO WAKE", TextColor3 = PAL.Dim, TextSize = 7, ZIndex = 5 })
+	local wakeSwitch = makeSwitch(ctx, card, 210, 46, {
+		w = 44,
+		h = 22,
+		knob = 16,
+		offX = 3,
+		onX = 25,
+		on = extrasCfg.AutoWake == true,
+		onChanged = function(on: boolean)
+			local okCall, result = extrasCall(ctx, "setAutoWake", on)
+			if not okCall then
+				extrasFinish(ctx, false, "Auto wake is unavailable in this build.", PAL.Ember)
+				return
+			end
+			extrasSyncFlag(config, "AutoWake", result)
+			extrasFinish(ctx, result == true, result == true and "Auto wake ON." or "Auto wake OFF.", result == true and PAL.Success or PAL.Muted)
+		end,
+	})
+	local wakeState = makeLabel({ Parent = card, Position = UDim2.fromOffset(260, 51), Size = UDim2.fromOffset(36, 12), Font = FONT_BOLD, Text = extrasCfg.AutoWake == true and "ON" or "OFF", TextColor3 = extrasCfg.AutoWake == true and PAL.Success or PAL.Muted, TextSize = 8, ZIndex = 5 })
+
+	makeActionButton(ctx, card, 14, 78, 102, 22, "WAKE NOW", "accent", function()
+		local okCall, woke = extrasCall(ctx, "wakeNow")
+		if not okCall then
+			extrasFinish(ctx, false, "Wake input is unavailable in this build.", PAL.Ember)
+			return
+		end
+		local ok = woke == true
+		extrasFinish(ctx, ok, ok and "Wake input sent." or "Wake input could not be sent.", ok and PAL.Success or PAL.Ember)
+	end, { fontSize = 8, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(124, 73), Size = UDim2.fromOffset(176, 28), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 7, TextWrapped = true, ZIndex = 5 })
+	local refs = {
+		badge = badge,
+		autoSwitch = autoSwitch,
+		rejoinSwitch = rejoinSwitch,
+		wakeSwitch = wakeSwitch,
+		autoState = autoState,
+		rejoinState = rejoinState,
+		wakeState = wakeState,
+		info = info,
+	}
+	addRefresher(ctx, function()
+		refreshExtrasRecover(ctx, refs)
+	end)
+end
+
+local buildExtrasReplay: any
+
+buildExtrasReplay = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 350, 330, 314, 108, "06", "REPLAY & TELEMETRY", false)
+	local badge = makeExtrasBadge(card, 314, "OFF")
+	makeActionButton(ctx, card, 14, 36, 88, 23, "EXPORT REPLAY", "accent", function()
+		extrasInvoke(ctx, "exportReplay", "Replay export")
+	end, { fontSize = 7, radius = 5 })
+	makeActionButton(ctx, card, 108, 36, 90, 23, "IMPORT REPLAY", "default", function()
+		extrasInvoke(ctx, "importReplay", "Replay import")
+	end, { fontSize = 7, radius = 5 })
+	makeActionButton(ctx, card, 204, 36, 96, 23, "EXPORT TELEMETRY", "accent", function()
+		extrasInvoke(ctx, "exportTelemetry", "Telemetry export")
+	end, { fontSize = 7, radius = 5 })
+	local info = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 63), Size = UDim2.fromOffset(286, 26), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Muted, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	local hint = makeLabel({ Parent = card, Position = UDim2.fromOffset(14, 92), Size = UDim2.fromOffset(286, 12), Font = FONT_BODY, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+	local refs = { badge = badge, info = info, hint = hint }
+	addRefresher(ctx, function()
+		refreshExtrasReplay(ctx, config, refs)
+	end)
+end
+
+local buildExtrasKeybinds: any
+
+buildExtrasKeybinds = function(ctx: any, page: any)
+	local config = ctx.config
+	local card = makeExtrasCard(ctx, page, 24, 446, 640, 88, "07", "KEYBIND CONFLICT", true)
+	local summary = makeLabel({ Parent = card, Position = UDim2.fromOffset(250, 11), Size = UDim2.fromOffset(374, 12), Font = FONT_BOLD, Text = "KEYBINDS CLEAR", TextColor3 = PAL.Success, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local body = makeLabel({ Parent = card, Position = UDim2.fromOffset(16, 38), Size = UDim2.fromOffset(440, 38), Font = FONT_BOLD, Text = "", TextColor3 = PAL.Dim, TextSize = 8, TextWrapped = true, ZIndex = 5 })
+	makeActionButton(ctx, card, 472, 30, 152, 32, "FIX CONFLICTS", "accent", function()
+		local okCall, count, message = extrasCall(ctx, "fixKeybindConflicts")
+		if not okCall then
+			extrasFinish(ctx, false, "Keybind fixer is unavailable in this build.", PAL.Ember)
+			return
+		end
+		local fixed = tonumber(count) or 0
+		local text = type(message) == "string" and message or (fixed > 0 and "Keybind conflicts fixed." or "Keybinds already clear.")
+		extrasFinish(ctx, fixed > 0, text, fixed > 0 and PAL.Success or PAL.Dim)
+	end, { fontSize = 9, radius = 6 })
+	local tip = makeLabel({ Parent = card, Position = UDim2.fromOffset(472, 66), Size = UDim2.fromOffset(152, 10), Font = FONT_BOLD, Text = "GUARD ACTIVE", TextColor3 = PAL.Success, TextSize = 7, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 })
+	local refs = { summary = summary, body = body, tip = tip }
+	addRefresher(ctx, function()
+		refreshExtrasKeybinds(ctx, config, refs)
+	end)
+end
+
+local buildExtras: any
+
+buildExtras = function(ctx: any, page: any)
+	pageHeader(ctx, page, "05", "EXTRAS", "TOOLS AND WATCHERS", "extras")
+	buildExtrasProfile(ctx, page)
+	buildExtrasSharing(ctx, page)
+	buildExtrasPractice(ctx, page)
+	buildExtrasAdaptation(ctx, page)
+	buildExtrasRecover(ctx, page)
+	buildExtrasReplay(ctx, page)
+	buildExtrasKeybinds(ctx, page)
+end
+
+local makeNav: any
+
+makeNav = function(ctx: any, sidebar: Instance, def: any, y: number): any
 	local active = false
 	local hover = false
 	local button = makeButton({
 		Parent = sidebar,
 		Position = UDim2.fromOffset(14, y),
-		Size = UDim2.fromOffset(204, 46),
+		Size = UDim2.fromOffset(204, 38),
 		BackgroundColor3 = PAL.SurfaceHi,
 		BackgroundTransparency = 1,
 		ZIndex = 5,
@@ -3185,58 +4414,50 @@ local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
 		Active = false,
 		BackgroundColor3 = PAL.SurfaceHi,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 10),
+		Position = UDim2.fromOffset(12, 6),
 		Size = UDim2.fromOffset(26, 26),
 		ZIndex = 6,
 	}, button)
 	rounded(icon, 6)
 	local iconStroke = stroke(icon, PAL.StrokeSoft, 1)
-	local iconLabel = makeLabel({
-		Parent = icon,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromScale(1, 1),
-		Font = FONT_HEAD,
-		Text = def.icon,
-		TextColor3 = PAL.Muted,
-		TextSize = 9,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		ZIndex = 7,
-	})
+	local vector = makeVectorIcon(icon, 18, def.id, 7, PAL.Muted)
+	vector.root.Position = UDim2.fromOffset(4, 4)
 	local label = makeLabel({
 		Parent = button,
-		Position = UDim2.fromOffset(48, 5),
-		Size = UDim2.fromOffset(122, 20),
+		Position = UDim2.fromOffset(48, 3),
+		Size = UDim2.fromOffset(122, 18),
 		Font = FONT_HEAD,
 		Text = def.label,
 		TextColor3 = PAL.Muted,
-		TextSize = 16,
+		TextSize = 14,
 		ZIndex = 6,
 	})
 	local subLabel = makeLabel({
 		Parent = button,
-		Position = UDim2.fromOffset(49, 24),
+		Position = UDim2.fromOffset(49, 20),
 		Size = UDim2.fromOffset(122, 10),
 		Font = FONT_BOLD,
 		Text = def.sub,
 		TextColor3 = PAL.Dim,
-		TextSize = 8,
+		TextSize = 7,
 		ZIndex = 6,
 	})
 	local indexLabel = makeLabel({
 		Parent = button,
-		Position = UDim2.fromOffset(174, 17),
+		Position = UDim2.fromOffset(174, 13),
 		Size = UDim2.fromOffset(18, 12),
 		Font = FONT_HEAD,
 		Text = def.index,
 		TextColor3 = PAL.Dim,
-		TextSize = 10,
+		TextSize = 9,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 6,
 	})
 	attachPress(ctx, button)
 
-	local function apply()
+	local apply: any
+
+	apply = function()
 		local bg = PAL.SurfaceHi
 		local bgT = 1
 		local stC = PAL.Stroke
@@ -3272,7 +4493,7 @@ local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
 		TweenService:Create(buttonStroke, TWEEN_NAV, { Color = stC, Transparency = stT }):Play()
 		TweenService:Create(icon, TWEEN_NAV, { BackgroundColor3 = ibg }):Play()
 		TweenService:Create(iconStroke, TWEEN_NAV, { Color = istC }):Play()
-		iconLabel.TextColor3 = iTxt
+		vector.setColor(iTxt)
 		label.TextColor3 = lTxt
 		subLabel.TextColor3 = sTxt
 		indexLabel.TextColor3 = nTxt
@@ -3312,7 +4533,9 @@ local function makeNav(ctx: any, sidebar: Instance, def: any, y: number): any
 	}
 end
 
-local function updateHud(ctx: any)
+local updateHud: any
+
+updateHud = function(ctx: any)
 	local hudGui = ctx.hudGui
 	if not hudGui then
 		return
@@ -3342,7 +4565,9 @@ local function updateHud(ctx: any)
 	end
 end
 
-local function buildHud(ctx: any)
+local buildHud: any
+
+buildHud = function(ctx: any)
 	local hudGui = new("ScreenGui", {
 		Name = "SigmaAndSkibidiFightsHud",
 		DisplayOrder = 1000000,
@@ -3414,7 +4639,270 @@ local function buildHud(ctx: any)
 	ctx.hudPillStroke = pillStroke
 end
 
-local function computeFitScale(ctx: any)
+local GRID_DOTS_B64 = "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAASUlEQVR42mNgGAWjYBQMLvD//3+m////M5Gih5EEwzkYGBjkodyHjIyMP6jtcvX///+vh2J1Yn3CROtgHRxBREkkj4JRMAroAAAWjCmfvL7IXwAAAABJRU5ErkJggg=="
+local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local b64Values: any = {}
+for index = 1, #B64_CHARS do
+	b64Values[string.byte(B64_CHARS, index)] = index - 1
+end
+
+local decodeBase64: any
+
+decodeBase64 = function(data: any): string
+	local pieces: any = {}
+	local count = 0
+	local accumulator = 0
+	local bits = 0
+	for index = 1, #data do
+		local code = string.byte(data, index)
+		if code == 61 then
+			break
+		end
+		local value = b64Values[code]
+		if value then
+			accumulator = accumulator * 64 + value
+			bits = bits + 6
+			while bits >= 8 do
+				bits = bits - 8
+				local divisor = 2 ^ bits
+				count = count + 1
+				pieces[count] = string.char(math.floor(accumulator / divisor) % 256)
+				accumulator = accumulator % divisor
+			end
+		end
+	end
+	return table.concat(pieces)
+end
+
+local loadEmbeddedAsset: any
+
+loadEmbeddedAsset = function(key: any, filename: any, encoded: any): any
+	if type(encoded) ~= "string" or #encoded == 0 then
+		return nil
+	end
+	local cache = getgenv().sigmaandskibidi_assets
+	if type(cache) ~= "table" then
+		cache = {}
+		getgenv().sigmaandskibidi_assets = cache
+	end
+	if type(cache[key]) == "string" and #cache[key] > 0 then
+		return cache[key]
+	end
+	if type(writefile) ~= "function" or type(getcustomasset) ~= "function" then
+		return nil
+	end
+	local exists = false
+	if type(isfile) == "function" then
+		local ok, result = pcall(function()
+			return isfile(filename)
+		end)
+		exists = ok and result == true
+	end
+	if not exists then
+		local decoded = decodeBase64(encoded)
+		if #decoded == 0 then
+			return nil
+		end
+		local ok = pcall(function()
+			writefile(filename, decoded)
+		end)
+		if not ok then
+			return nil
+		end
+	end
+	local ok, uri = pcall(function()
+		return getcustomasset(filename)
+	end)
+	if ok and type(uri) == "string" and #uri > 0 then
+		cache[key] = uri
+		return uri
+	end
+	return nil
+end
+
+local BG_BOLT_CHAINS = {
+	{ startX = -18, startY = 72, stepX = 46, stepY = 52, segments = 9, red = true },
+	{ startX = 704, startY = 40, stepX = -44, stepY = 49, segments = 9, red = false },
+	{ startX = 64, startY = 560, stepX = 58, stepY = -54, segments = 8, red = false },
+}
+
+local buildBolt: any
+
+buildBolt = function(root: Instance, chain: any): any
+	local points = {}
+	local joints = {}
+	for step = 0, chain.segments do
+		local jx = chain.startX + chain.stepX * step
+		local jy = chain.startY + chain.stepY * step
+		local zig = 0
+		if step > 0 and step < chain.segments then
+			zig = (step % 2 == 0) and -13 or 13
+		end
+		local point = Vector2.new(jx + zig, jy + zig * 0.55)
+		points[#points + 1] = point
+		local joint = new("Frame", {
+			Name = "BoltJoint",
+			Active = false,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = chain.red and PAL.AccentSoft or PAL.White,
+			BackgroundTransparency = 0.35,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(point.X, point.Y),
+			Size = UDim2.fromOffset(4, 4),
+			ZIndex = 2,
+		}, root)
+		rounded(joint, 2)
+		joints[#joints + 1] = joint
+	end
+	local segments = {}
+	local halos = {}
+	for step = 1, #points - 1 do
+		local a = points[step]
+		local b = points[step + 1]
+		local dx = b.X - a.X
+		local dy = b.Y - a.Y
+		local length = math.sqrt(dx * dx + dy * dy)
+		local rotation = math.atan2(dy, dx) * 180 / math.pi
+		local cx = (a.X + b.X) * 0.5
+		local cy = (a.Y + b.Y) * 0.5
+		local halo = new("Frame", {
+			Name = "BoltHalo",
+			Active = false,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = chain.red and PAL.AccentDeep or PAL.AccentDeep,
+			BackgroundTransparency = 0.88,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(cx, cy),
+			Rotation = rotation,
+			Size = UDim2.fromOffset(math.max(8, length), 8),
+			ZIndex = 2,
+		}, root)
+		rounded(halo, 4)
+		halos[#halos + 1] = halo
+		local seg = new("Frame", {
+			Name = "BoltSegment",
+			Active = false,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = chain.red and PAL.AccentSoft or PAL.Accent,
+			BackgroundTransparency = 0.4,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(cx, cy),
+			Rotation = rotation,
+			Size = UDim2.fromOffset(math.max(8, length), 2),
+			ZIndex = 2,
+		}, root)
+		rounded(seg, 1)
+		segments[#segments + 1] = seg
+	end
+	return { segments = segments, halos = halos, joints = joints, red = chain.red == true }
+end
+
+local buildBackground: any
+
+buildBackground = function(ctx: any, content: Instance)
+	local root = new("Frame", {
+		Name = "BackgroundFx",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 1,
+	}, content)
+	ctx.bgFxRoot = root
+
+	local glowRoot = new("Frame", {
+		Name = "AmbientGlow",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 1,
+	}, root)
+	local glows = {}
+	local addGlow: any
+	addGlow = function(x: number, y: number, w: number, h: number, rotation: number, color: Color3, base: number)
+		local glow = new("Frame", {
+			Name = "Glow",
+			Active = false,
+			BackgroundColor3 = color,
+			BackgroundTransparency = base,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(x, y),
+			Rotation = rotation,
+			Size = UDim2.fromOffset(w, h),
+			ZIndex = 1,
+		}, glowRoot)
+		new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.55, 0.4),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Rotation = 55,
+		}, glow)
+		glows[#glows + 1] = { frame = glow, base = base }
+	end
+	addGlow(430, -130, 320, 260, 18, PAL.Accent, 0.94)
+	addGlow(-120, 340, 340, 280, -22, PAL.AccentDeep, 0.9)
+	addGlow(250, 160, 280, 230, 35, PAL.Ember, 0.966)
+	ctx.bgGlows = glows
+
+	local gridUri = loadEmbeddedAsset("ui_grid_dots_png", "sigmaandskibidi_grid_dots.png", GRID_DOTS_B64)
+	local gridTile = new("ImageLabel", {
+		Name = "GridTile",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Image = gridUri or "",
+		ScaleType = Enum.ScaleType.Tile,
+		TileSize = UDim2.fromOffset(24, 24),
+		ImageTransparency = 0.87,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(688, 548),
+		ZIndex = 2,
+	}, root)
+	ctx.bgGrid = gridTile
+	if not gridUri then
+		for row = 0, 7 do
+			for col = 0, 11 do
+				local red = ((col * 7 + row * 11) % 9) == 0
+				local dot = new("Frame", {
+					Name = "GridDot",
+					Active = false,
+					BackgroundColor3 = red and PAL.AccentDeep or PAL.Muted,
+					BackgroundTransparency = red and 0.5 or 0.86,
+					BorderSizePixel = 0,
+					Position = UDim2.fromOffset(18 + col * 56, 18 + row * 68),
+					Size = UDim2.fromOffset(2, 2),
+					ZIndex = 2,
+				}, gridTile)
+				rounded(dot, 1)
+			end
+		end
+	end
+
+	local boltRoot = new("Frame", {
+		Name = "EnergyBolts",
+		Active = false,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+	}, root)
+	local bolts = {}
+	for index = 1, #BG_BOLT_CHAINS do
+		bolts[index] = buildBolt(boltRoot, BG_BOLT_CHAINS[index])
+	end
+	ctx.bgBolts = bolts
+	ctx.bgFxRoot.Visible = ctx.options.dots ~= false
+end
+
+local computeFitScale: any
+
+computeFitScale = function(ctx: any)
 	local size = ctx.screenGui.AbsoluteSize
 	local vx = size.X > 0 and size.X or 1280
 	local vy = size.Y > 0 and size.Y or 720
@@ -3422,14 +4910,18 @@ local function computeFitScale(ctx: any)
 	return ctx.fitScale
 end
 
-local function viewportSize(ctx: any): (number, number)
+local viewportSize: any
+
+viewportSize = function(ctx: any): (number, number)
 	local size = ctx.screenGui.AbsoluteSize
 	local vx = size.X > 0 and size.X or 1280
 	local vy = size.Y > 0 and size.Y or 720
 	return vx, vy
 end
 
-local function clampChipPosition(ctx: any, x: number, y: number): (number, number)
+local clampChipPosition: any
+
+clampChipPosition = function(ctx: any, x: number, y: number): (number, number)
 	local vx, vy = viewportSize(ctx)
 	local chipW = 70
 	local chipH = 36
@@ -3438,7 +4930,9 @@ local function clampChipPosition(ctx: any, x: number, y: number): (number, numbe
 	return math.clamp(x, 8, maxX), math.clamp(y, 8, maxY)
 end
 
-local function savedChipPosition(ctx: any): (number, number)
+local savedChipPosition: any
+
+savedChipPosition = function(ctx: any): (number, number)
 	local saved = getgenv().sigmaandskibidifights_restore_pos
 	if type(saved) == "table" then
 		local sx = tonumber(saved.X)
@@ -3450,7 +4944,9 @@ local function savedChipPosition(ctx: any): (number, number)
 	return clampChipPosition(ctx, 18, 148)
 end
 
-local function placeRestoreChip(ctx: any)
+local placeRestoreChip: any
+
+placeRestoreChip = function(ctx: any)
 	local x, y = savedChipPosition(ctx)
 	ctx.restoreChip.Position = UDim2.fromOffset(x, y)
 	ctx.restoreChip.BackgroundTransparency = 0
@@ -3460,7 +4956,9 @@ local function placeRestoreChip(ctx: any)
 	ctx.restoreChip.Visible = true
 end
 
-local function openWindow(ctx: any)
+local openWindow: any
+
+openWindow = function(ctx: any)
 	if ctx.destroyed or ctx.gui == nil then
 		return
 	end
@@ -3504,7 +5002,9 @@ local function openWindow(ctx: any)
 	end
 end
 
-local function closeWindow(ctx: any)
+local closeWindow: any
+
+closeWindow = function(ctx: any)
 	if ctx.destroyed or ctx.gui == nil then
 		return
 	end
@@ -3537,7 +5037,9 @@ local function closeWindow(ctx: any)
 	end)
 end
 
-local function showNavPage(ctx: any, id: string)
+local showNavPage: any
+
+showNavPage = function(ctx: any, id: string)
 	if ctx.destroyed or ctx.currentPage == id or not ctx.pages[id] then
 		return
 	end
@@ -3571,11 +5073,11 @@ local function showNavPage(ctx: any, id: string)
 			page.Position = UDim2.fromOffset(0, 0)
 		end
 	end
-	local indicatorY = (PAGE_Y[id] or 42) + 10
+	local indicatorY = (PAGE_Y[id] or 32) + 7
 	if first then
-		ctx.navIndicator.Position = UDim2.fromOffset(8, indicatorY)
+		ctx.navIndicator.Position = UDim2.fromOffset(7, indicatorY)
 	else
-		TweenService:Create(ctx.navIndicator, TWEEN_NAV, { Position = UDim2.fromOffset(8, indicatorY) }):Play()
+		TweenService:Create(ctx.navIndicator, TWEEN_NAV, { Position = UDim2.fromOffset(7, indicatorY) }):Play()
 	end
 	for navId, nav in pairs(ctx.navs) do
 		nav.setActive(navId == id)
@@ -3585,7 +5087,9 @@ local function showNavPage(ctx: any, id: string)
 	end
 end
 
-local function refreshAll(ctx: any)
+local refreshAll: any
+
+refreshAll = function(ctx: any)
 	if ctx.destroyed or ctx.gui == nil then
 		return
 	end
@@ -3600,7 +5104,9 @@ local function refreshAll(ctx: any)
 	end
 end
 
-local function destroyGui(ctx: any)
+local destroyGui: any
+
+destroyGui = function(ctx: any)
 	if ctx.destroyed then
 		return
 	end
@@ -3639,6 +5145,10 @@ local function destroyGui(ctx: any)
 	ctx.content = nil
 	ctx.restoreChip = nil
 	ctx.toastLabel = nil
+	ctx.bgFxRoot = nil
+	ctx.bgGrid = nil
+	ctx.bgBolts = nil
+	ctx.bgGlows = nil
 end
 function Gui.build(api: any): any
 	if not PlayerGui then
@@ -3653,11 +5163,17 @@ function Gui.build(api: any): any
 		oldHud:Destroy()
 	end
 
-	local ctx: any = {
+	local savedDots = true
+	pcall(function()
+		if getgenv().sigmaandskibidifights_dots == false then
+			savedDots = false
+		end
+	end)
+	local ctx: {[string]: any} = {
 		api = api,
 		config = (api and api.config) or CONFIG,
 		defaults = SSF.Defaults,
-		options = { hud = false },
+		options = { hud = false, dots = savedDots },
 		connections = {},
 		refreshers = {},
 		sheens = {},
@@ -3675,10 +5191,11 @@ function Gui.build(api: any): any
 		unloadArmedUntil = 0,
 		toastExpires = 0,
 		nextRefresh = 0,
+		nextDotAt = 0,
 		refreshErrorCount = 0,
 	}
 
-	local gui: any = {
+	local gui: {[string]: any} = {
 		visible = true,
 		options = ctx.options,
 		setVisible = function(value: any)
@@ -3709,6 +5226,16 @@ function Gui.build(api: any): any
 		ctx.options.hud = on == true
 		pcall(function()
 			getgenv().sigmaandskibidifights_hud = ctx.options.hud
+		end)
+		refreshAll(ctx)
+	end
+	ctx.setDots = function(on: any)
+		ctx.options.dots = on == true
+		if ctx.bgFxRoot then
+			ctx.bgFxRoot.Visible = ctx.options.dots
+		end
+		pcall(function()
+			getgenv().sigmaandskibidifights_dots = ctx.options.dots
 		end)
 		refreshAll(ctx)
 	end
@@ -3976,8 +5503,8 @@ function Gui.build(api: any): any
 		Active = false,
 		BackgroundColor3 = PAL.White,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(8, 52),
-		Size = UDim2.fromOffset(3, 26),
+		Position = UDim2.fromOffset(7, 39),
+		Size = UDim2.fromOffset(4, 24),
 		ZIndex = 6,
 	}, sidebar)
 	rounded(navIndicator, 2)
@@ -3985,18 +5512,19 @@ function Gui.build(api: any): any
 	ctx.navIndicator = navIndicator
 
 	local navDefs = {
-		{ id = "home", index = "01", label = "HOME", sub = "OVERVIEW", icon = "HM" },
-		{ id = "main", index = "02", label = "MAIN", sub = "AUTO FIGHT", icon = "MN" },
-		{ id = "block", index = "03", label = "BLOCK", sub = "DEFENSE", icon = "BL" },
-		{ id = "brain", index = "04", label = "BRAIN", sub = "LEARNING", icon = "BR" },
-		{ id = "settings", index = "05", label = "SETTINGS", sub = "INPUTS", icon = "ST" },
+		{ id = "home", index = "01", label = "HOME", sub = "OVERVIEW" },
+		{ id = "main", index = "02", label = "MAIN", sub = "AUTO FIGHT" },
+		{ id = "block", index = "03", label = "BLOCK", sub = "HUMANIZED" },
+		{ id = "brain", index = "04", label = "BRAIN", sub = "LEARNING" },
+		{ id = "extras", index = "05", label = "EXTRAS", sub = "TOOLS" },
+		{ id = "settings", index = "06", label = "SETTINGS", sub = "INTERFACE" },
 	}
 	for index, def in ipairs(navDefs) do
-		local navY = 42 + (index - 1) * 50
+		local navY = 32 + (index - 1) * 42
 		ctx.navs[def.id] = makeNav(ctx, sidebar, def, navY)
 	end
 
-	local statusCard = makePanel(ctx, sidebar, 14, 304, 204, 128, { radius = 8 })
+	local statusCard = makePanel(ctx, sidebar, 14, 288, 204, 128, { radius = 8 })
 	local sideRing = new("Frame", {
 		Name = "StatusRing",
 		Active = false,
@@ -4028,20 +5556,20 @@ function Gui.build(api: any): any
 	makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(14, 98), Size = UDim2.fromOffset(90, 11), Font = FONT_BOLD, Text = "PING", TextColor3 = PAL.Dim, TextSize = 8, ZIndex = 6 })
 	ctx.sidePingLabel = makeLabel({ Parent = statusCard, Position = UDim2.fromOffset(108, 94), Size = UDim2.fromOffset(82, 18), Font = FONT_HEAD, Text = "-- ms", TextColor3 = PAL.Dim, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
 
+	makeLabel({ Parent = sidebar, Position = UDim2.fromOffset(14, 512), Size = UDim2.fromOffset(204, 14), Font = FONT_BOLD, Text = "v" .. SSF.Version .. " - TSB AUTO FIGHT", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 6 })
 	makeLabel({
 		Parent = sidebar,
-		Position = UDim2.fromOffset(14, 448),
-		Size = UDim2.fromOffset(204, 26),
+		Position = UDim2.fromOffset(14, 528),
+		Size = UDim2.fromOffset(204, 16),
 		Font = FONT_BOLD,
-		Text = "AUTO BLOCK: AYER (@ARISTOOEY)",
-		TextColor3 = PAL.Dim,
-		TextSize = 8,
+		Text = "Auto Block: Original work by Ayer (@aristooey)",
+		TextColor3 = PAL.Muted,
+		TextSize = 7,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		ZIndex = 6,
 	})
-	makeLabel({ Parent = sidebar, Position = UDim2.fromOffset(14, 512), Size = UDim2.fromOffset(204, 14), Font = FONT_BOLD, Text = "v" .. SSF.Version .. " - TSB AUTO FIGHT", TextColor3 = PAL.Dim, TextSize = 8, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 6 })
 
 	local content = new("Frame", {
 		Name = "Content",
@@ -4072,6 +5600,7 @@ function Gui.build(api: any): any
 		}),
 		Rotation = 45,
 	}, ambient)
+	buildBackground(ctx, content)
 
 	local restoreChip = makeButton({
 		Name = "RestoreChip",
@@ -4133,6 +5662,7 @@ function Gui.build(api: any): any
 	buildMain(ctx, makePage(ctx, "main"))
 	buildBlock(ctx, makePage(ctx, "block"))
 	buildBrain(ctx, makePage(ctx, "brain"))
+	buildExtras(ctx, makePage(ctx, "extras"))
 	buildSettings(ctx, makePage(ctx, "settings"))
 
 	addRefresher(ctx, function()
@@ -4310,6 +5840,39 @@ function Gui.build(api: any): any
 			if ctx.sideRing then
 				local pulse = 0.5 + 0.5 * math.sin(now * 2.6)
 				ctx.sideRing.BackgroundTransparency = 0.35 + pulse * 0.5
+			end
+			if ctx.options.dots ~= false and now >= (ctx.nextDotAt or 0) then
+				ctx.nextDotAt = now + 0.08
+				local grid = ctx.bgGrid
+				if grid then
+					local shimmer = 0.5 + 0.5 * math.sin(now * 1.35)
+					grid.ImageTransparency = 0.8 + shimmer * 0.12
+				end
+				local bolts = ctx.bgBolts
+				if bolts then
+					for index = 1, #bolts do
+						local bolt = bolts[index]
+						local pulse = 0.5 + 0.5 * math.sin(now * 3.4 + index * 1.9)
+						local count = #bolt.segments
+						for s = 1, count do
+							local travel = (now * 4.2 + index * 0.37 - s * 0.16) % 2
+							local flick = math.abs(travel - 1)
+							bolt.segments[s].BackgroundTransparency = 0.3 + flick * 0.55 + (1 - pulse) * 0.08
+							bolt.halos[s].BackgroundTransparency = 0.82 + flick * 0.12
+						end
+						for j = 1, #bolt.joints do
+							bolt.joints[j].BackgroundTransparency = 0.22 + (1 - pulse) * 0.5
+						end
+					end
+				end
+				local glows = ctx.bgGlows
+				if glows then
+					for index = 1, #glows do
+						local glow = glows[index]
+						local pulse = 0.5 + 0.5 * math.sin(now * 1.15 + index * 2.1)
+						glow.frame.BackgroundTransparency = math.clamp(glow.base + pulse * 0.04, 0, 1)
+					end
+				end
 			end
 		end
 		if now >= (ctx.nextRefresh or 0) then

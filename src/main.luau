@@ -23,6 +23,7 @@ local input = SSF.Input
 local recorder = SSF.Recorder
 local autoBlock = SSF.AutoBlock
 local brain = SSF.Brain
+local extras = SSF.Extras
 local guiModule = SSF.Gui
 
 local keyByName = {}
@@ -30,7 +31,9 @@ for _, item in ipairs(Enum.KeyCode:GetEnumItems()) do
 	keyByName[item.Name] = item
 end
 
-local function keyFor(bindingName: any)
+local keyFor: any
+
+keyFor = function(bindingName: any)
 	local value = CONFIG.Keys[bindingName]
 	if type(value) == "string" then
 		return keyByName[value] or keyByName[value:upper()] or keyByName[value:lower()]
@@ -48,17 +51,25 @@ local api = {
 	recorder = recorder,
 	autoblock = autoBlock,
 	brain = brain,
+	extras = extras,
 	enabled = false,
 	gui = nil,
 }
 
-local function refreshGui()
+local refreshGui: any
+
+refreshGui = function()
 	if api.gui and type(api.gui.refresh) == "function" then
 		pcall(api.gui.refresh)
 	end
 end
 
-local function setEnabled(enabled: any)
+local setEnabled: any
+
+setEnabled = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	api.enabled = enabled
 	CONFIG.Fights.Enabled = enabled
@@ -76,7 +87,12 @@ local function setEnabled(enabled: any)
 	return api.enabled
 end
 
-local function setAutoBlock(enabled: any)
+local setAutoBlock: any
+
+setAutoBlock = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	CONFIG.AutoBlock.Enabled = enabled
 	if autoBlock and type(autoBlock.setEnabled) == "function" then
@@ -86,7 +102,12 @@ local function setAutoBlock(enabled: any)
 	return enabled
 end
 
-local function setTraining(enabled: any)
+local setTraining: any
+
+setTraining = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	if brain and type(brain.setTraining) == "function" then
 		pcall(brain.setTraining, enabled)
@@ -95,7 +116,12 @@ local function setTraining(enabled: any)
 	return enabled
 end
 
-local function setRecorder(enabled: any)
+local setRecorder: any
+
+setRecorder = function(enabled: any)
+	if not active then
+		return false
+	end
 	enabled = enabled == true
 	if recorder and type(recorder.setEnabled) == "function" then
 		pcall(recorder.setEnabled, enabled)
@@ -106,7 +132,12 @@ local function setRecorder(enabled: any)
 	return enabled
 end
 
-local function clearRecording()
+local clearRecording: any
+
+clearRecording = function()
+	if not active then
+		return false
+	end
 	if recorder and type(recorder.clear) == "function" then
 		local ok, cleared = pcall(recorder.clear)
 		refreshGui()
@@ -116,7 +147,12 @@ local function clearRecording()
 	return false
 end
 
-local function setTargetMode(mode: any, key: any, label: any)
+local setTargetMode: any
+
+setTargetMode = function(mode: any, key: any, label: any)
+	if not active then
+		return false
+	end
 	local targetMode = mode == "Target" and "Target" or "Auto"
 	if brain and type(brain.setTargetMode) == "function" then
 		pcall(brain.setTargetMode, targetMode, key, label)
@@ -134,7 +170,12 @@ local function setTargetMode(mode: any, key: any, label: any)
 	return targetMode
 end
 
-local function saveBrain()
+local saveBrain: any
+
+saveBrain = function()
+	if not active then
+		return false
+	end
 	if brain and type(brain.save) == "function" then
 		local ok, saved = pcall(brain.save)
 		return ok and saved == true
@@ -142,22 +183,67 @@ local function saveBrain()
 	return false
 end
 
-local function resetBrain()
+local resetBrain: any
+
+resetBrain = function()
+	if not active then
+		return false
+	end
+	local cleared = false
 	if brain and type(brain.resetLearning) == "function" then
-		pcall(brain.resetLearning)
+		local ok, result = pcall(brain.resetLearning)
+		cleared = ok and result == true
 	end
 	refreshGui()
-	return true
+	return cleared
 end
 
-local function unload()
+local callExtras: any
+
+callExtras = function(name: any, ...: any)
+	if not active or extras == nil or type(extras[name]) ~= "function" then
+		return false
+	end
+	local ok, value = pcall(extras[name], ...)
+	return ok and value == true
+end
+
+local exportBrain: any
+
+exportBrain = function()
+	if not active or extras == nil or type(extras.exportBrain) ~= "function" then
+		return false
+	end
+	local ok, success = pcall(extras.exportBrain)
+	refreshGui()
+	return ok and success == true
+end
+
+local importBrain: any
+
+importBrain = function(mode: any)
+	if not active or extras == nil or type(extras.importBrain) ~= "function" then
+		return false
+	end
+	local ok, success = pcall(extras.importBrain, mode)
+	refreshGui()
+	return ok and success == true
+end
+
+local unload: any
+
+unload = function()
 	if not active then
 		return true
 	end
 	active = false
+	api.enabled = false
 	if hotkeyConnection then
 		hotkeyConnection:Disconnect()
 		hotkeyConnection = nil
+	end
+	if extras and type(extras.stop) == "function" then
+		pcall(extras.stop)
 	end
 	if brain then
 		if type(brain.setEnabled) == "function" then
@@ -226,6 +312,22 @@ api.setAutoTarget = function()
 end
 api.saveBrain = saveBrain
 api.resetBrain = resetBrain
+api.exportBrain = exportBrain
+api.importBrain = importBrain
+api.applyProfile = function(id: any)
+	if not active or extras == nil or type(extras.applyProfile) ~= "function" then
+		return false
+	end
+	local ok, success = pcall(extras.applyProfile, id)
+	refreshGui()
+	return ok and success == true
+end
+api.saveConfig = function()
+	return callExtras("saveConfig")
+end
+api.resetConfig = function()
+	return callExtras("resetPreferences")
+end
 api.unload = unload
 api.toggle = function()
 	return setEnabled(not api.enabled)
@@ -247,11 +349,19 @@ if recorder and type(recorder.start) == "function" then
 end
 CONFIG.Fights.Enabled = false
 CONFIG.AutoBlock.Enabled = false
+CONFIG.Brain.Training = false
+CONFIG.Brain.LearnFromMe = false
+if recorder and type(recorder.setEnabled) == "function" then
+	pcall(recorder.setEnabled, false)
+end
 if brain and type(brain.setEnabled) == "function" then
 	pcall(brain.setEnabled, false)
 end
 if autoBlock and type(autoBlock.setEnabled) == "function" then
 	pcall(autoBlock.setEnabled, false)
+end
+if extras and type(extras.start) == "function" then
+	pcall(extras.start)
 end
 api.enabled = false
 
