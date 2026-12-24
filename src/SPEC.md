@@ -3,7 +3,7 @@
 Single-file deliverable: `sigmaandskibidifights.lua` (bundled from `src/` modules by `tools/build_ssf.py`).
 Target repo: `amystery1213/tsb-auto-fight` (public, `main`).
 Game: Roblox - The Strongest Battlegrounds (TSB).
-Version: `1.6.0` (`SSF.Version`).
+Version: `1.6.1` (`SSF.Version`).
 
 ## Hard constraints for the bundled script
 

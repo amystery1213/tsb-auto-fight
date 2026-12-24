@@ -1,7 +1,7 @@
 local SSF: any = {}
 local ipairs: any = ipairs
 local pairs: any = pairs
-SSF.Version = "1.6.0"
+SSF.Version = "1.6.1"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")

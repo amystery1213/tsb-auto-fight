@@ -15,7 +15,7 @@
 local SSF: any = {}
 local ipairs: any = ipairs
 local pairs: any = pairs
-SSF.Version = "1.6.0"
+SSF.Version = "1.6.1"
 SSF.Name = "SigmaAndSkibidi Fights"
 
 local Players = game:GetService("Players")
@@ -4145,6 +4145,9 @@ local MAX_TRAIL = 8
 local TAIL_WINDOW = 1.35
 local STRIKE_RANGE = 5.6
 local STRIKE_CLOSE = 4.7
+local FWD_DASH_MIN = 14.0
+local FWD_DASH_MAX = 26.5
+local FWD_DASH_LEAD = 0.11
 
 local W = Enum.KeyCode.W
 local A = Enum.KeyCode.A
@@ -4940,9 +4943,15 @@ end
 local runForwardDash: any
 
 runForwardDash = function(ex: any)
+	if ex.dead or not ex.canAct() then
+		return
+	end
 	local en = ex.enemy()
 	local me = ex.me()
 	if en == nil or me == nil then
+		return
+	end
+	if en.flatDist < FWD_DASH_MIN or en.flatDist > FWD_DASH_MAX then
 		return
 	end
 	ex.stopMove()
@@ -4954,7 +4963,7 @@ runForwardDash = function(ex: any)
 	if en == nil or me == nil then
 		return
 	end
-	local dir = dirFlat(me.position, en.position + en.velocity * 0.08)
+	local dir = dirFlat(me.position, en.position + en.velocity * FWD_DASH_LEAD)
 	if dir == Vector3.zero then
 		dir = en.dir
 	end
@@ -4962,10 +4971,16 @@ runForwardDash = function(ex: any)
 		ex.stopMove()
 		return
 	end
+	en = ex.enemy()
+	me = ex.me()
+	if en == nil or me == nil then
+		ex.stopMove()
+		return
+	end
 	local dashAt = ex.now()
 	local minDist = en.flatDist
 	local passed = false
-	while ex.now() - dashAt < 0.4 do
+	while ex.now() - dashAt < 0.42 do
 		if ex.dead then
 			return
 		end
@@ -4987,7 +5002,7 @@ runForwardDash = function(ex: any)
 		if passed and dist <= 8.5 then
 			break
 		end
-		local d2 = flat(e2.position + e2.velocity * 0.04 - m2.position)
+		local d2 = flat(e2.position + e2.velocity * 0.05 - m2.position)
 		if d2.Magnitude > 0.05 then
 			ex.setWorldDir(d2.Unit, false)
 		end
@@ -5314,8 +5329,8 @@ local PLAN_DEFS: { any } = {
 		id = "forward_dash",
 		name = "Forward Dash",
 		role = "dash",
-		minRange = 5.4,
-		maxRange = 16.5,
+		minRange = FWD_DASH_MIN,
+		maxRange = FWD_DASH_MAX,
 		maxTime = 2.0,
 		cost = 2,
 		dashSlots = { "Forward" },
@@ -5951,6 +5966,13 @@ newExecutor = function(token: any, entry: any): any
 		if not ex.dashReady(slot) or not ex.dashAllowed(slot) then
 			return false
 		end
+		if slot == "Forward" then
+			local en0 = sampleEnemy()
+			if en0 == nil or en0.flatDist < FWD_DASH_MIN or en0.flatDist > FWD_DASH_MAX then
+				ex.stopMove()
+				return false
+			end
+		end
 		if not ex.canAct() then
 			return false
 		end
@@ -5962,7 +5984,6 @@ newExecutor = function(token: any, entry: any): any
 		end
 		guardDesired = false
 		applyIntent()
-		local startAt = nowFn()
 		local me0 = sampleMe()
 		local startPos = me0 ~= nil and me0.position or Vector3.zero
 		local lead = tonumber(leadTime)
@@ -5974,11 +5995,25 @@ newExecutor = function(token: any, entry: any): any
 			ex.stopMove()
 			return false
 		end
+		if slot == "Forward" then
+			local en1 = sampleEnemy()
+			if en1 == nil or en1.flatDist < FWD_DASH_MIN or en1.flatDist > FWD_DASH_MAX then
+				ex.stopMove()
+				return false
+			end
+		end
+		local beforeFwd = nil
+		if slot == "Forward" then
+			local ch0 = LocalPlayer.Character
+			if ch0 ~= nil then
+				beforeFwd = ch0:GetAttribute("JustForwardDashed")
+			end
+		end
 		local hold = hHold(0.045, 0.075)
 		Input.keyDown(Q, hold + 0.3)
 		ex.wait(hold)
 		Input.keyUp(Q)
-		local deadline = nowFn() + 0.12
+		local deadline = nowFn() + (slot == "Forward" and 0.32 or 0.12)
 		local dashed = false
 		while nowFn() < deadline do
 			if ex.dead or not ex.check() then
@@ -5987,22 +6022,34 @@ newExecutor = function(token: any, entry: any): any
 			end
 			local m2 = sampleMe()
 			if m2 ~= nil then
-				local moved = flat(m2.position - startPos).Magnitude
 				local speed = (m2.velocity or Vector3.zero).Magnitude
-				if moved >= 1.5 or speed >= 35 then
-					dashed = true
-					break
+				if slot == "Forward" then
+					if speed >= 42 then
+						dashed = true
+						break
+					end
+				else
+					local moved = flat(m2.position - startPos).Magnitude
+					if moved >= 1.5 or speed >= 35 then
+						dashed = true
+						break
+					end
 				end
 			end
-			local ch = LocalPlayer.Character
-			if ch ~= nil and ch:GetAttribute("JustForwardDashed") == true then
-				dashed = true
-				break
+			if slot == "Forward" then
+				local ch = LocalPlayer.Character
+				if ch ~= nil then
+					local att = ch:GetAttribute("JustForwardDashed")
+					if att ~= nil and att ~= false and att ~= beforeFwd then
+						dashed = true
+						break
+					end
+				end
 			end
 			ex.wait(0.012)
 		end
 		if not dashed then
-			rt.dashReadyAt[slot] = startAt + 0.35
+			rt.dashReadyAt[slot] = nowFn() + 0.35
 			ex.stopMove()
 			return false
 		end
@@ -6676,18 +6723,32 @@ planBias = function(plan: any, c: any)
 			b -= 0.18
 		end
 	elseif id == "forward_dash" then
-		b = 0.88 + 0.26 * agg
-		if blocking then
-			b += 0.18
+		local ramp = math.clamp((d - FWD_DASH_MIN) / 4.0, 0, 1)
+		b = 0.64 + 0.20 * agg + 0.36 * ramp
+		if d > FWD_DASH_MAX - 3.0 then
+			b -= (d - (FWD_DASH_MAX - 3.0)) * 0.07
 		end
-		if pressure then
-			b += 0.04
+		if blocking then
+			b += 0.16
+		end
+		if airborne then
+			b += 0.14
 		end
 		if stunned then
-			b -= 0.18
+			b += 0.10
 		end
-		if d <= 5.6 then
-			b -= 0.22
+		local closing = tonumber(c.closing) or 0
+		if closing <= -8 then
+			b += 0.14
+		elseif closing >= 12 then
+			b -= 0.20
+		end
+		if c.dashing == true then
+			if closing < 6 then
+				b += 0.06
+			else
+				b -= 0.08
+			end
 		end
 	elseif id == "side_catch" then
 		b = 0.78 + 0.24 * agg
