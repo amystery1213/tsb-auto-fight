@@ -15920,7 +15920,7 @@ function Gui.build(api: any): any
 	track(ctx, dragBar.InputBegan, function(inputObject: any)
 		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
 			windowDragging = true
-			dragStartMouse = inputObject.Position
+			dragStartMouse = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
 			local absPos = ctx.window.AbsolutePosition
 			local absSize = ctx.window.AbsoluteSize
 			local basePos = ctx.screenGui.AbsolutePosition
@@ -15932,7 +15932,7 @@ function Gui.build(api: any): any
 		if inputObject.UserInputType == Enum.UserInputType.MouseButton1 or inputObject.UserInputType == Enum.UserInputType.Touch then
 			chipDragging = true
 			chipMoved = false
-			chipStartMouse = inputObject.Position
+			chipStartMouse = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
 			local absPos = restoreChip.AbsolutePosition
 			local basePos = screenGui.AbsolutePosition
 			chipStartPos = Vector2.new(absPos.X - basePos.X, absPos.Y - basePos.Y)
@@ -15957,7 +15957,8 @@ function Gui.build(api: any): any
 		if not isMove then
 			return
 		end
-		local delta = inputObject.Position - dragStartMouse
+		local mousePos = Vector2.new(inputObject.Position.X, inputObject.Position.Y)
+		local delta = mousePos - dragStartMouse
 		if windowDragging then
 			local vx, vy = viewportSize(ctx)
 			local absSize = ctx.window.AbsoluteSize
@@ -15972,7 +15973,7 @@ function Gui.build(api: any): any
 			ctx.window.Position = UDim2.fromOffset(cx, cy)
 		end
 		if chipDragging then
-			local chipDelta = inputObject.Position - chipStartMouse
+			local chipDelta = mousePos - chipStartMouse
 			if chipDelta.Magnitude > 3 then
 				chipMoved = true
 			end
