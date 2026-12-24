@@ -586,13 +586,14 @@ function World.yawTo(fromPosition: any, toPosition: any)
 	return math.atan2(-delta.X, -delta.Z)
 end
 
-function World.rotateCameraToward(camera: any, targetPosition: any, maxTurn: any)
+function World.rotateCameraToward(camera: any, targetPosition: any, maxTurn: any, origin: any)
 	if camera == nil then
 		return
 	end
 	local cframe = camera.CFrame
 	local position = cframe.Position
-	local wanted = World.yawTo(position, targetPosition)
+	local yawFrom = origin ~= nil and origin or position
+	local wanted = World.yawTo(yawFrom, targetPosition)
 	if wanted == nil then
 		return
 	end

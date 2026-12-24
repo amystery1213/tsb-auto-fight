@@ -1627,6 +1627,32 @@ onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: a
     if not me then
         return
     end
+    local now = Human.now()
+    local delay = 0
+    if not block.isPressed() and c.Humanize then
+        delay = Human.reactionDelay(c.ReactionMin, c.ReactionMax, {
+            slowChance = c.SlowChance,
+            slowExtra = c.SlowExtraMax,
+            scale = c.rescale,
+        })
+    end
+    delay = tonumber(delay) or 0
+    if delay < 0 then
+        delay = 0
+    end
+    local limit = math.max(0, hitAt - now - 0.015)
+    if delay > limit then
+        delay = limit
+    end
+    local handler = AutoBlock.onIncoming
+    if handler then
+        local ok, handled = pcall(handler, character, move, hitAt, endsAt, track, delay)
+        if ok and handled == true then
+            pendingReactions[character] = nil
+            block.cancel()
+            return
+        end
+    end
     if not block.canBlock(me) then
         return
     end
@@ -1647,23 +1673,6 @@ onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: a
             applyReaction(active)
         end
         return
-    end
-    local now = Human.now()
-    local delay = 0
-    if not block.isPressed() and c.Humanize then
-        delay = Human.reactionDelay(c.ReactionMin, c.ReactionMax, {
-            slowChance = c.SlowChance,
-            slowExtra = c.SlowExtraMax,
-            scale = c.rescale,
-        })
-    end
-    delay = tonumber(delay) or 0
-    if delay < 0 then
-        delay = 0
-    end
-    local limit = math.max(0, hitAt - now - 0.015)
-    if delay > limit then
-        delay = limit
     end
     local record = {
         token = generation,
@@ -1837,5 +1846,6 @@ AutoBlock.dashAt = dashAt
 AutoBlock.dashSource = dashSource
 AutoBlock.decisions = decisions
 AutoBlock.onBlocked = nil
+AutoBlock.onIncoming = nil
 
 SSF.AutoBlock = AutoBlock

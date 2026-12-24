@@ -932,13 +932,14 @@ function World.yawTo(fromPosition: any, toPosition: any)
 	return math.atan2(-delta.X, -delta.Z)
 end
 
-function World.rotateCameraToward(camera: any, targetPosition: any, maxTurn: any)
+function World.rotateCameraToward(camera: any, targetPosition: any, maxTurn: any, origin: any)
 	if camera == nil then
 		return
 	end
 	local cframe = camera.CFrame
 	local position = cframe.Position
-	local wanted = World.yawTo(position, targetPosition)
+	local yawFrom = origin ~= nil and origin or position
+	local wanted = World.yawTo(yawFrom, targetPosition)
 	if wanted == nil then
 		return
 	end
@@ -3911,6 +3912,32 @@ onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: a
     if not me then
         return
     end
+    local now = Human.now()
+    local delay = 0
+    if not block.isPressed() and c.Humanize then
+        delay = Human.reactionDelay(c.ReactionMin, c.ReactionMax, {
+            slowChance = c.SlowChance,
+            slowExtra = c.SlowExtraMax,
+            scale = c.rescale,
+        })
+    end
+    delay = tonumber(delay) or 0
+    if delay < 0 then
+        delay = 0
+    end
+    local limit = math.max(0, hitAt - now - 0.015)
+    if delay > limit then
+        delay = limit
+    end
+    local handler = AutoBlock.onIncoming
+    if handler then
+        local ok, handled = pcall(handler, character, move, hitAt, endsAt, track, delay)
+        if ok and handled == true then
+            pendingReactions[character] = nil
+            block.cancel()
+            return
+        end
+    end
     if not block.canBlock(me) then
         return
     end
@@ -3931,23 +3958,6 @@ onThreat = function(character: any, move: any, hitAt: any, endsAt: any, track: a
             applyReaction(active)
         end
         return
-    end
-    local now = Human.now()
-    local delay = 0
-    if not block.isPressed() and c.Humanize then
-        delay = Human.reactionDelay(c.ReactionMin, c.ReactionMax, {
-            slowChance = c.SlowChance,
-            slowExtra = c.SlowExtraMax,
-            scale = c.rescale,
-        })
-    end
-    delay = tonumber(delay) or 0
-    if delay < 0 then
-        delay = 0
-    end
-    local limit = math.max(0, hitAt - now - 0.015)
-    if delay > limit then
-        delay = limit
     end
     local record = {
         token = generation,
@@ -4121,6 +4131,7 @@ AutoBlock.dashAt = dashAt
 AutoBlock.dashSource = dashSource
 AutoBlock.decisions = decisions
 AutoBlock.onBlocked = nil
+AutoBlock.onIncoming = nil
 
 SSF.AutoBlock = AutoBlock
 end
@@ -4146,14 +4157,11 @@ local MAX_CONTEXTS = 256
 local MAX_TRAIL = 8
 local TAIL_WINDOW = 1.35
 local STRIKE_RANGE = 5.6
-local STRIKE_CLOSE = 4.7
-local FWD_DASH_MIN = 14.0
-local FWD_DASH_MAX = 26.5
+local FWD_DASH_MIN = 12.0
 local FWD_DASH_LEAD = 0.11
 local STRIKE_GAP_MIN = 0.37
 local STRIKE_GAP_MAX = 0.42
 local STRIKE_RETRIES = 2
-local STEP_IN_DIST = 3.35
 local PLAN_LAUNCHES_PER_TICK = 3
 
 local W = Enum.KeyCode.W
@@ -4161,7 +4169,6 @@ local A = Enum.KeyCode.A
 local S = Enum.KeyCode.S
 local D = Enum.KeyCode.D
 local Q = Enum.KeyCode.Q
-local FKEY = Enum.KeyCode.F
 local SPACE = Enum.KeyCode.Space
 
 local MOVE_SET = {
@@ -4183,7 +4190,6 @@ local PLAN_CATEGORIES = {
 	side_catch = { "sideDashes", "dashes" },
 	side_evade = { "sideDashes" },
 	m1_chain_3 = { "combos" },
-	m1_four = { "combos" },
 	m1_3_normal = { "combos", "normalPunch" },
 	m1_2_cp_m1_np = { "combos", "consecutivePunches", "normalPunch" },
 	cp_uppercut_normal = { "combos", "consecutivePunches", "uppercut", "normalPunch" },
@@ -4198,8 +4204,6 @@ local PLAN_CATEGORIES = {
 }
 
 local UTILITY_PLANS = {
-	guard_approach = true,
-	approach = true,
 	strafe_guard = true,
 	retreat_guard = true,
 	bait_guard = true,
@@ -4356,8 +4360,6 @@ end
 -- ---------------------------------------------------------------------------
 local desired = {}
 local appliedMove = {}
-local guardDesired = false
-local guardApplied = false
 
 local applyIntent: any
 
@@ -4374,23 +4376,14 @@ applyIntent = function()
 			appliedMove[code] = nil
 		end
 	end
-	if guardDesired then
-		Input.keyDown(FKEY, 0.4)
-		guardApplied = true
-	elseif guardApplied then
-		Input.keyUp(FKEY)
-		guardApplied = false
-	end
 end
 
 local clearIntent: any
 
 clearIntent = function(hardStop: any)
 	table.clear(desired)
-	guardDesired = false
 	if hardStop then
 		table.clear(appliedMove)
-		guardApplied = false
 		pcall(Input.stop)
 		return
 	end
@@ -4398,10 +4391,6 @@ clearIntent = function(hardStop: any)
 		Input.keyUp(code)
 	end
 	table.clear(appliedMove)
-	if guardApplied then
-		Input.keyUp(FKEY)
-		guardApplied = false
-	end
 end
 
 local camBasis: any
@@ -4770,7 +4759,19 @@ local ultStats = {
 
 local newUltRuntime: any
 newUltRuntime = function(): any
-	return { strong = {}, active = false, engaged = false, mode = "", phase = "idle", planDone = false }
+	return {
+		strong = {},
+		active = false,
+		engaged = false,
+		mode = "",
+		phase = "idle",
+		planDone = false,
+		counterUsed = false,
+		counterUntil = -99,
+		counterPending = false,
+		counterAt = -99,
+		counterTarget = nil,
+	}
 end
 
 resetUlt = function()
@@ -4885,11 +4886,21 @@ ultUpdateState = function(now: any)
 		u.spareWorked = false
 		u.finishCounted = false
 		u.planDone = false
+		u.counterUsed = false
+		u.counterUntil = -99
+		u.counterPending = false
+		u.counterAt = -99
+		u.counterTarget = nil
 	elseif u.active and not active then
 		u.active = false
 		u.planDone = false
 		u.lockAim = false
 		u.buildBias = false
+		u.counterPending = false
+		u.counterUsed = false
+		u.counterUntil = -99
+		u.counterAt = -99
+		u.counterTarget = nil
 	end
 	return active
 end
@@ -4977,7 +4988,8 @@ ultSnapAim = function(point: any)
 	end
 	local camera = Workspace.CurrentCamera
 	if camera ~= nil then
-		pcall(World.rotateCameraToward, camera, point, nil)
+		local root = ch ~= nil and findRoot(ch) or nil
+		pcall(World.rotateCameraToward, camera, point, nil, root ~= nil and root.Position or nil)
 	end
 end
 
@@ -5041,7 +5053,8 @@ rotateToward = function(myChar: any, targetPos: any, maxTurn: any)
 	pcall(World.rotateRootToward, myChar, targetPos, maxTurn or 6.0)
 	local camera = Workspace.CurrentCamera
 	if camera ~= nil then
-		pcall(World.rotateCameraToward, camera, targetPos, maxTurn or 6.0)
+		local root = findRoot(myChar)
+		pcall(World.rotateCameraToward, camera, targetPos, maxTurn or 6.0, root ~= nil and root.Position or nil)
 	end
 end
 
@@ -5084,33 +5097,6 @@ enemyPressure = function(en: any, now: any, range: any): boolean
 	return false
 end
 
-local runApproach: any
-
-runApproach = function(guardCapable: any, stopDist: any, timeout: any)
-	return function(ex: any)
-		local deadline = ex.now() + timeout
-		while ex.now() < deadline do
-			if ex.dead then
-				return
-			end
-			local en = ex.enemy()
-			local me = ex.me()
-			if en == nil or me == nil then
-				break
-			end
-			if en.flatDist <= stopDist or me.stunned then
-				break
-			end
-			local guardNow = guardCapable == true and enemyPressure(en, ex.now(), 6.0)
-			ex.face(0.15)
-			ex.align(true)
-			ex.setWorldDir(en.dir, guardNow)
-			ex.wait(hRange(0.012, 0.02))
-		end
-		ex.stopMove()
-	end
-end
-
 local runStrafeGuard: any
 
 runStrafeGuard = function(ex: any)
@@ -5133,8 +5119,7 @@ runStrafeGuard = function(ex: any)
 		if en2.flatDist <= 3.4 then
 			break
 		end
-		local pressed = enemyPressure(en2, ex.now(), 6.5)
-		if not pressed and en2.flatDist > 6.5 then
+		if not enemyPressure(en2, ex.now(), 6.5) and en2.flatDist > 6.5 then
 			break
 		end
 		local moveDir = side * 0.9 + en2.dir * 0.25
@@ -5143,7 +5128,7 @@ runStrafeGuard = function(ex: any)
 		else
 			moveDir = en2.dir
 		end
-		ex.setWorldDir(moveDir, pressed)
+		ex.setWorldDir(moveDir)
 		ex.wait(hRange(0.012, 0.02))
 	end
 	ex.stopMove()
@@ -5167,7 +5152,7 @@ runRetreatGuard = function(ex: any)
 		if not enemyPressure(en, ex.now(), 8.5) then
 			break
 		end
-		ex.setWorldDir(-en.dir, true)
+		ex.setWorldDir(-en.dir)
 		ex.wait(hRange(0.012, 0.02))
 	end
 	ex.stopMove()
@@ -5189,7 +5174,7 @@ runBaitGuard = function(ex: any)
 			break
 		end
 		if enemyPressure(en, ex.now(), 5.2) then
-			ex.setWorldDir(-en.dir, true)
+			ex.setWorldDir(-en.dir)
 		else
 			ex.stopMove()
 		end
@@ -5209,7 +5194,7 @@ runForwardDash = function(ex: any)
 	if en == nil or me == nil then
 		return
 	end
-	if en.flatDist < FWD_DASH_MIN or en.flatDist > FWD_DASH_MAX then
+	if en.flatDist < FWD_DASH_MIN then
 		return
 	end
 	ex.stopMove()
@@ -5265,7 +5250,7 @@ runForwardDash = function(ex: any)
 		end
 		local d2 = flat(e2.position + e2.velocity * 0.05 - m2.position)
 		if d2.Magnitude > 0.05 then
-			ex.setWorldDir(d2.Unit, false)
+			ex.setWorldDir(d2.Unit)
 		end
 		ex.wait(hRange(0.008, 0.012))
 	end
@@ -5321,12 +5306,6 @@ runM1Chain3 = function(ex: any)
 	ex.m1Chain(3, {})
 end
 
-local runM1Four: any
-
-runM1Four = function(ex: any)
-	ex.m1Chain(4, {})
-end
-
 local runM1ThreeNormal: any
 
 runM1ThreeNormal = function(ex: any)
@@ -5336,10 +5315,13 @@ runM1ThreeNormal = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.1, false)
 	ex.face(0.5)
 	ex.align(true)
-	ex.skillStrike("NormalPunch", 0.5, { range = STRIKE_RANGE + 0.65, afterHit = hRange(0.04, 0.08) })
+	ex.skillStrike("NormalPunch", 0.5, {
+		range = STRIKE_RANGE + 0.65,
+		beforeWait = hRange(0.006, 0.012),
+		afterHit = hRange(0.04, 0.08),
+	})
 end
 
 local runM1TwoCpM1Normal: any
@@ -5361,7 +5343,6 @@ runM1TwoCpM1Normal = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.12, false)
 	ex.face(0.48)
 	ex.align(true)
 	if not ex.strike({ range = STRIKE_RANGE + 0.55, retries = 1 }) then
@@ -5370,7 +5351,6 @@ runM1TwoCpM1Normal = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.1, false)
 	ex.face(0.5)
 	ex.align(true)
 	ex.skillStrike("NormalPunch", 0.5, { range = STRIKE_RANGE + 0.65, afterHit = hRange(0.04, 0.08) })
@@ -5387,7 +5367,6 @@ runCpUppercutNormal = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.12, false)
 	ex.face(0.5)
 	ex.align(true)
 	if not ex.uppercutStrike() then
@@ -5398,7 +5377,6 @@ runCpUppercutNormal = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.1, false)
 	ex.face(0.5)
 	ex.align(true)
 	ex.skillStrike("NormalPunch", 0.5, { range = STRIKE_RANGE + 0.7, afterHit = hRange(0.04, 0.08) })
@@ -5415,7 +5393,6 @@ runUppercutNormal = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.1, false)
 	ex.face(0.5)
 	ex.align(true)
 	ex.skillStrike("NormalPunch", 0.5, { range = STRIKE_RANGE + 0.7, afterHit = hRange(0.04, 0.08) })
@@ -5440,7 +5417,6 @@ runM1ThreeShove = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.1, false)
 	ex.face(0.48)
 	ex.align(true)
 	ex.strike({ range = STRIKE_RANGE + 0.55, retries = 1 })
@@ -5473,7 +5449,6 @@ runDownslamCp = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.1, false)
 	ex.face(0.5)
 	ex.align(true)
 	ex.skillStrike("ConsecutivePunches", 0.38, { range = STRIKE_RANGE + 0.7 })
@@ -5512,7 +5487,6 @@ runShovePoke = function(ex: any)
 	if ex.dead or not ex.canAct() then
 		return
 	end
-	ex.closeTo(5.1, 0.1, false)
 	ex.face(0.48)
 	ex.align(true)
 	ex.strike({ range = STRIKE_RANGE + 0.55, retries = 1 })
@@ -5554,7 +5528,7 @@ runUltRecover = function(ex: any)
 				break
 			end
 			local dir = flat(me.position - near.position)
-			ex.setWorldDir(dir.Magnitude > 0.05 and dir.Unit or Vector3.new(1, 0, 0), false)
+			ex.setWorldDir(dir.Magnitude > 0.05 and dir.Unit or Vector3.new(1, 0, 0))
 			ex.wait(0.03)
 			me = ultLiveMe()
 			if me == nil then
@@ -5629,35 +5603,9 @@ runUltCounter = function(ex: any)
 	u.lockAim = true
 	u.buildBias = false
 	ex.stopMove()
-	if (u.castCount or 0) == 0 or u.castSkill ~= "Death Counter" then
-		local tgt = ultUnit(rt.lockCharacter)
-		if ex.dead or not rt.ult.active or tgt == nil then
-			return
-		end
-		u.targetChar = tgt.character
-		u.castCount = 1
-		u.castSkill = "Death Counter"
-		u.castAt = ex.now()
-		u.cinematicAt = -99
-		u.victimChar = nil
-		u.victimWasTarget = nil
-		u.spareAttempts = 0
-		u.spareAt = -99
-		u.spareWorked = false
-		u.finishCounted = false
-		ultSnapAim(tgt.position)
-		ex.stopMove()
-		if ex.entry ~= nil then
-			ex.entry.attempted = true
-		end
-		Input.tapKey(ULT_ONE, hHold(0.05, 0.085))
-		ultStats.counters += 1
-		ultStats.outcome = "counter"
-		ultSetPhase("cast")
-		ex.wait(0.06)
-	end
+	ultSetPhase("cast")
 	local castAt = tonumber(u.castAt) or ex.now()
-	local stanceEnd = castAt + 10.75
+	local stanceEnd = tonumber(u.counterUntil) or (castAt + 10.75)
 	local hardEnd = castAt + 24.0
 	local first = ultLiveMe()
 	local startPos = first ~= nil and first.position or nil
@@ -5674,7 +5622,7 @@ runUltCounter = function(ex: any)
 				ultSetPhase("stance_end")
 				break
 			end
-			local near = now - castAt >= 0.55 and ultPick(list, false) or nil
+			local near = now - castAt >= 0.10 and ultPick(list, false) or nil
 			local moved = startPos ~= nil and flat(me.position - startPos).Magnitude or 0
 			if near ~= nil and ((moved >= 2.2 and near.flatDistance <= 14) or (near.flatDistance <= 9 and ((me.anchored or me.walkSpeed <= 1) or near.root.Anchored == true or (tonumber(near.humanoid.WalkSpeed) or 16) <= 1))) then
 				u.cinematicAt = now
@@ -5717,10 +5665,6 @@ runUltCounter = function(ex: any)
 			local near = ultPick(list, false)
 			ultSnapAim(tgt ~= nil and tgt.position or (near ~= nil and near.position or nil))
 			ex.stopMove()
-			if (u.castCount or 0) < 2 and now - castAt >= 0.65 then
-				u.castCount = 2
-				Input.tapKey(ULT_ONE, hHold(0.05, 0.085))
-			end
 			ex.wait(0.03)
 		end
 	end
@@ -5744,6 +5688,8 @@ runUltCounter = function(ex: any)
 			ultStats.outcome = "spared"
 		end
 	end
+	u.counterUntil = -99
+	u.cinematicAt = -99
 	ultSetPhase("done")
 end
 
@@ -5754,27 +5700,6 @@ local PLANS: { any } = {}
 local PLAN_BY_ID: { [string]: any } = {}
 
 local PLAN_DEFS: { any } = {
-	{
-		id = "guard_approach",
-		name = "Guard Approach",
-		role = "approach",
-		minRange = 4.8,
-		maxRange = 999,
-		maxTime = 2.0,
-		cost = 1,
-		guard = true,
-		run = runApproach(true, 4.6, 1.35),
-	},
-	{
-		id = "approach",
-		name = "Approach",
-		role = "approach",
-		minRange = 4.6,
-		maxRange = 999,
-		maxTime = 1.8,
-		cost = 1,
-		run = runApproach(false, 4.4, 1.15),
-	},
 	{
 		id = "strafe_guard",
 		name = "Strafe Guard",
@@ -5811,7 +5736,7 @@ local PLAN_DEFS: { any } = {
 		name = "Forward Dash",
 		role = "dash",
 		minRange = FWD_DASH_MIN,
-		maxRange = FWD_DASH_MAX,
+		maxRange = 999,
 		maxTime = 2.0,
 		cost = 2,
 		dashSlots = { "Forward" },
@@ -5822,7 +5747,7 @@ local PLAN_DEFS: { any } = {
 		name = "Side Dash Catch",
 		role = "dash",
 		minRange = 4.0,
-		maxRange = 11.5,
+		maxRange = FWD_DASH_MIN,
 		maxTime = 1.7,
 		cost = 2,
 		dashSlots = { "Side" },
@@ -5847,15 +5772,6 @@ local PLAN_DEFS: { any } = {
 		maxTime = 1.8,
 		cost = 2,
 		run = runM1Chain3,
-	},
-	{
-		id = "m1_four",
-		name = "M1 x4 Knockback",
-		role = "m1",
-		maxRange = 5.6,
-		maxTime = 2.1,
-		cost = 2,
-		run = runM1Four,
 	},
 	{
 		id = "m1_3_normal",
@@ -6130,27 +6046,8 @@ newExecutor = function(token: any, entry: any): any
 
 	local closeIntoRange: any
 
-	closeIntoRange = function(ex: any, maxRange: any, slack: any): boolean
+	closeIntoRange = function(maxRange: any): boolean
 		local en = sampleEnemy()
-		if en == nil then
-			return false
-		end
-		if en.flatDist <= maxRange then
-			return true
-		end
-		if en.flatDist > maxRange + (slack or 1.6) then
-			return false
-		end
-		if ex.dead or not ex.canAct() then
-			return false
-		end
-		ex.setWorldDir(en.dir, false)
-		ex.wait(0.012)
-		ex.stopMove()
-		if ex.dead or not ex.canAct() then
-			return false
-		end
-		en = sampleEnemy()
 		return en ~= nil and en.flatDist <= maxRange
 	end
 
@@ -6166,7 +6063,7 @@ newExecutor = function(token: any, entry: any): any
 			if ex.dead or not ex.canAct() then
 				return false
 			end
-			if not closeIntoRange(ex, maxRange, 1.6) then
+			if not closeIntoRange(maxRange) then
 				ex.stopMove()
 				return false
 			end
@@ -6180,7 +6077,7 @@ newExecutor = function(token: any, entry: any): any
 				if not ex.canAct() then
 					return false
 				end
-				if not closeIntoRange(ex, maxRange, 1.6) then
+				if not closeIntoRange(maxRange) then
 					ex.stopMove()
 					return false
 				end
@@ -6231,35 +6128,13 @@ newExecutor = function(token: any, entry: any): any
 		return false
 	end
 
-	function ex.stepIn(duration: any)
-		if ex.dead then
-			return
-		end
-		local en = sampleEnemy()
-		if en == nil or en.flatDist <= 3.25 or en.flatDist > STRIKE_RANGE + 1.4 then
-			return
-		end
-		ex.setWorldDir(en.dir, false)
-		ex.wait(tonumber(duration) or 0.008)
-		ex.stopMove()
-	end
-
 	function ex.m1Chain(count: any, opts: any)
-		count = math.clamp(math.floor(tonumber(count) or 1), 1, 6)
+		count = math.clamp(math.floor(tonumber(count) or 1), 1, 3)
 		local base = opts or {}
 		local landed = 0
 		for i = 1, count do
 			if ex.dead then
 				return false
-			end
-			if base.advance ~= false and i > 1 then
-				local en = sampleEnemy()
-				if en == nil then
-					return landed > 0
-				end
-				if en.flatDist > STEP_IN_DIST then
-					ex.stepIn(hRange(0.006, 0.01))
-				end
 			end
 			if not ex.canAct() then
 				return landed > 0
@@ -6273,13 +6148,7 @@ newExecutor = function(token: any, entry: any): any
 			end
 			local ok = ex.strike(stepOpts)
 			if not ok and not ex.dead and ex.canAct() then
-				local en = sampleEnemy()
-				if en ~= nil then
-					if en.flatDist > 3.2 then
-						ex.stepIn(hRange(0.008, 0.014))
-					end
-					ok = ex.strike(stepOpts)
-				end
+				ok = ex.strike(stepOpts)
 			end
 			if ok then
 				landed += 1
@@ -6295,6 +6164,9 @@ newExecutor = function(token: any, entry: any): any
 		if ex.dead or not ex.canAct() then
 			return false
 		end
+		if rt.ult ~= nil and rt.ult.active == true then
+			return false
+		end
 		local code = SKILL_KEYS[name]
 		if code == nil then
 			return false
@@ -6303,7 +6175,7 @@ newExecutor = function(token: any, entry: any): any
 			return false
 		end
 		local maxRange = tonumber(opts.range) or (STRIKE_RANGE + 0.5)
-		if not closeIntoRange(ex, maxRange, 1.6) then
+		if not closeIntoRange(maxRange) then
 			ex.stopMove()
 			return false
 		end
@@ -6364,7 +6236,10 @@ newExecutor = function(token: any, entry: any): any
 		if ex.dead or not ex.canAct() then
 			return false
 		end
-		if not closeIntoRange(ex, STRIKE_RANGE + 0.4, 1.4) then
+		if rt.ult ~= nil and rt.ult.active == true then
+			return false
+		end
+		if not closeIntoRange(STRIKE_RANGE + 0.4) then
 			ex.stopMove()
 			return false
 		end
@@ -6385,10 +6260,8 @@ newExecutor = function(token: any, entry: any): any
 		end
 		local en = sampleEnemy()
 		if en == nil or en.flatDist > STRIKE_RANGE + 0.95 then
-			if not closeIntoRange(ex, STRIKE_RANGE + 0.85, 1.2) then
-				ex.stopMove()
-				return false
-			end
+			ex.stopMove()
+			return false
 		end
 		ex.stopMove()
 		ex.face(0.55)
@@ -6433,6 +6306,9 @@ newExecutor = function(token: any, entry: any): any
 		if ex.dead or not ex.check() then
 			return false
 		end
+		if rt.ult ~= nil and rt.ult.active == true then
+			return false
+		end
 		local code = SKILL_KEYS[name]
 		if code == nil then
 			return false
@@ -6461,7 +6337,7 @@ newExecutor = function(token: any, entry: any): any
 		applyIntent()
 	end
 
-	function ex.setWorldDir(worldDir: any, guard: any)
+	function ex.setWorldDir(worldDir: any)
 		if ex.dead then
 			return
 		end
@@ -6471,23 +6347,11 @@ newExecutor = function(token: any, entry: any): any
 		for _, code in ipairs(keys) do
 			desired[code] = true
 		end
-		if guard ~= nil then
-			guardDesired = guard == true
-		end
-		applyIntent()
-	end
-
-	function ex.guard(on: any)
-		if ex.dead then
-			return
-		end
-		guardDesired = on == true
 		applyIntent()
 	end
 
 	function ex.stopMove()
 		table.clear(desired)
-		guardDesired = false
 		applyIntent()
 	end
 
@@ -6500,7 +6364,7 @@ newExecutor = function(token: any, entry: any): any
 		end
 		if slot == "Forward" then
 			local en0 = sampleEnemy()
-			if en0 == nil or en0.flatDist < FWD_DASH_MIN or en0.flatDist > FWD_DASH_MAX then
+			if en0 == nil or en0.flatDist < FWD_DASH_MIN then
 				ex.stopMove()
 				return false
 			end
@@ -6514,7 +6378,6 @@ newExecutor = function(token: any, entry: any): any
 		for _, code in ipairs(keys) do
 			desired[code] = true
 		end
-		guardDesired = false
 		applyIntent()
 		local me0 = sampleMe()
 		local startPos = me0 ~= nil and me0.position or Vector3.zero
@@ -6529,7 +6392,7 @@ newExecutor = function(token: any, entry: any): any
 		end
 		if slot == "Forward" then
 			local en1 = sampleEnemy()
-			if en1 == nil or en1.flatDist < FWD_DASH_MIN or en1.flatDist > FWD_DASH_MAX then
+			if en1 == nil or en1.flatDist < FWD_DASH_MIN then
 				ex.stopMove()
 				return false
 			end
@@ -6587,23 +6450,6 @@ newExecutor = function(token: any, entry: any): any
 		return true
 	end
 
-	function ex.closeTo(targetDist: any, timeout: any, guardUp: any)
-		local deadline = nowFn() + (tonumber(timeout) or 0.5)
-		while nowFn() < deadline do
-			if ex.dead or not ex.canAct() then
-				break
-			end
-			local en = sampleEnemy()
-			if en == nil or en.flatDist <= (targetDist or STRIKE_CLOSE) then
-				break
-			end
-			local guardNow = guardUp == true and enemyPressure(en, nowFn(), 6.0)
-			ex.setWorldDir(en.dir, guardNow)
-			ex.wait(hRange(0.012, 0.02))
-		end
-		ex.stopMove()
-	end
-
 	function ex.sideDashToward(stopDist: any, timeout: any)
 		if ex.dead or not ex.canAct() then
 			return false
@@ -6641,29 +6487,12 @@ newExecutor = function(token: any, entry: any): any
 			end
 			local d2 = flat(e2.position + e2.velocity * 0.06 - m2.position)
 			if d2.Magnitude > 0.05 then
-				ex.setWorldDir(d2.Unit, false)
+				ex.setWorldDir(d2.Unit)
 			end
 			ex.wait(hRange(0.008, 0.012))
 		end
 		ex.stopMove()
 		return arrived
-	end
-
-	function ex.nudgeToward(duration: any, guardUp: any)
-		local untilAt = nowFn() + (tonumber(duration) or 0.1)
-		while nowFn() < untilAt do
-			if ex.dead or not ex.canAct() then
-				break
-			end
-			local en = sampleEnemy()
-			if en == nil then
-				break
-			end
-			local guardNow = guardUp == true and enemyPressure(en, nowFn(), 6.0)
-			ex.setWorldDir(en.dir, guardNow)
-			ex.wait(hRange(0.012, 0.02))
-		end
-		ex.stopMove()
 	end
 
 	function ex.me()
@@ -6685,7 +6514,6 @@ newExecutor = function(token: any, entry: any): any
 		ex.stopMove()
 		ex.face(0.42)
 		ex.align(true)
-		ex.stepIn(hRange(0.006, 0.01))
 		if not ex.strike({ range = STRIKE_RANGE + 0.5, retries = 1 }) then
 			return
 		end
@@ -6696,14 +6524,10 @@ newExecutor = function(token: any, entry: any): any
 		if en == nil then
 			return
 		end
-		if en.flatDist > STRIKE_RANGE + 0.35 then
-			ex.stepIn(hRange(0.008, 0.012))
-			en = ex.enemy()
-			if en == nil or en.flatDist > STRIKE_RANGE + 0.5 then
-				return
-			end
+		if en.flatDist > STRIKE_RANGE + 0.5 then
+			return
 		end
-		if en.blocked and ex.slotReady("NormalPunch") then
+		if en.blocked and ex.slotReady("NormalPunch") and (rt.ult == nil or rt.ult.active ~= true) then
 			ex.face(0.5)
 			ex.align(true)
 			ex.skillStrike("NormalPunch", 0.5, { range = STRIKE_RANGE + 0.65, afterHit = hRange(0.04, 0.08) })
@@ -7110,7 +6934,7 @@ planEligible = function(plan: any, ctx: any, now: any, skipRange: any)
 	if plan.heroOnly and currentMoveset() ~= "StrongestHero" then
 		return false
 	end
-	if plan.guard and f.GuardApproach == false then
+	if rt.ult ~= nil and rt.ult.active == true and (plan.skills ~= nil or plan.needsSkills == true or plan.needsCombos == true or plan.tech == true) and rt.ult.counterUsed ~= true then
 		return false
 	end
 	if plan.tech and f.UseTechs == false then
@@ -7183,38 +7007,7 @@ planBias = function(plan: any, c: any)
 	local pressure = c.pressure == true
 	local airborne = c.enemyAirborne == true or (tonumber(c.enemyAbove) or 0) > 2.5
 	local b = 0
-	if id == "guard_approach" or id == "approach" then
-		local guard = id == "guard_approach"
-		if d <= 5.6 then
-			b = 0.04 + 0.05 * agg
-			if blocking then
-				b += 0.05
-			end
-		elseif d <= 9.5 then
-			b = 0.42 + 0.14 * agg
-			if guard then
-				b += 0.04 * def
-			end
-		elseif d <= 18 then
-			b = 0.62 + 0.16 * agg
-		else
-			b = 0.95 + 0.16 * agg
-		end
-		if guard then
-			if pressure then
-				b += 0.10
-			else
-				b -= 0.08
-			end
-		elseif pressure then
-			b -= 0.04
-		else
-			b += 0.06
-		end
-		if blocking and not guard then
-			b -= 0.10
-		end
-	elseif id == "strafe_guard" then
+	if id == "strafe_guard" then
 		b = 0.06 + 0.12 * def
 		if blocking then
 			b += 0.10
@@ -7262,8 +7055,8 @@ planBias = function(plan: any, c: any)
 	elseif id == "forward_dash" then
 		local ramp = math.clamp((d - FWD_DASH_MIN) / 4.0, 0, 1)
 		b = 0.64 + 0.20 * agg + 0.36 * ramp
-		if d > FWD_DASH_MAX - 3.0 then
-			b -= (d - (FWD_DASH_MAX - 3.0)) * 0.07
+		if d > FWD_DASH_MIN + 14.0 then
+			b += 0.12
 		end
 		if blocking then
 			b += 0.16
@@ -7322,26 +7115,15 @@ planBias = function(plan: any, c: any)
 			b -= 0.50
 		end
 	elseif id == "m1_chain_3" then
-		b = 0.68 + 0.15 * agg
+		b = 0.78 + 0.15 * agg
 		if blocking then
-			b -= 0.28
+			b -= 0.18
 		end
 		if enemyLow then
 			b += 0.08
 		end
 		if stunned then
-			b += 0.06
-		end
-	elseif id == "m1_four" then
-		b = 0.74 + 0.15 * agg
-		if enemyLow then
-			b += 0.12
-		end
-		if blocking then
-			b -= 0.28
-		end
-		if stunned then
-			b += 0.06
+			b += 0.10
 		end
 	elseif id == "m1_3_normal" then
 		b = 0.90 + 0.16 * agg
@@ -7507,7 +7289,6 @@ planBias = function(plan: any, c: any)
 			id == "forward_dash"
 			or id == "side_catch"
 			or id == "m1_chain_3"
-			or id == "m1_four"
 			or id == "m1_3_normal"
 			or id == "m1_2_cp_m1_np"
 			or id == "cp_uppercut_normal"
@@ -7521,8 +7302,6 @@ planBias = function(plan: any, c: any)
 			or id == "consecutive_punches"
 		then
 			b += 0.22
-		elseif id == "approach" or id == "guard_approach" then
-			b += 0.18
 		elseif id == "retreat_guard" or id == "bait_guard" or id == "strafe_guard" or id == "side_evade" then
 			b -= 0.22
 		end
@@ -7799,13 +7578,18 @@ ultTick = function(now: any)
 	local active = ultUpdateState(now)
 	local enabled, cfgMode, threshold = ultConfigParts()
 	if not enabled then
-		if u.gPending or u.engaged or u.lockAim or u.buildBias then
+		if u.gPending or u.engaged or u.lockAim or u.buildBias or u.counterPending or u.counterUsed then
 			u.gPending = false
 			u.engaged = false
 			u.mode = ""
 			u.lockAim = false
 			u.buildBias = false
 			u.phase = "idle"
+			u.counterPending = false
+			u.counterUsed = false
+			u.counterUntil = -99
+			u.counterAt = -99
+			u.counterTarget = nil
 			if rt.active ~= nil and rt.active.ultimate == true then
 				cancelPlan(now, true)
 			end
@@ -7823,19 +7607,64 @@ ultTick = function(now: any)
 	end
 	if active then
 		u.gPending = false
-		u.buildBias = false
+		if u.counterPending then
+			local readyAt = tonumber(u.counterAt) or 0
+			if now >= readyAt and u.counterUsed ~= true then
+				local tgt = ultUnit(u.counterTarget) or ultUnit(rt.lockCharacter) or ultPick(ultEnemyList(me), false)
+				u.counterPending = false
+				if tgt ~= nil then
+					u.counterUsed = true
+					u.counterUntil = now + 10.75
+					u.engaged = true
+					u.mode = "counter"
+					u.lockAim = true
+					u.buildBias = false
+					u.phase = "engage"
+					u.castCount = 1
+					u.castSkill = "Death Counter"
+					u.castAt = now
+					u.targetChar = tgt.character
+					u.cinematicAt = -99
+					u.victimChar = nil
+					u.victimWasTarget = nil
+					u.spareAttempts = 0
+					u.spareAt = -99
+					u.spareWorked = false
+					u.finishCounted = false
+					ultSnapAim(tgt.position)
+					if rt.runner ~= nil or rt.active ~= nil then
+						cancelPlan(now, true)
+					else
+						clearIntent(true)
+					end
+					Input.tapKey(ULT_ONE, hHold(0.05, 0.085))
+					ultStats.counters += 1
+					ultStats.casts += 1
+					ultStats.outcome = "counter"
+				end
+			end
+			return
+		end
 		if u.planDone then
 			u.lockAim = false
-		elseif not u.engaged then
+		elseif u.engaged then
+			return
+		elseif cfgMode == "Recover" then
+			u.mode = "recover"
 			u.engaged = true
-			u.mode = mode
 			u.lockAim = true
+			u.buildBias = false
 			u.phase = "engage"
 			ultStats.casts += 1
-			ultStats.outcome = mode == "recover" and "recovering" or "counter"
+			ultStats.outcome = "recovering"
 			if rt.runner ~= nil or rt.active ~= nil then
 				cancelPlan(now, true)
 			end
+		else
+			u.mode = "counter"
+			u.lockAim = false
+			u.buildBias = true
+			u.phase = "armed"
 		end
 		return
 	end
@@ -7914,7 +7743,10 @@ decide = function(now: any)
 			cancelPlan(now, true)
 		end
 		local u = rt.ult
-		if u ~= nil and u.active == true and u.engaged == true and u.mode ~= "counter" and u.phase ~= "done" and u.phase ~= "wait_enemy" then
+		if u ~= nil and u.active == true and u.engaged == true and u.phase ~= "done" and u.phase ~= "wait_enemy" then
+			if u.mode == "counter" then
+				return ULT_COUNTER_PLAN, buildContext(me, nil, rt.enemies)
+			end
 			return ULT_RECOVER_PLAN, buildContext(me, nil, rt.enemies)
 		end
 		return nil, nil
@@ -7946,6 +7778,50 @@ decide = function(now: any)
 		return nil, nil
 	end
 	return plan, ctx
+end
+
+local onIncoming: any
+
+onIncoming = function(character: any, _move: any, _hitAt: any, _endsAt: any, _track: any, delay: any)
+	local u = rt.ult
+	if u == nil then
+		return false
+	end
+	local f = CONFIG.Fights
+	if f == nil or f.Enabled ~= true then
+		return false
+	end
+	local now = nowFn()
+	if u.active ~= true then
+		u.counterPending = false
+		return false
+	end
+	local phase = tostring(u.phase or "")
+	local inStance = u.counterUsed == true and (now < (tonumber(u.counterUntil) or -99) or (tonumber(u.cinematicAt) or -99) >= 0)
+	local inCast = phase == "cast" or phase == "stance" or phase == "finish" or phase == "spare" or phase == "spared" or phase == "stance_end"
+	if inStance or inCast or u.counterPending == true then
+		return true
+	end
+	if u.counterUsed == true then
+		return false
+	end
+	if u.engaged == true and u.mode == "recover" then
+		return false
+	end
+	local casting = (tonumber(u.castCount) or 0) > 0 and tostring(u.castSkill or "") ~= ""
+	if casting then
+		return false
+	end
+	local tgt = ultUnit(character) or ultUnit(rt.lockCharacter)
+	if tgt == nil then
+		return false
+	end
+	u.mode = "counter"
+	u.buildBias = true
+	u.counterPending = true
+	u.counterTarget = character
+	u.counterAt = now + math.clamp(tonumber(delay) or 0.04, 0.0, 0.25)
+	return true
 end
 
 local launchPlan: any
@@ -8215,8 +8091,8 @@ onHeartbeat = function(dt: any)
 	syncConfig()
 	local enabled = CONFIG.Fights ~= nil and CONFIG.Fights.Enabled == true
 	if not enabled then
-		local ultPending = rt.ult ~= nil and (rt.ult.active or rt.ult.engaged or rt.ult.lockAim or rt.ult.buildBias)
-		if rt.sessionActive or rt.runner ~= nil or rt.active ~= nil or #rt.trail > 0 or next(desired) ~= nil or guardDesired or ultPending then
+		local ultPending = rt.ult ~= nil and (rt.ult.active or rt.ult.engaged or rt.ult.lockAim or rt.ult.buildBias or rt.ult.counterPending)
+		if rt.sessionActive or rt.runner ~= nil or rt.active ~= nil or #rt.trail > 0 or next(desired) ~= nil or ultPending then
 			cancelPlan(now, true)
 			settleTrail(now)
 			resetSession()
@@ -8266,10 +8142,6 @@ legacyAimTick = function(step: any)
 		return
 	end
 	local targetPos = targetRoot.Position
-	local camera = Workspace.CurrentCamera
-	if camera ~= nil then
-		pcall(World.rotateCameraToward, camera, targetPos, 32 * step)
-	end
 	local myChar = LocalPlayer.Character
 	if myChar == nil then
 		return
@@ -8279,8 +8151,12 @@ legacyAimTick = function(step: any)
 	if myRoot == nil or myHumanoid == nil or myHumanoid.Health <= 0 then
 		return
 	end
+	local camera = Workspace.CurrentCamera
+	if camera ~= nil then
+		pcall(World.rotateCameraToward, camera, targetPos, 36 * step, myRoot.Position)
+	end
 	local blockCfg = CONFIG.AutoBlock
-	if blockCfg ~= nil and blockCfg.Enabled == true and blockCfg.rotate ~= false and rt.runner == nil and (guardDesired or World.isBlocking(myChar)) then
+	if blockCfg ~= nil and blockCfg.Enabled == true and blockCfg.rotate ~= false and rt.runner == nil and World.isBlocking(myChar) then
 		return
 	end
 	local dist = World.flat(targetPos - myRoot.Position).Magnitude
@@ -8377,7 +8253,7 @@ aimTick = function(dt: any)
 	local wanted = math.atan2(-delta.X, -delta.Z)
 	local blockCfg = CONFIG.AutoBlock
 	local blockAutoRotate = blockCfg ~= nil and blockCfg.Enabled == true and blockCfg.rotate ~= false
-	local blockRotating = blockAutoRotate and rt.runner == nil and (guardDesired or World.isBlocking(myChar))
+	local blockRotating = blockAutoRotate and rt.runner == nil and World.isBlocking(myChar)
 	if (not World.isStunned(myChar)) and (not blockRotating) then
 		local rc = myRoot.CFrame
 		local lk = flat(rc.LookVector)
@@ -8410,18 +8286,21 @@ aimTick = function(dt: any)
 		aim.rootVel = 0
 	end
 	local camera = Workspace.CurrentCamera
-	if camera ~= nil and not focused then
+	if camera ~= nil and not blockRotating then
 		local cframe = camera.CFrame
-		local cpos = cframe.Position
-		local cd = flat(aimPoint - cpos)
+		local cd = flat(aimPoint - myPos)
 		if cd.Magnitude > 0.05 then
 			local wYaw = math.atan2(-cd.X, -cd.Z)
 			local cl = flat(cframe.LookVector)
 			local cYaw = cl.Magnitude > 1e-4 and math.atan2(-cl.X, -cl.Z) or wYaw
-			local dCam = wrapAngle(wYaw - cYaw) + aim.glance * 0.5 + math.sin(now * 2.1) * 0.004
-			if math.abs(dCam) > HUMAN_AIM.camDead then
-				local targetVel = math.clamp(dCam * 8.0, -HUMAN_AIM.camRate, HUMAN_AIM.camRate)
-				aim.camVel += (targetVel - aim.camVel) * math.min(1, step * 18)
+			local glance = focused and 0 or aim.glance * 0.5
+			local wobble = focused and 0 or math.sin(now * 2.1) * 0.004
+			local dCam = wrapAngle(wYaw - cYaw) + glance + wobble
+			local camDead = focused and 0.004 or HUMAN_AIM.camDead
+			local camRate = focused and HUMAN_AIM.camRate * 2.0 or HUMAN_AIM.camRate
+			if math.abs(dCam) > camDead then
+				local targetVel = math.clamp(dCam * (focused and 16.0 or 8.0), -camRate, camRate)
+				aim.camVel += (targetVel - aim.camVel) * math.min(1, step * (focused and 30 or 18))
 				if math.abs(aim.camVel) > 0.002 then
 					pcall(World.turnCamera, camera, aim.camVel * step)
 				end
@@ -8654,6 +8533,10 @@ function Brain.start()
 	ensureApm(tonumber(CONFIG.Brain.APMLimit) or 320)
 	Brain.load()
 	rt.uiAcc = 0
+	local autoBlockApi = SSF.AutoBlock
+	if type(autoBlockApi) == "table" then
+		autoBlockApi.onIncoming = onIncoming
+	end
 	heartbeatConn = RunService.Heartbeat:Connect(onHeartbeat)
 	renderConn = RunService.RenderStepped:Connect(onRender)
 end
@@ -8667,6 +8550,10 @@ function Brain.stop()
 	if renderConn ~= nil then
 		renderConn:Disconnect()
 		renderConn = nil
+	end
+	local autoBlockApi = SSF.AutoBlock
+	if type(autoBlockApi) == "table" and autoBlockApi.onIncoming == onIncoming then
+		autoBlockApi.onIncoming = nil
 	end
 	state.started = false
 	if CONFIG.Fights ~= nil then
@@ -8732,6 +8619,11 @@ function Brain.setUltimate(value: any, mode: any)
 				u.phase = "idle"
 				u.castCount = 0
 				u.castSkill = ""
+				u.counterPending = false
+				u.counterUsed = false
+				u.counterUntil = -99
+				u.counterAt = -99
+				u.counterTarget = nil
 			end
 		end
 	end
@@ -9090,7 +8982,6 @@ local LEGACY_TIMING_FIELDS = {
 
 local PRACTICE_LIST = {
 	{ id = "m1_chain_3", label = "M1 x3" },
-	{ id = "m1_four", label = "M1 x4 Knockback" },
 	{ id = "m1_3_normal", label = "3M1 > Normal Punch" },
 	{ id = "m1_2_cp_m1_np", label = "2M1 > CP > M1 > Normal Punch" },
 	{ id = "cp_uppercut_normal", label = "CP > Uppercut > Normal Punch" },
@@ -10259,8 +10150,6 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 			b += 0.08
 		elseif planId == "side_catch" then
 			b += 0.06
-		elseif planId == "guard_approach" then
-			b += 0.05
 		elseif planId == "consecutive_punches" then
 			b -= 0.08
 		elseif planId == "m1_chain_3" then
@@ -10285,8 +10174,6 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 			b += 0.14
 		elseif planId == "side_evade" then
 			b += 0.12
-		elseif planId == "guard_approach" then
-			b += 0.08
 		elseif planId == "retreat_guard" then
 			b += 0.04
 		elseif planId == "m1_chain_3" then

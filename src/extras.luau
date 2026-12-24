@@ -29,7 +29,6 @@ local LEGACY_TIMING_FIELDS = {
 
 local PRACTICE_LIST = {
 	{ id = "m1_chain_3", label = "M1 x3" },
-	{ id = "m1_four", label = "M1 x4 Knockback" },
 	{ id = "m1_3_normal", label = "3M1 > Normal Punch" },
 	{ id = "m1_2_cp_m1_np", label = "2M1 > CP > M1 > Normal Punch" },
 	{ id = "cp_uppercut_normal", label = "CP > Uppercut > Normal Punch" },
@@ -1198,8 +1197,6 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 			b += 0.08
 		elseif planId == "side_catch" then
 			b += 0.06
-		elseif planId == "guard_approach" then
-			b += 0.05
 		elseif planId == "consecutive_punches" then
 			b -= 0.08
 		elseif planId == "m1_chain_3" then
@@ -1224,8 +1221,6 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 			b += 0.14
 		elseif planId == "side_evade" then
 			b += 0.12
-		elseif planId == "guard_approach" then
-			b += 0.08
 		elseif planId == "retreat_guard" then
 			b += 0.04
 		elseif planId == "m1_chain_3" then
