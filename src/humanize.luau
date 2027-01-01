@@ -8,8 +8,8 @@ Humanize.profile = {
 	Rescale = 1.0,
 }
 
-local seed = (os.time() * 7919 + math.floor(os.clock() * 1000000)) % 2147483647
-local rng = Random.new(seed)
+local seed: any = (os.time() * 7919 + math.floor(os.clock() * 1000000)) % 2147483647
+local rng: any = Random.new(seed)
 
 function Humanize.rng()
 	return rng:NextNumber()
@@ -23,10 +23,10 @@ function Humanize.range(minValue: any, maxValue: any)
 end
 
 function Humanize.gaussian(mean: any, deviation: any, low: any, high: any)
-	local u1 = math.max(rng:NextNumber(), 1e-9)
-	local u2 = rng:NextNumber()
-	local z = math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
-	local value = mean + z * deviation
+	local u1: any = math.max(rng:NextNumber(), 1e-9)
+	local u2: any = rng:NextNumber()
+	local z: any = math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+	local value: any = mean + z * deviation
 	if low then
 		value = math.max(low, value)
 	end
@@ -74,7 +74,7 @@ function Humanize.setProfile(partial: any)
 end
 
 function Humanize.getProfile()
-	local copy = {}
+	local copy: any = {}
 	for key, value in Humanize.profile do
 		copy[key] = value
 	end
@@ -83,19 +83,19 @@ end
 
 function Humanize.reactionDelay(minSeconds: any, maxSeconds: any, opts: any)
 	opts = opts or {}
-	local config = SSF and SSF.Config and SSF.Config.AutoBlock or nil
-	local low = opts.min or minSeconds or (config and config.ReactionMin) or Humanize.profile.ReactionMin
-	local high = opts.max or maxSeconds or (config and config.ReactionMax) or Humanize.profile.ReactionMax
-	local slowChance = opts.slowChance or (config and config.SlowChance) or Humanize.profile.SlowChance
-	local slowExtra = opts.slowExtra or (config and config.SlowExtraMax) or Humanize.profile.SlowExtraMax
-	local scale = opts.scale or (config and config.rescale) or Humanize.profile.Rescale
+	local config: any = SSF and SSF.Config and SSF.Config.AutoBlock or nil
+	local low: any = opts.min or minSeconds or (config and config.ReactionMin) or Humanize.profile.ReactionMin
+	local high: any = opts.max or maxSeconds or (config and config.ReactionMax) or Humanize.profile.ReactionMax
+	local slowChance: any = opts.slowChance or (config and config.SlowChance) or Humanize.profile.SlowChance
+	local slowExtra: any = opts.slowExtra or (config and config.SlowExtraMax) or Humanize.profile.SlowExtraMax
+	local scale: any = opts.scale or (config and config.rescale) or Humanize.profile.Rescale
 	if high < low then
 		low, high = high, low
 	end
 	low = math.max(0.01, low * scale)
 	high = math.max(low, high * scale)
-	local skew = rng:NextNumber() ^ 1.6
-	local delay = low + (high - low) * skew
+	local skew: any = rng:NextNumber() ^ 1.6
+	local delay: any = low + (high - low) * skew
 	if slowChance and slowChance > 0 and rng:NextNumber() < slowChance then
 		delay += Humanize.range(0.02, math.max(0.02, slowExtra))
 	end
@@ -103,8 +103,8 @@ function Humanize.reactionDelay(minSeconds: any, maxSeconds: any, opts: any)
 end
 
 function Humanize.holdTime(minSeconds: any, maxSeconds: any)
-	local low = minSeconds or 0.04
-	local high = maxSeconds or 0.075
+	local low: any = minSeconds or 0.04
+	local high: any = maxSeconds or 0.075
 	if high < low then
 		low, high = high, low
 	end
@@ -113,15 +113,15 @@ end
 
 Humanize.apm = {}
 
-local Governor = {}
+local Governor: any = {}
 Governor.__index = Governor
 
 function Governor:tryConsume(cost: any, now: any)
-	local amount = cost or 1
-	local time = now or os.clock()
-	local limit = self.limit
-	local capacity = math.max(1, limit / 6)
-	local refill = (time - self.last) * (limit / 60)
+	local amount: any = cost or 1
+	local time: any = now or os.clock()
+	local limit: any = self.limit
+	local capacity: any = math.max(1, limit / 6)
+	local refill: any = (time - self.last) * (limit / 60)
 	if refill > 0 then
 		self.tokens = math.min(capacity, self.tokens + refill)
 		self.last = time
@@ -135,7 +135,7 @@ end
 
 function Governor:setLimit(limit: any)
 	self.limit = math.max(1, limit or 1)
-	local capacity = math.max(1, self.limit / 6)
+	local capacity: any = math.max(1, self.limit / 6)
 	self.tokens = math.min(self.tokens, capacity)
 end
 
@@ -144,8 +144,8 @@ function Governor:getLimit()
 end
 
 function Governor:available(now: any)
-	local capacity = math.max(1, self.limit / 6)
-	local refill = ((now or os.clock()) - self.last) * (self.limit / 60)
+	local capacity: any = math.max(1, self.limit / 6)
+	local refill: any = ((now or os.clock()) - self.last) * (self.limit / 60)
 	if refill > 0 then
 		self.tokens = math.min(capacity, self.tokens + refill)
 		self.last = now or os.clock()
@@ -154,9 +154,9 @@ function Governor:available(now: any)
 end
 
 function Humanize.apm.new(first: any, second: any)
-	local limit = type(first) == "number" and first or (type(second) == "number" and second or 240)
+	local limit: any = type(first) == "number" and first or (type(second) == "number" and second or 240)
 	limit = math.max(1, limit)
-	local capacity = math.max(1, limit / 6)
+	local capacity: any = math.max(1, limit / 6)
 	return setmetatable({
 		limit = limit,
 		tokens = capacity,

@@ -1,39 +1,39 @@
 -- World perception
 local World: any = {}
 
-local STUN_ATTRIBUTES = {"Stunned", "Ragdolled", "IsStunned", "Downed", "Knocked", "InStun"}
-local STUN_CHILDREN = {"Ragdoll", "RagdollSim", "Stunned"}
-local STUN_STATES = {
+local STUN_ATTRIBUTES: any = {"Stunned", "Ragdolled", "IsStunned", "Downed", "Knocked", "InStun"}
+local STUN_CHILDREN: any = {"Ragdoll", "RagdollSim", "Stunned"}
+local STUN_STATES: any = {
 	[Enum.HumanoidStateType.Ragdoll] = true,
 	[Enum.HumanoidStateType.PlatformStanding] = true,
 	[Enum.HumanoidStateType.FallingDown] = true,
 	[Enum.HumanoidStateType.GettingUp] = true,
 }
 
-local STYLE_ATTRIBUTES = {"Character", "Style", "CharacterName", "Class", "Fighter", "StyleName"}
-local STYLE_VALUES = {"Character", "Style", "CharacterName", "StyleName"}
+local STYLE_ATTRIBUTES: any = {"Character", "Style", "CharacterName", "Class", "Fighter", "StyleName"}
+local STYLE_VALUES: any = {"Character", "Style", "CharacterName", "StyleName"}
 
-local liveFolder = Workspace:FindFirstChild("Live")
+local liveFolder: any = Workspace:FindFirstChild("Live")
 if not liveFolder then
 	task.wait(2)
 	liveFolder = Workspace:FindFirstChild("Live")
 end
 World.live = liveFolder
 
-local lastHealth = {}
-local lastSeen = {}
+local lastHealth: any = {}
+local lastSeen: any = {}
 local cached: { any }? = nil
-local cachedAt = -1
-local CACHE_LIFETIME = 0.016
+local cachedAt: any = -1
+local CACHE_LIFETIME: any = 0.016
 
-local rosterCache = nil
-local rosterCacheAt = -1
-local ROSTER_LIFETIME = 0.05
-local dummyCache = nil
-local dummyCacheAt = -1
-local DUMMY_LIFETIME = 0.15
-local MAX_SCAN_VISITS = 6000
-local MAX_SCAN_DEPTH = 8
+local rosterCache: any = nil
+local rosterCacheAt: any = -1
+local ROSTER_LIFETIME: any = 0.05
+local dummyCache: any = nil
+local dummyCacheAt: any = -1
+local DUMMY_LIFETIME: any = 0.15
+local MAX_SCAN_VISITS: any = 6000
+local MAX_SCAN_DEPTH: any = 8
 
 local rootOf: any
 
@@ -68,7 +68,7 @@ end
 local playerLabel: any
 
 playerLabel = function(player: any)
-	local display = player.DisplayName
+	local display: any = player.DisplayName
 	if type(display) == "string" and #display > 0 then
 		return display
 	end
@@ -84,7 +84,7 @@ end
 local dummyKey: any
 
 dummyKey = function(character: any)
-	local fullName = character:GetFullName()
+	local fullName: any = character:GetFullName()
 	fullName = string.gsub(fullName, "^Workspace%.", "")
 	return "dummy:" .. fullName
 end
@@ -92,7 +92,7 @@ end
 local characterKey: any
 
 characterKey = function(character: any)
-	local player = Players:GetPlayerFromCharacter(character)
+	local player: any = Players:GetPlayerFromCharacter(character)
 	if player then
 		return playerKey(player), "player", playerLabel(player)
 	end
@@ -104,7 +104,7 @@ function World.isStunned(character: any)
 		return false
 	end
 	for _, name in ipairs(STUN_ATTRIBUTES) do
-		local value = character:GetAttribute(name)
+		local value: any = character:GetAttribute(name)
 		if value == true or value == 1 then
 			return true
 		end
@@ -114,7 +114,7 @@ function World.isStunned(character: any)
 			return true
 		end
 	end
-	local humanoid = humanoidOf(character)
+	local humanoid: any = humanoidOf(character)
 	if humanoid then
 		if humanoid.PlatformStand then
 			return true
@@ -148,28 +148,28 @@ function World.charStyle(character: any)
 		return "Unknown"
 	end
 	for _, name in ipairs(STYLE_ATTRIBUTES) do
-		local value = character:GetAttribute(name)
+		local value: any = character:GetAttribute(name)
 		if type(value) == "string" and #value > 0 then
 			return value
 		end
 	end
-	local player = Players:GetPlayerFromCharacter(character)
+	local player: any = Players:GetPlayerFromCharacter(character)
 	if player then
 		for _, name in ipairs(STYLE_ATTRIBUTES) do
-			local value = player:GetAttribute(name)
+			local value: any = player:GetAttribute(name)
 			if type(value) == "string" and #value > 0 then
 				return value
 			end
 		end
 		for _, name in ipairs(STYLE_VALUES) do
-			local child = player:FindFirstChild(name)
+			local child: any = player:FindFirstChild(name)
 			if child and child:IsA("StringValue") and #child.Value > 0 then
 				return child.Value
 			end
 		end
 	end
 	for _, name in ipairs(STYLE_VALUES) do
-		local child = character:FindFirstChild(name)
+		local child: any = character:FindFirstChild(name)
 		if child and child:IsA("StringValue") and #child.Value > 0 then
 			return child.Value
 		end
@@ -185,8 +185,8 @@ end
 local sameTeam: any
 
 sameTeam = function(character: any)
-	local mine = LocalPlayer.Team
-	local player = Players:GetPlayerFromCharacter(character)
+	local mine: any = LocalPlayer.Team
+	local player: any = Players:GetPlayerFromCharacter(character)
 	if mine and player and player.Team and player.Team == mine then
 		return true
 	end
@@ -196,9 +196,9 @@ end
 local scanNonPlayerCharacters: any
 
 scanNonPlayerCharacters = function(): { any }
-	local now = os.clock()
+	local now: any = os.clock()
 	if dummyCache ~= nil and now - dummyCacheAt < DUMMY_LIFETIME then
-		local valid = true
+		local valid: any = true
 		for _, model in ipairs(dummyCache) do
 			if model.Parent == nil then
 				valid = false
@@ -210,8 +210,8 @@ scanNonPlayerCharacters = function(): { any }
 		end
 	end
 	local list: { any } = {}
-	local seen = {}
-	local visits = 0
+	local seen: any = {}
+	local visits: any = 0
 	local walk: any
 	walk = function(container: any, depth: any)
 		if depth > MAX_SCAN_DEPTH or visits >= MAX_SCAN_VISITS then
@@ -230,8 +230,8 @@ scanNonPlayerCharacters = function(): { any }
 			visits += 1
 			if child:IsA("Model") then
 				if Players:GetPlayerFromCharacter(child) == nil then
-					local humanoid = child:FindFirstChildOfClass("Humanoid")
-					local root = child:FindFirstChild("HumanoidRootPart")
+					local humanoid: any = child:FindFirstChildOfClass("Humanoid")
+					local root: any = child:FindFirstChild("HumanoidRootPart")
 					if humanoid ~= nil and root ~= nil then
 						if not seen[child] then
 							seen[child] = true
@@ -256,7 +256,7 @@ local collectEnemyCharacters: any
 
 collectEnemyCharacters = function(): { any }
 	local list: { any } = {}
-	local seen = {}
+	local seen: any = {}
 	local add: any
 	add = function(character: any)
 		if not character or seen[character] then
@@ -271,7 +271,7 @@ collectEnemyCharacters = function(): { any }
 		if sameTeam(character) then
 			return
 		end
-		local humanoid = humanoidOf(character)
+		local humanoid: any = humanoidOf(character)
 		if not humanoid or humanoid.Health <= 0 then
 			return
 		end
@@ -295,20 +295,20 @@ end
 local describe: any
 
 describe = function(character: any, mineRoot: any, now: any)
-	local root = rootOf(character)
-	local humanoid = humanoidOf(character)
+	local root: any = rootOf(character)
+	local humanoid: any = humanoidOf(character)
 	if not root or not humanoid then
 		return nil
 	end
-	local position = root.Position
-	local velocity = flat(root.AssemblyLinearVelocity)
-	local flatDistance = 0
+	local position: any = root.Position
+	local velocity: any = flat(root.AssemblyLinearVelocity)
+	local flatDistance: any = 0
 	if mineRoot then
 		flatDistance = flat(position - mineRoot.Position).Magnitude
 	end
-	local health = humanoid.Health
-	local previous = lastHealth[character]
-	local lastDamageAt = 0
+	local health: any = humanoid.Health
+	local previous: any = lastHealth[character]
+	local lastDamageAt: any = 0
 	if previous then
 		lastDamageAt = previous.lastDamageAt
 		if health < previous.health - 0.01 then
@@ -317,14 +317,14 @@ describe = function(character: any, mineRoot: any, now: any)
 	end
 	lastHealth[character] = {health = health, lastDamageAt = lastDamageAt}
 	lastSeen[character] = now
-	local style = World.charStyle(character)
-	local dashAtt = character:GetAttribute("JustForwardDashed")
-	local dashFlag = dashAtt == true or (type(dashAtt) == "number" and dashAtt ~= 0)
-	local dashing = dashFlag or velocity.Magnitude >= 42
-	local maxHealth = humanoid.MaxHealth
+	local style: any = World.charStyle(character)
+	local dashAtt: any = character:GetAttribute("JustForwardDashed")
+	local dashFlag: any = dashAtt == true or (type(dashAtt) == "number" and dashAtt ~= 0)
+	local dashing: any = dashFlag or velocity.Magnitude >= 42
+	local maxHealth: any = humanoid.MaxHealth
 	local key, kind, label = characterKey(character)
-	local player = Players:GetPlayerFromCharacter(character)
-	local onTeam = sameTeam(character)
+	local player: any = Players:GetPlayerFromCharacter(character)
+	local onTeam: any = sameTeam(character)
 	return {
 		key = key,
 		kind = kind,
@@ -357,9 +357,9 @@ end
 local deadEntry: any
 
 deadEntry = function(key: any, kind: any, label: any, character: any, mineRoot: any)
-	local distance = 999
+	local distance: any = 999
 	if character then
-		local root = rootOf(character)
+		local root: any = rootOf(character)
 		if root and mineRoot then
 			distance = flat(root.Position - mineRoot.Position).Magnitude
 		end
@@ -388,15 +388,15 @@ deadEntry = function(key: any, kind: any, label: any, character: any, mineRoot: 
 end
 
 function World.enemies(refresh: any): { any }
-	local now = os.clock()
+	local now: any = os.clock()
 	if not refresh and cached and now - cachedAt < CACHE_LIFETIME then
 		return cached
 	end
-	local mine = LocalPlayer.Character
-	local mineRoot = rootOf(mine)
+	local mine: any = LocalPlayer.Character
+	local mineRoot: any = rootOf(mine)
 	local list: { any } = {}
 	for _, character in ipairs(collectEnemyCharacters()) do
-		local info = describe(character, mineRoot, now)
+		local info: any = describe(character, mineRoot, now)
 		if info then
 			table.insert(list, info)
 		end
@@ -417,10 +417,10 @@ function World.bestTarget(preferStunned: any, stickyCharacter: any): any
 	if #list == 0 then
 		return nil
 	end
-	local best = nil
-	local bestScore = math.huge
+	local best: any = nil
+	local bestScore: any = math.huge
 	for _, info in ipairs(list) do
-		local score = info.flatDistance
+		local score: any = info.flatDistance
 		if info.stunned then
 			score -= preferStunned and 0.002 or 0.001
 		end
@@ -446,19 +446,19 @@ function World.findByKey(key: any)
 	if type(key) ~= "string" or #key == 0 then
 		return nil
 	end
-	local mine = LocalPlayer.Character
-	local mineRoot = rootOf(mine)
-	local now = os.clock()
-	local userId = string.match(key, "^player:(%d+)$")
+	local mine: any = LocalPlayer.Character
+	local mineRoot: any = rootOf(mine)
+	local now: any = os.clock()
+	local userId: any = string.match(key, "^player:(%d+)$")
 	if userId ~= nil then
-		local player = Players:GetPlayerByUserId(tonumber(userId))
+		local player: any = Players:GetPlayerByUserId(tonumber(userId))
 		if player == nil or player == LocalPlayer then
 			return nil
 		end
-		local label = playerLabel(player)
-		local character = player.Character
+		local label: any = playerLabel(player)
+		local character: any = player.Character
 		if character ~= nil then
-			local info = describe(character, mineRoot, now)
+			local info: any = describe(character, mineRoot, now)
 			if info ~= nil then
 				info.alive = info.health > 0
 				return info
@@ -469,7 +469,7 @@ function World.findByKey(key: any)
 	if string.sub(key, 1, 6) == "dummy:" then
 		for _, model in ipairs(scanNonPlayerCharacters()) do
 			if dummyKey(model) == key then
-				local info = describe(model, mineRoot, now)
+				local info: any = describe(model, mineRoot, now)
 				if info ~= nil then
 					info.alive = info.health > 0
 					return info
@@ -477,7 +477,7 @@ function World.findByKey(key: any)
 				return deadEntry(key, "dummy", model.Name, model, mineRoot)
 			end
 		end
-		local label = string.match(key, "^dummy:(.+)$") or key
+		local label: any = string.match(key, "^dummy:(.+)$") or key
 		return deadEntry(key, "dummy", label, nil, mineRoot)
 	end
 	return nil
@@ -485,13 +485,13 @@ end
 
 function World.resolveTarget(mode: any, key: any, stickyCharacter: any, preferStunned: any)
 	if mode == "Target" then
-		local info = World.findByKey(key)
+		local info: any = World.findByKey(key)
 		if info ~= nil and info.alive == true then
 			return info
 		end
 		return nil
 	end
-	local target = World.bestTarget(preferStunned ~= false, stickyCharacter)
+	local target: any = World.bestTarget(preferStunned ~= false, stickyCharacter)
 	if target == nil and preferStunned ~= false then
 		target = World.bestTarget(false, stickyCharacter)
 	end
@@ -499,27 +499,27 @@ function World.resolveTarget(mode: any, key: any, stickyCharacter: any, preferSt
 end
 
 function World.roster(refresh: any)
-	local now = os.clock()
+	local now: any = os.clock()
 	if not refresh and rosterCache ~= nil and now - rosterCacheAt < ROSTER_LIFETIME then
 		return rosterCache
 	end
-	local mine = LocalPlayer.Character
-	local mineRoot = rootOf(mine)
-	local entries = {}
+	local mine: any = LocalPlayer.Character
+	local mineRoot: any = rootOf(mine)
+	local entries: any = {}
 	local addPlayerEntry: any
 	addPlayerEntry = function(player: any)
-		local character = player.Character
-		local humanoid = humanoidOf(character)
-		local root = rootOf(character)
-		local alive = humanoid ~= nil and root ~= nil and humanoid.Health > 0
-		local health = humanoid and humanoid.Health or 0
-		local maxHealth = humanoid and humanoid.MaxHealth or 0
-		local distance = 0
+		local character: any = player.Character
+		local humanoid: any = humanoidOf(character)
+		local root: any = rootOf(character)
+		local alive: any = humanoid ~= nil and root ~= nil and humanoid.Health > 0
+		local health: any = humanoid and humanoid.Health or 0
+		local maxHealth: any = humanoid and humanoid.MaxHealth or 0
+		local distance: any = 0
 		if root and mineRoot then
 			distance = flat(root.Position - mineRoot.Position).Magnitude
 		end
-		local isSelf = player == LocalPlayer
-		local label = playerLabel(player)
+		local isSelf: any = player == LocalPlayer
+		local label: any = playerLabel(player)
 		if isSelf then
 			label = label .. " (you)"
 		end
@@ -543,17 +543,17 @@ function World.roster(refresh: any)
 	if LocalPlayer.Parent ~= nil then
 		addPlayerEntry(LocalPlayer)
 	end
-	local dummies = {}
+	local dummies: any = {}
 	for _, model in ipairs(scanNonPlayerCharacters()) do
-		local humanoid = humanoidOf(model)
-		local root = rootOf(model)
+		local humanoid: any = humanoidOf(model)
+		local root: any = rootOf(model)
 		if humanoid ~= nil and root ~= nil then
-			local distance = 0
+			local distance: any = 0
 			if mineRoot then
 				distance = flat(root.Position - mineRoot.Position).Magnitude
 			end
-			local health = humanoid.Health
-			local maxHealth = humanoid.MaxHealth
+			local health: any = humanoid.Health
+			local maxHealth: any = humanoid.MaxHealth
 			table.insert(dummies, {
 				key = dummyKey(model),
 				label = model.Name,
@@ -579,7 +579,7 @@ function World.roster(refresh: any)
 end
 
 function World.yawTo(fromPosition: any, toPosition: any)
-	local delta = flat(toPosition - fromPosition)
+	local delta: any = flat(toPosition - fromPosition)
 	if delta.Magnitude < 0.0001 then
 		return nil
 	end
@@ -590,20 +590,20 @@ function World.rotateCameraToward(camera: any, targetPosition: any, maxTurn: any
 	if camera == nil then
 		return
 	end
-	local cframe = camera.CFrame
-	local position = cframe.Position
-	local yawFrom = origin ~= nil and origin or position
-	local wanted = World.yawTo(yawFrom, targetPosition)
+	local cframe: any = camera.CFrame
+	local position: any = cframe.Position
+	local yawFrom: any = origin ~= nil and origin or position
+	local wanted: any = World.yawTo(yawFrom, targetPosition)
 	if wanted == nil then
 		return
 	end
-	local look = cframe.LookVector
-	local current = 0
+	local look: any = cframe.LookVector
+	local current: any = 0
 	if flat(look).Magnitude > 0.0001 then
 		current = math.atan2(-look.X, -look.Z)
 	end
-	local delta = wrapAngle(wanted - current)
-	local turn = delta
+	local delta: any = wrapAngle(wanted - current)
+	local turn: any = delta
 	if maxTurn ~= nil and maxTurn > 0 then
 		turn = math.clamp(delta, -maxTurn, maxTurn)
 	end
@@ -614,22 +614,22 @@ function World.rotateCameraToward(camera: any, targetPosition: any, maxTurn: any
 end
 
 function World.rotateRootToward(character: any, targetPosition: any, maxTurn: any)
-	local root = rootOf(character)
+	local root: any = rootOf(character)
 	if root == nil then
 		return
 	end
-	local cframe = root.CFrame
-	local wanted = World.yawTo(cframe.Position, targetPosition)
+	local cframe: any = root.CFrame
+	local wanted: any = World.yawTo(cframe.Position, targetPosition)
 	if wanted == nil then
 		return
 	end
-	local look = cframe.LookVector
-	local current = 0
+	local look: any = cframe.LookVector
+	local current: any = 0
 	if flat(look).Magnitude > 0.0001 then
 		current = math.atan2(-look.X, -look.Z)
 	end
-	local delta = wrapAngle(wanted - current)
-	local turn = delta
+	local delta: any = wrapAngle(wanted - current)
+	local turn: any = delta
 	if maxTurn ~= nil and maxTurn > 0 then
 		turn = math.clamp(delta, -maxTurn, maxTurn)
 	end
@@ -643,43 +643,43 @@ function World.turnCamera(camera: any, radians: any)
 	if camera == nil or radians == nil or math.abs(radians) < 0.00002 then
 		return
 	end
-	local cframe = camera.CFrame
+	local cframe: any = camera.CFrame
 	camera.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, radians, 0) * cframe.Rotation
 end
 
 function World.turnRoot(character: any, radians: any)
-	local root = rootOf(character)
+	local root: any = rootOf(character)
 	if root == nil or radians == nil or math.abs(radians) < 0.00002 then
 		return
 	end
-	local cframe = root.CFrame
+	local cframe: any = root.CFrame
 	root.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, radians, 0) * cframe.Rotation
 end
 
-local AIRBORNE_STATES = {
+local AIRBORNE_STATES: any = {
 	[Enum.HumanoidStateType.Jumping] = true,
 	[Enum.HumanoidStateType.Freefall] = true,
 }
 
 function World.me()
-	local character = LocalPlayer.Character
-	local root = rootOf(character)
-	local humanoid = humanoidOf(character)
-	local health = humanoid and humanoid.Health or 0
-	local maxHealth = humanoid and humanoid.MaxHealth or 0
-	local live = World.live or Workspace:FindFirstChild("Live")
-	local fighting = false
+	local character: any = LocalPlayer.Character
+	local root: any = rootOf(character)
+	local humanoid: any = humanoidOf(character)
+	local health: any = humanoid and humanoid.Health or 0
+	local maxHealth: any = humanoid and humanoid.MaxHealth or 0
+	local live: any = World.live or Workspace:FindFirstChild("Live")
+	local fighting: any = false
 	if character and live then
 		fighting = character:IsDescendantOf(live)
 	end
-	local state = nil
+	local state: any = nil
 	if humanoid then
 		local ok, result = pcall(humanoid.GetState, humanoid)
 		if ok then
 			state = result
 		end
 	end
-	local rootVelocity = root and root.AssemblyLinearVelocity or Vector3.zero
+	local rootVelocity: any = root and root.AssemblyLinearVelocity or Vector3.zero
 	return {
 		character = character,
 		root = root,

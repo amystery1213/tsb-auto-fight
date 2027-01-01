@@ -1,25 +1,25 @@
 -- Extras: persistent preferences, brain sharing, adaptation, practice, exports, recovery, keybind checks
 local Extras: any = {}
 
-local httpService = SSF.Services.HttpService
-local runService = SSF.Services.RunService
-local teleportService = SSF.Services.TeleportService
-local World = SSF.World
-local Input = SSF.Input
-local Brain = SSF.Brain
-local Recorder = SSF.Recorder
-local AutoBlock = SSF.AutoBlock
-local player = SSF.LocalPlayer
+local httpService: any = SSF.Services.HttpService
+local runService: any = SSF.Services.RunService
+local teleportService: any = SSF.Services.TeleportService
+local World: any = SSF.World
+local Input: any = SSF.Input
+local Brain: any = SSF.Brain
+local Recorder: any = SSF.Recorder
+local AutoBlock: any = SSF.AutoBlock
+local player: any = SSF.LocalPlayer
 
-local FOLDER = "SigmaAndSkibidiFights"
-local CONFIG_PATH = FOLDER .. "/config_v1.json"
-local ADAPT_PATH = FOLDER .. "/adapt_v1.json"
-local SHARE_PATH = FOLDER .. "/brain_shared_v1.json"
-local REPLAY_PATH = FOLDER .. "/replay_v1.json"
-local TELEMETRY_PATH = FOLDER .. "/telemetry_v1.json"
-local MAX_ADAPT_PROFILES = 24
-local CONFIG_VERSION = 3
-local LEGACY_TIMING_FIELDS = {
+local FOLDER: any = "SigmaAndSkibidiFights"
+local CONFIG_PATH: any = FOLDER .. "/config_v1.json"
+local ADAPT_PATH: any = FOLDER .. "/adapt_v1.json"
+local SHARE_PATH: any = FOLDER .. "/brain_shared_v1.json"
+local REPLAY_PATH: any = FOLDER .. "/replay_v1.json"
+local TELEMETRY_PATH: any = FOLDER .. "/telemetry_v1.json"
+local MAX_ADAPT_PROFILES: any = 24
+local CONFIG_VERSION: any = 3
+local LEGACY_TIMING_FIELDS: any = {
 	AutoBlock = {
 		"ReactionMin", "ReactionMax", "SlowChance", "SlowExtraMax",
 		"MissChance", "HoldJitter", "CounterDelayMin", "CounterDelayMax",
@@ -27,7 +27,7 @@ local LEGACY_TIMING_FIELDS = {
 	Brain = { "APMLimit" },
 }
 
-local PRACTICE_LIST = {
+local PRACTICE_LIST: any = {
 	{ id = "m1_chain_3", label = "M1 x3" },
 	{ id = "m1_3_normal", label = "3M1 > Normal Punch" },
 	{ id = "m1_2_cp_m1_np", label = "2M1 > CP > M1 > Normal Punch" },
@@ -41,14 +41,14 @@ local PRACTICE_LIST = {
 	{ id = "normal_punch_poke", label = "Normal Punch" },
 	{ id = "consecutive_punches", label = "Consecutive Punches" },
 }
-local PRACTICE_BY_ID = {}
+local PRACTICE_BY_ID: any = {}
 for _, item in ipairs(PRACTICE_LIST) do
 	PRACTICE_BY_ID[item.id] = item
 end
 
-local FIGHTS_BOOL = { "UseSkills", "UseCombos", "UseTechs", "UseDashes", "UseSideDashes", "AutoAim", "HumanAim", "GuardApproach" }
-local FIGHTS_OPT_IN = { "UseUltimate" }
-local FIGHTS_NUM = {
+local FIGHTS_BOOL: any = { "UseSkills", "UseCombos", "UseTechs", "UseDashes", "UseSideDashes", "AutoAim", "HumanAim", "GuardApproach" }
+local FIGHTS_OPT_IN: any = { "UseUltimate" }
+local FIGHTS_NUM: any = {
 	Aggression = { 0, 1 },
 	DashCooldown = { 0.5, 30 },
 	SkillCooldown = { 0.5, 30 },
@@ -57,14 +57,14 @@ local FIGHTS_NUM = {
 	UltimateHealth = { 0.1, 0.85 },
 	UltimateFarMin = { 6, 30 },
 }
-local ULTIMATE_MODE_VALUES = { Auto = true, Recover = true, Counter = true }
-local SKILL_CD_DEFAULTS = { NormalPunch = 20.0, ConsecutivePunches = 15.0, Shove = 10.0, Uppercut = 20.0 }
-local SKILL_CD_FIELDS = { "NormalPunch", "ConsecutivePunches", "Shove", "Uppercut" }
-local BLOCK_BOOL = {
+local ULTIMATE_MODE_VALUES: any = { Auto = true, Recover = true, Counter = true }
+local SKILL_CD_DEFAULTS: any = { NormalPunch = 20.0, ConsecutivePunches = 15.0, Shove = 10.0, Uppercut = 20.0 }
+local SKILL_CD_FIELDS: any = { "NormalPunch", "ConsecutivePunches", "Shove", "Uppercut" }
+local BLOCK_BOOL: any = {
 	"blockM1", "blockDash", "blockConsecutivePunches",
 	"facingCheck", "autoM1", "rotate", "Humanize",
 }
-local BLOCK_NUM = {
+local BLOCK_NUM: any = {
 	rescale = { 0.25, 2.5 },
 	ReactionMin = { 0.04, 1.0 },
 	ReactionMax = { 0.05, 1.5 },
@@ -75,32 +75,32 @@ local BLOCK_NUM = {
 	CounterDelayMin = { 0.02, 0.8 },
 	CounterDelayMax = { 0.03, 1.0 },
 }
-local BRAIN_BOOL = { "Humanize", "LearnEverything" }
-local BRAIN_NUM = {
+local BRAIN_BOOL: any = { "Humanize", "LearnEverything" }
+local BRAIN_NUM: any = {
 	LearningRate = { 0.001, 1 },
 	Exploration = { 0, 1 },
 	SaveEvery = { 1, 200 },
 	APMLimit = { 30, 1000 },
 	PatternWeight = { 0, 2 },
 }
-local TRAIN_FIELDS = { "sideDashes", "dashes", "combos", "normalPunch", "consecutivePunches", "shove", "uppercut" }
-local RECORDER_NUM = { MaxEvents = { 64, 20000 }, MinSamples = { 1, 20 } }
-local EXTRAS_BOOL = {
+local TRAIN_FIELDS: any = { "sideDashes", "dashes", "combos", "normalPunch", "consecutivePunches", "shove", "uppercut" }
+local RECORDER_NUM: any = { MaxEvents = { 64, 20000 }, MinSamples = { 1, 20 } }
+local EXTRAS_BOOL: any = {
 	"AutoPersist", "OpponentAdaptation", "ComboPractice",
 	"AutoRecover", "RecoverRejoin", "AutoWake", "KeybindGuard",
 }
-local EXTRAS_NUM = {
+local EXTRAS_NUM: any = {
 	AdaptStrength = { 0, 0.6 },
 	RecoverDelay = { 0.5, 15 },
 	WakeInterval = { 0.2, 2 },
 }
 
-local STYLE_VALUES = { Normal = true, Adaptive = true, Defensive = true, Aggressive = true }
-local ROTATE_VALUES = { BodyGyro = true, Camera = true }
-local TAG_VALUES = { neutral = true, turtle = true, rush = true, pressure = true }
+local STYLE_VALUES: any = { Normal = true, Adaptive = true, Defensive = true, Aggressive = true }
+local ROTATE_VALUES: any = { BodyGyro = true, Camera = true }
+local TAG_VALUES: any = { neutral = true, turtle = true, rush = true, pressure = true }
 
-local PROFILE_ORDER = { "balanced", "rush", "turtle", "techlab", "chaos" }
-local PROFILE_LABELS = {
+local PROFILE_ORDER: any = { "balanced", "rush", "turtle", "techlab", "chaos" }
+local PROFILE_LABELS: any = {
 	balanced = "BALANCED",
 	rush = "RUSH",
 	turtle = "TURTLE",
@@ -108,7 +108,7 @@ local PROFILE_LABELS = {
 	chaos = "CHAOS",
 	custom = "CUSTOM",
 }
-local PROFILE_OVERRIDES = {
+local PROFILE_OVERRIDES: any = {
 	balanced = {},
 	rush = {
 		Fights = {
@@ -187,10 +187,10 @@ local PROFILE_OVERRIDES = {
 	},
 }
 
-local KEY_ORDER = { "Toggle", "Gui", "AutoBlock" }
-local KEY_DEFAULTS = { Toggle = "E", Gui = "RightControl", AutoBlock = "B" }
-local KEY_RESERVED = { F = true, LeftShift = true, RightShift = true, Escape = true, Unknown = true }
-local VALID_KEY_NAMES = {}
+local KEY_ORDER: any = { "Toggle", "Gui", "AutoBlock" }
+local KEY_DEFAULTS: any = { Toggle = "E", Gui = "RightControl", AutoBlock = "B" }
+local KEY_RESERVED: any = { F = true, LeftShift = true, RightShift = true, Escape = true, Unknown = true }
+local VALID_KEY_NAMES: any = {}
 do
 	local ok, items = pcall(function()
 		return Enum.KeyCode:GetEnumItems()
@@ -204,23 +204,23 @@ do
 	end
 end
 
-local started = false
-local heartbeatConn = nil
-local charAddedConn = nil
-local humanoidConn = nil
-local watchedCharacter = nil
-local loadedConfig = false
-local configSavedAt = 0
-local lastFingerprint = ""
-local lastConfigCheck = 0
-local lastKeybindCheck = 0
-local pendingSaveAt = 0
-local savingConfig = false
-local applyingProfile = false
-local shareInfo = { action = "idle", message = "No export yet.", at = 0, path = SHARE_PATH }
-local exportInfo = { action = "idle", message = "No export yet.", at = 0 }
+local started: any = false
+local heartbeatConn: any = nil
+local charAddedConn: any = nil
+local humanoidConn: any = nil
+local watchedCharacter: any = nil
+local loadedConfig: any = false
+local configSavedAt: any = 0
+local lastFingerprint: any = ""
+local lastConfigCheck: any = 0
+local lastKeybindCheck: any = 0
+local pendingSaveAt: any = 0
+local savingConfig: any = false
+local applyingProfile: any = false
+local shareInfo: any = { action = "idle", message = "No export yet.", at = 0, path = SHARE_PATH }
+local exportInfo: any = { action = "idle", message = "No export yet.", at = 0 }
 
-local adapt = {
+local adapt: any = {
 	profiles = {},
 	currentKey = "",
 	currentTag = "neutral",
@@ -231,7 +231,7 @@ local adapt = {
 	lastSaveAt = 0,
 	dirty = false,
 }
-local practice = {
+local practice: any = {
 	target = "m1_chain_3",
 	reps = 0,
 	landed = 0,
@@ -239,7 +239,7 @@ local practice = {
 	lastDealt = 0,
 	lastAt = 0,
 }
-local recovery = {
+local recovery: any = {
 	deaths = 0,
 	recoveries = 0,
 	wakes = 0,
@@ -258,22 +258,22 @@ local recovery = {
 	lastWakeAt = 0,
 }
 
-local MAX_REJOIN_ATTEMPTS = 3
+local MAX_REJOIN_ATTEMPTS: any = 3
 
 local fsFunction: any
 
 fsFunction = function(name: any): any
 	local ok, fn = pcall(function()
 		if type(_G) == "table" then
-			local f = _G[name]
+			local f: any = _G[name]
 			if type(f) == "function" then
 				return f
 			end
 		end
 		if type(getgenv) == "function" then
-			local g = getgenv()
+			local g: any = getgenv()
 			if type(g) == "table" then
-				local f = g[name]
+				local f: any = g[name]
 				if type(f) == "function" then
 					return f
 				end
@@ -317,11 +317,11 @@ end
 local readTextFile: any
 
 readTextFile = function(path: any): any
-	local readFn = fsFunction("readfile")
+	local readFn: any = fsFunction("readfile")
 	if readFn == nil then
 		return nil
 	end
-	local isFn = fsFunction("isfile")
+	local isFn: any = fsFunction("isfile")
 	if isFn ~= nil then
 		local okExists, exists = pcall(isFn, path)
 		if not okExists or exists ~= true then
@@ -341,22 +341,22 @@ writeTextFile = function(path: any, text: any): boolean
 	if type(text) ~= "string" then
 		return false
 	end
-	local writeFn = fsFunction("writefile")
+	local writeFn: any = fsFunction("writefile")
 	if writeFn == nil then
 		return false
 	end
-	local makeFn = fsFunction("makefolder")
+	local makeFn: any = fsFunction("makefolder")
 	if makeFn ~= nil then
 		pcall(makeFn, FOLDER)
 	end
-	local ok = pcall(writeFn, path, text)
+	local ok: any = pcall(writeFn, path, text)
 	return ok == true
 end
 
 local readJsonFile: any
 
 readJsonFile = function(path: any): any
-	local raw = readTextFile(path)
+	local raw: any = readTextFile(path)
 	if raw == nil then
 		return nil
 	end
@@ -366,7 +366,7 @@ end
 local writeJsonFile: any
 
 writeJsonFile = function(path: any, value: any): (boolean, string)
-	local encoded = encodeJson(value)
+	local encoded: any = encodeJson(value)
 	if encoded == nil then
 		return false, "JSON encode failed."
 	end
@@ -379,18 +379,18 @@ end
 local clipboardWrite: any
 
 clipboardWrite = function(text: any): boolean
-	local fn = fsFunction("setclipboard")
+	local fn: any = fsFunction("setclipboard")
 	if fn == nil then
 		return false
 	end
-	local ok = pcall(fn, text)
+	local ok: any = pcall(fn, text)
 	return ok == true
 end
 
 local clipboardRead: any
 
 clipboardRead = function(): any
-	local fn = fsFunction("getclipboard")
+	local fn: any = fsFunction("getclipboard")
 	if fn == nil then
 		return nil
 	end
@@ -404,7 +404,7 @@ end
 local finiteNumber: any
 
 finiteNumber = function(value: any, lo: any, hi: any, fallback: any): number
-	local n = tonumber(value)
+	local n: any = tonumber(value)
 	if n == nil or n ~= n or n == math.huge or n == -math.huge then
 		return fallback
 	end
@@ -429,7 +429,7 @@ niceName = function(value: any): string
 	if type(value) ~= "string" then
 		return "enemy"
 	end
-	local cleaned = string.gsub(value, "[%c]", " ")
+	local cleaned: any = string.gsub(value, "[%c]", " ")
 	cleaned = string.sub(cleaned, 1, 40)
 	if cleaned == "" then
 		return "enemy"
@@ -458,8 +458,8 @@ end
 local capturePreferences: any
 
 capturePreferences = function(source: any): any
-	local src = type(source) == "table" and source or CONFIG
-	local out = {
+	local src: any = type(source) == "table" and source or CONFIG
+	local out: any = {
 		Fights = { SkillCooldowns = {} },
 		AutoBlock = {},
 		Brain = { TrainTypes = {} },
@@ -467,21 +467,21 @@ capturePreferences = function(source: any): any
 		Keys = {},
 		Extras = {},
 	}
-	local fights = type(src.Fights) == "table" and src.Fights or CONFIG.Fights
-	local block = type(src.AutoBlock) == "table" and src.AutoBlock or CONFIG.AutoBlock
-	local brain = type(src.Brain) == "table" and src.Brain or CONFIG.Brain
-	local rec = type(src.Recorder) == "table" and src.Recorder or CONFIG.Recorder
-	local keys = type(src.Keys) == "table" and src.Keys or CONFIG.Keys
-	local extras = type(src.Extras) == "table" and src.Extras or CONFIG.Extras
+	local fights: any = type(src.Fights) == "table" and src.Fights or CONFIG.Fights
+	local block: any = type(src.AutoBlock) == "table" and src.AutoBlock or CONFIG.AutoBlock
+	local brain: any = type(src.Brain) == "table" and src.Brain or CONFIG.Brain
+	local rec: any = type(src.Recorder) == "table" and src.Recorder or CONFIG.Recorder
+	local keys: any = type(src.Keys) == "table" and src.Keys or CONFIG.Keys
+	local extras: any = type(src.Extras) == "table" and src.Extras or CONFIG.Extras
 
-	local moveset = cleanString(fights.Moveset, "StrongestHero", 32)
+	local moveset: any = cleanString(fights.Moveset, "StrongestHero", 32)
 	if moveset ~= "StrongestHero" and moveset ~= "Auto" then
 		moveset = "StrongestHero"
 	end
 	out.Fights.Moveset = moveset
-	local style = cleanString(fights.Style, "Normal", 16)
+	local style: any = cleanString(fights.Style, "Normal", 16)
 	out.Fights.Style = STYLE_VALUES[style] and style or "Normal"
-	local ultMode = cleanString(fights.UltimateMode, "Auto", 16)
+	local ultMode: any = cleanString(fights.UltimateMode, "Auto", 16)
 	out.Fights.UltimateMode = ULTIMATE_MODE_VALUES[ultMode] and ultMode or "Auto"
 	for _, field in ipairs(FIGHTS_BOOL) do
 		out.Fights[field] = fights[field] ~= false
@@ -492,7 +492,7 @@ capturePreferences = function(source: any): any
 	for field, range in pairs(FIGHTS_NUM) do
 		out.Fights[field] = finiteNumber(fights[field], range[1], range[2], range[1])
 	end
-	local skillCfg = type(fights.SkillCooldowns) == "table" and fights.SkillCooldowns or {}
+	local skillCfg: any = type(fights.SkillCooldowns) == "table" and fights.SkillCooldowns or {}
 	for _, field in ipairs(SKILL_CD_FIELDS) do
 		out.Fights.SkillCooldowns[field] = finiteNumber(skillCfg[field], 0.5, 90, SKILL_CD_DEFAULTS[field])
 	end
@@ -503,7 +503,7 @@ capturePreferences = function(source: any): any
 	for field, range in pairs(BLOCK_NUM) do
 		out.AutoBlock[field] = finiteNumber(block[field], range[1], range[2], range[1])
 	end
-	local rotate = cleanString(block.rotateMethod, "BodyGyro", 16)
+	local rotate: any = cleanString(block.rotateMethod, "BodyGyro", 16)
 	out.AutoBlock.rotateMethod = ROTATE_VALUES[rotate] and rotate or "BodyGyro"
 
 	for _, field in ipairs(BRAIN_BOOL) do
@@ -513,7 +513,7 @@ capturePreferences = function(source: any): any
 		out.Brain[field] = finiteNumber(brain[field], range[1], range[2], range[1])
 	end
 	out.Brain.AimStyle = cleanString(brain.AimStyle, "Human", 24)
-	local trainTypes = type(brain.TrainTypes) == "table" and brain.TrainTypes or {}
+	local trainTypes: any = type(brain.TrainTypes) == "table" and brain.TrainTypes or {}
 	for _, field in ipairs(TRAIN_FIELDS) do
 		out.Brain.TrainTypes[field] = trainTypes[field] ~= false
 	end
@@ -532,12 +532,12 @@ capturePreferences = function(source: any): any
 	for field, range in pairs(EXTRAS_NUM) do
 		out.Extras[field] = finiteNumber(extras[field], range[1], range[2], range[1])
 	end
-	local profile = cleanString(extras.ActiveProfile, "custom", 24)
+	local profile: any = cleanString(extras.ActiveProfile, "custom", 24)
 	if profile ~= "custom" and not PROFILE_LABELS[profile] then
 		profile = "custom"
 	end
 	out.Extras.ActiveProfile = profile
-	local combo = cleanString(extras.ComboTarget, "m1_chain_3", 32)
+	local combo: any = cleanString(extras.ComboTarget, "m1_chain_3", 32)
 	out.Extras.ComboTarget = PRACTICE_BY_ID[combo] ~= nil and combo or "m1_chain_3"
 	return out
 end
@@ -548,11 +548,11 @@ applyPreferences = function(raw: any): boolean
 	if type(raw) ~= "table" then
 		return false
 	end
-	local changed = false
+	local changed: any = false
 	if type(raw.Fights) == "table" then
-		local f = raw.Fights
+		local f: any = raw.Fights
 		if type(f.Moveset) == "string" and #f.Moveset > 0 and #f.Moveset <= 32 then
-			local moveset = f.Moveset
+			local moveset: any = f.Moveset
 			if moveset ~= "StrongestHero" and moveset ~= "Auto" then
 				moveset = "StrongestHero"
 			end
@@ -583,7 +583,7 @@ applyPreferences = function(raw: any): boolean
 		end
 		for field, range in pairs(FIGHTS_NUM) do
 			if type(f[field]) == "number" then
-				local v = finiteNumber(f[field], range[1], range[2], CONFIG.Fights[field])
+				local v: any = finiteNumber(f[field], range[1], range[2], CONFIG.Fights[field])
 				if CONFIG.Fights[field] ~= v then
 					CONFIG.Fights[field] = v
 					changed = true
@@ -592,9 +592,9 @@ applyPreferences = function(raw: any): boolean
 		end
 		if type(f.SkillCooldowns) == "table" then
 			for _, field in ipairs(SKILL_CD_FIELDS) do
-				local value = f.SkillCooldowns[field]
+				local value: any = f.SkillCooldowns[field]
 				if type(value) == "number" then
-					local v = finiteNumber(value, 0.5, 90, CONFIG.Fights.SkillCooldowns[field])
+					local v: any = finiteNumber(value, 0.5, 90, CONFIG.Fights.SkillCooldowns[field])
 					if CONFIG.Fights.SkillCooldowns[field] ~= v then
 						CONFIG.Fights.SkillCooldowns[field] = v
 						changed = true
@@ -604,7 +604,7 @@ applyPreferences = function(raw: any): boolean
 		end
 	end
 	if type(raw.AutoBlock) == "table" then
-		local b = raw.AutoBlock
+		local b: any = raw.AutoBlock
 		for _, field in ipairs(BLOCK_BOOL) do
 			if type(b[field]) == "boolean" and CONFIG.AutoBlock[field] ~= b[field] then
 				CONFIG.AutoBlock[field] = b[field]
@@ -613,7 +613,7 @@ applyPreferences = function(raw: any): boolean
 		end
 		for field, range in pairs(BLOCK_NUM) do
 			if type(b[field]) == "number" then
-				local v = finiteNumber(b[field], range[1], range[2], CONFIG.AutoBlock[field])
+				local v: any = finiteNumber(b[field], range[1], range[2], CONFIG.AutoBlock[field])
 				if CONFIG.AutoBlock[field] ~= v then
 					CONFIG.AutoBlock[field] = v
 					changed = true
@@ -626,7 +626,7 @@ applyPreferences = function(raw: any): boolean
 		end
 	end
 	if type(raw.Brain) == "table" then
-		local br = raw.Brain
+		local br: any = raw.Brain
 		for _, field in ipairs(BRAIN_BOOL) do
 			if type(br[field]) == "boolean" and CONFIG.Brain[field] ~= br[field] then
 				CONFIG.Brain[field] = br[field]
@@ -635,7 +635,7 @@ applyPreferences = function(raw: any): boolean
 		end
 		for field, range in pairs(BRAIN_NUM) do
 			if type(br[field]) == "number" then
-				local v = finiteNumber(br[field], range[1], range[2], CONFIG.Brain[field])
+				local v: any = finiteNumber(br[field], range[1], range[2], CONFIG.Brain[field])
 				if CONFIG.Brain[field] ~= v then
 					CONFIG.Brain[field] = v
 					changed = true
@@ -661,7 +661,7 @@ applyPreferences = function(raw: any): boolean
 	if type(raw.Recorder) == "table" then
 		for field, range in pairs(RECORDER_NUM) do
 			if type(raw.Recorder[field]) == "number" then
-				local v = math.floor(finiteNumber(raw.Recorder[field], range[1], range[2], CONFIG.Recorder[field]))
+				local v: any = math.floor(finiteNumber(raw.Recorder[field], range[1], range[2], CONFIG.Recorder[field]))
 				if CONFIG.Recorder[field] ~= v then
 					CONFIG.Recorder[field] = v
 					changed = true
@@ -671,7 +671,7 @@ applyPreferences = function(raw: any): boolean
 	end
 	if type(raw.Keys) == "table" then
 		for _, target in ipairs(KEY_ORDER) do
-			local value = raw.Keys[target]
+			local value: any = raw.Keys[target]
 			if type(value) == "string" and #value <= 32 and CONFIG.Keys[target] ~= value then
 				CONFIG.Keys[target] = value
 				changed = true
@@ -679,7 +679,7 @@ applyPreferences = function(raw: any): boolean
 		end
 	end
 	if type(raw.Extras) == "table" then
-		local ex = raw.Extras
+		local ex: any = raw.Extras
 		for _, field in ipairs(EXTRAS_BOOL) do
 			if type(ex[field]) == "boolean" and CONFIG.Extras[field] ~= ex[field] then
 				CONFIG.Extras[field] = ex[field]
@@ -688,7 +688,7 @@ applyPreferences = function(raw: any): boolean
 		end
 		for field, range in pairs(EXTRAS_NUM) do
 			if type(ex[field]) == "number" then
-				local v = finiteNumber(ex[field], range[1], range[2], CONFIG.Extras[field])
+				local v: any = finiteNumber(ex[field], range[1], range[2], CONFIG.Extras[field])
 				if CONFIG.Extras[field] ~= v then
 					CONFIG.Extras[field] = v
 					changed = true
@@ -740,9 +740,9 @@ end
 local preferencesFingerprint: any
 
 preferencesFingerprint = function(): string
-	local prefs = capturePreferences(CONFIG)
+	local prefs: any = capturePreferences(CONFIG)
 	prefs.Extras.ActiveProfile = "fixed"
-	local encoded = encodeJson(prefs)
+	local encoded: any = encodeJson(prefs)
 	return encoded or ""
 end
 
@@ -752,12 +752,12 @@ enforceKeybinds = function(): number
 	if type(CONFIG.Keys) ~= "table" then
 		CONFIG.Keys = {}
 	end
-	local used = {}
-	local fixed = 0
+	local used: any = {}
+	local fixed: any = 0
 	for _, target in ipairs(KEY_ORDER) do
-		local name = CONFIG.Keys[target]
+		local name: any = CONFIG.Keys[target]
 		if not isValidKeyName(name) or used[name] == true then
-			local fallback = KEY_DEFAULTS[target] or ""
+			local fallback: any = KEY_DEFAULTS[target] or ""
 			if used[fallback] == true or not isValidKeyName(fallback) then
 				fallback = ""
 			end
@@ -777,8 +777,8 @@ end
 local profileWithOverrides: any
 
 profileWithOverrides = function(id: any): any
-	local prefs = capturePreferences(SSF.Defaults)
-	local overrides = PROFILE_OVERRIDES[id]
+	local prefs: any = capturePreferences(SSF.Defaults)
+	local overrides: any = PROFILE_OVERRIDES[id]
 	if type(overrides) == "table" then
 		for section, values in pairs(overrides) do
 			if type(prefs[section]) == "table" and type(values) == "table" then
@@ -799,7 +799,7 @@ profileWithOverrides = function(id: any): any
 end
 
 function Extras.getProfiles()
-	local out = {}
+	local out: any = {}
 	for _, id in ipairs(PROFILE_ORDER) do
 		out[#out + 1] = { id = id, label = PROFILE_LABELS[id] or id }
 	end
@@ -818,14 +818,14 @@ function Extras.saveConfig(): boolean
 		return false
 	end
 	savingConfig = true
-	local payload = {
+	local payload: any = {
 		format = "ssf-config",
 		version = CONFIG_VERSION,
 		savedAt = os.time(),
 		scriptVersion = SSF.Version,
 		preferences = capturePreferences(CONFIG),
 	}
-	local ok = writeJsonFile(CONFIG_PATH, payload)
+	local ok: any = writeJsonFile(CONFIG_PATH, payload)
 	savingConfig = false
 	if ok then
 		configSavedAt = payload.savedAt
@@ -845,12 +845,12 @@ migratePreferences = function(raw: any, version: any): any
 	if version ~= nil and version >= CONFIG_VERSION then
 		return raw
 	end
-	local out = {}
+	local out: any = {}
 	for section, values in pairs(raw) do
 		out[section] = values
 	end
 	if type(raw.Fights) == "table" then
-		local fightsCopy = {}
+		local fightsCopy: any = {}
 		for key, value in pairs(raw.Fights) do
 			fightsCopy[key] = value
 		end
@@ -860,9 +860,9 @@ migratePreferences = function(raw: any, version: any): any
 		out.Fights = fightsCopy
 	end
 	for section, fields in pairs(LEGACY_TIMING_FIELDS) do
-		local src = raw[section]
+		local src: any = raw[section]
 		if type(src) == "table" then
-			local copy = {}
+			local copy: any = {}
 			for key, value in pairs(src) do
 				copy[key] = value
 			end
@@ -876,10 +876,10 @@ migratePreferences = function(raw: any, version: any): any
 end
 
 function Extras.loadConfig(): boolean
-	local decoded = readJsonFile(CONFIG_PATH)
-	local loaded = false
+	local decoded: any = readJsonFile(CONFIG_PATH)
+	local loaded: any = false
 	if type(decoded) == "table" and type(decoded.preferences) == "table" then
-		local version = tonumber(decoded.version) or 0
+		local version: any = tonumber(decoded.version) or 0
 		applyPreferences(migratePreferences(decoded.preferences, version))
 		loaded = true
 		configSavedAt = tonumber(decoded.savedAt) or 0
@@ -912,7 +912,7 @@ function Extras.applyProfile(id: any): (boolean, string)
 		return false, "Unknown profile."
 	end
 	applyingProfile = true
-	local prefs = profileWithOverrides(id)
+	local prefs: any = profileWithOverrides(id)
 	for _, target in ipairs(KEY_ORDER) do
 		prefs.Keys[target] = CONFIG.Keys[target]
 	end
@@ -932,8 +932,8 @@ function Extras.applyProfile(id: any): (boolean, string)
 end
 
 function Extras.getConfigInfo()
-	local readFn = fsFunction("readfile")
-	local writeFn = fsFunction("writefile")
+	local readFn: any = fsFunction("readfile")
+	local writeFn: any = fsFunction("writefile")
 	return {
 		path = CONFIG_PATH,
 		loaded = loadedConfig,
@@ -956,13 +956,13 @@ end
 local saveAdaptation: any
 
 saveAdaptation = function(): boolean
-	local payload = {
+	local payload: any = {
 		format = "ssf-adapt",
 		version = 1,
 		savedAt = os.time(),
 		profiles = adapt.profiles,
 	}
-	local ok = writeJsonFile(ADAPT_PATH, payload)
+	local ok: any = writeJsonFile(ADAPT_PATH, payload)
 	if ok then
 		adapt.lastSaveAt = os.clock()
 		adapt.dirty = false
@@ -973,18 +973,18 @@ end
 local loadAdaptation: any
 
 loadAdaptation = function(): boolean
-	local decoded = readJsonFile(ADAPT_PATH)
+	local decoded: any = readJsonFile(ADAPT_PATH)
 	if type(decoded) ~= "table" or type(decoded.profiles) ~= "table" then
 		return false
 	end
-	local clean = {}
-	local count = 0
+	local clean: any = {}
+	local count: any = 0
 	for key, raw in pairs(decoded.profiles) do
 		if count >= MAX_ADAPT_PROFILES then
 			break
 		end
 		if type(key) == "string" and #key > 0 and #key <= 40 and type(raw) == "table" then
-			local tag = tostring(raw.tag or "neutral")
+			local tag: any = tostring(raw.tag or "neutral")
 			if not TAG_VALUES[tag] then
 				tag = "neutral"
 			end
@@ -1009,13 +1009,13 @@ end
 local resolveAdaptTarget: any
 
 resolveAdaptTarget = function(): any
-	local fightCfg = CONFIG.Fights
+	local fightCfg: any = CONFIG.Fights
 	if fightCfg == nil then
 		return nil
 	end
 	if fightCfg.TargetMode == "Target" then
 		adapt.stickyCharacter = nil
-		local key = tostring(fightCfg.TargetKey or "")
+		local key: any = tostring(fightCfg.TargetKey or "")
 		if key == "" then
 			return nil
 		end
@@ -1044,40 +1044,40 @@ targetClosingSpeed = function(target: any): number
 	if not okMe or type(me) ~= "table" or me.position == nil or me.velocity == nil then
 		return 0
 	end
-	local tx = tonumber(target.position.X)
-	local tz = tonumber(target.position.Z)
-	local mx = tonumber(me.position.X)
-	local mz = tonumber(me.position.Z)
+	local tx: any = tonumber(target.position.X)
+	local tz: any = tonumber(target.position.Z)
+	local mx: any = tonumber(me.position.X)
+	local mz: any = tonumber(me.position.Z)
 	if tx == nil or tz == nil or mx == nil or mz == nil then
 		return 0
 	end
-	local dx = tx - mx
-	local dz = tz - mz
-	local dist = math.sqrt(dx * dx + dz * dz)
+	local dx: any = tx - mx
+	local dz: any = tz - mz
+	local dist: any = math.sqrt(dx * dx + dz * dz)
 	if dist < 0.05 then
 		return 0
 	end
-	local tvx = tonumber(target.velocity.X) or 0
-	local tvz = tonumber(target.velocity.Z) or 0
-	local mvx = tonumber(me.velocity.X) or 0
-	local mvz = tonumber(me.velocity.Z) or 0
+	local tvx: any = tonumber(target.velocity.X) or 0
+	local tvz: any = tonumber(target.velocity.Z) or 0
+	local mvx: any = tonumber(me.velocity.X) or 0
+	local mvz: any = tonumber(me.velocity.Z) or 0
 	return -(((tvx - mvx) * dx + (tvz - mvz) * dz) / dist)
 end
 
 local ensureAdaptProfile: any
 
 ensureAdaptProfile = function(name: any): any
-	local key = niceName(name)
-	local profile = adapt.profiles[key]
+	local key: any = niceName(name)
+	local profile: any = adapt.profiles[key]
 	if type(profile) == "table" then
 		return profile, key
 	end
-	local count = 0
-	local oldestKey = nil
-	local oldestSeen = math.huge
+	local count: any = 0
+	local oldestKey: any = nil
+	local oldestSeen: any = math.huge
 	for existingKey, item in pairs(adapt.profiles) do
 		count += 1
-		local seen = tonumber(item.lastSeen) or 0
+		local seen: any = tonumber(item.lastSeen) or 0
 		if seen < oldestSeen then
 			oldestSeen = seen
 			oldestKey = existingKey
@@ -1103,10 +1103,10 @@ end
 local classifyAdapt: any
 
 classifyAdapt = function(profile: any): string
-	local blocking = tonumber(profile.blockRate) or 0
-	local dashing = tonumber(profile.dashRate) or 0
-	local pressure = tonumber(profile.pressureRate) or 0
-	local close = tonumber(profile.closeRate) or 0
+	local blocking: any = tonumber(profile.blockRate) or 0
+	local dashing: any = tonumber(profile.dashRate) or 0
+	local pressure: any = tonumber(profile.pressureRate) or 0
+	local close: any = tonumber(profile.closeRate) or 0
 	if blocking >= 0.38 then
 		return "turtle"
 	end
@@ -1130,7 +1130,7 @@ sampleOpponent = function(now: any)
 		clearAdaptCurrent()
 		return
 	end
-	local target = resolveAdaptTarget()
+	local target: any = resolveAdaptTarget()
 	if target == nil then
 		clearAdaptCurrent()
 		return
@@ -1139,7 +1139,7 @@ sampleOpponent = function(now: any)
 		return
 	end
 	adapt.lastSampleAt = now
-	local label = target.label
+	local label: any = target.label
 	if type(label) ~= "string" or label == "" then
 		label = target.name
 	end
@@ -1147,14 +1147,14 @@ sampleOpponent = function(now: any)
 		label = "enemy"
 	end
 	local profile, key = ensureAdaptProfile(label)
-	local alpha = 0.12
-	local distance = tonumber(target.flatDistance) or tonumber(target.distance) or 999
-	local closing = targetClosingSpeed(target)
-	local blocking = target.blocking == true and 1 or 0
-	local dashing = target.dashing == true and 1 or 0
-	local pressure = (distance <= 11 and (dashing == 1 or closing >= 12)) and 1 or 0
-	local close = distance <= 6 and 1 or 0
-	local stunned = target.stunned == true and 1 or 0
+	local alpha: any = 0.12
+	local distance: any = tonumber(target.flatDistance) or tonumber(target.distance) or 999
+	local closing: any = targetClosingSpeed(target)
+	local blocking: any = target.blocking == true and 1 or 0
+	local dashing: any = target.dashing == true and 1 or 0
+	local pressure: any = (distance <= 11 and (dashing == 1 or closing >= 12)) and 1 or 0
+	local close: any = distance <= 6 and 1 or 0
+	local stunned: any = target.stunned == true and 1 or 0
 	profile.blockRate += alpha * (blocking - profile.blockRate)
 	profile.dashRate += alpha * (dashing - profile.dashRate)
 	profile.pressureRate += alpha * (pressure - profile.pressureRate)
@@ -1174,20 +1174,20 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 	if type(planId) ~= "string" then
 		return 0
 	end
-	local cfg = CONFIG.Extras
+	local cfg: any = CONFIG.Extras
 	if cfg == nil or cfg.OpponentAdaptation ~= true then
 		return 0
 	end
-	local strength = math.clamp(tonumber(cfg.AdaptStrength) or 0.18, 0, 0.6)
+	local strength: any = math.clamp(tonumber(cfg.AdaptStrength) or 0.18, 0, 0.6)
 	if strength <= 0 or adapt.currentKey == "" then
 		return 0
 	end
-	local profile = adapt.profiles[adapt.currentKey]
+	local profile: any = adapt.profiles[adapt.currentKey]
 	if type(profile) ~= "table" or (tonumber(profile.samples) or 0) < 2 then
 		return 0
 	end
-	local b = 0
-	local tag = profile.tag
+	local b: any = 0
+	local tag: any = profile.tag
 	if tag == "turtle" then
 		if planId == "downslam_cp" then
 			b += 0.22
@@ -1242,8 +1242,8 @@ function Extras.adaptBias(planId: any, _ctx: any): number
 end
 
 function Extras.getAdaptStats()
-	local count = 0
-	local list = {}
+	local count: any = 0
+	local list: any = {}
 	for name, profile in pairs(adapt.profiles) do
 		if type(profile) == "table" then
 			count += 1
@@ -1260,10 +1260,10 @@ function Extras.getAdaptStats()
 		end
 	end
 	for i = 1, #list - 1 do
-		local bestIndex = i
-		local bestSeen = tonumber(list[i].lastSeen) or 0
+		local bestIndex: any = i
+		local bestSeen: any = tonumber(list[i].lastSeen) or 0
 		for j = i + 1, #list do
-			local seen = tonumber(list[j].lastSeen) or 0
+			local seen: any = tonumber(list[j].lastSeen) or 0
 			if seen > bestSeen then
 				bestIndex = j
 				bestSeen = seen
@@ -1292,7 +1292,7 @@ function Extras.resetAdaptation()
 	adapt.samples = 0
 	adapt.lastUpdatedAt = 0
 	adapt.dirty = true
-	local ok = saveAdaptation()
+	local ok: any = saveAdaptation()
 	return ok
 end
 
@@ -1307,7 +1307,7 @@ end
 local currentPracticeTarget: any
 
 currentPracticeTarget = function(): string
-	local target = CONFIG.Extras.ComboTarget
+	local target: any = CONFIG.Extras.ComboTarget
 	if type(target) == "string" and PRACTICE_BY_ID[target] ~= nil then
 		return target
 	end
@@ -1323,11 +1323,11 @@ function Extras.practiceTarget(): any
 end
 
 function Extras.getPracticeStats()
-	local id = currentPracticeTarget()
-	local item = PRACTICE_BY_ID[id]
-	local reps = math.max(0, practice.reps)
-	local landed = math.max(0, practice.landed)
-	local rate = reps > 0 and landed / reps or 0
+	local id: any = currentPracticeTarget()
+	local item: any = PRACTICE_BY_ID[id]
+	local reps: any = math.max(0, practice.reps)
+	local landed: any = math.max(0, practice.landed)
+	local rate: any = reps > 0 and landed / reps or 0
 	return {
 		enabled = CONFIG.Extras.ComboPractice == true,
 		targetId = id,
@@ -1361,15 +1361,15 @@ function Extras.setPracticeTarget(id: any): boolean
 end
 
 function Extras.cyclePracticeTarget(): string
-	local current = currentPracticeTarget()
-	local found = 1
+	local current: any = currentPracticeTarget()
+	local found: any = 1
 	for index, item in ipairs(PRACTICE_LIST) do
 		if item.id == current then
 			found = index
 			break
 		end
 	end
-	local nextIndex = (found % #PRACTICE_LIST) + 1
+	local nextIndex: any = (found % #PRACTICE_LIST) + 1
 	Extras.setPracticeTarget(PRACTICE_LIST[nextIndex].id)
 	return PRACTICE_LIST[nextIndex].id
 end
@@ -1396,7 +1396,7 @@ function Extras.notePlanSettled(planId: any, dealt: any, _taken: any)
 	if CONFIG.Extras.ComboPractice ~= true or planId ~= currentPracticeTarget() then
 		return
 	end
-	local damage = tonumber(dealt) or 0
+	local damage: any = tonumber(dealt) or 0
 	practice.lastDealt = damage
 	practice.lastAt = os.clock()
 	if damage > 0 then
@@ -1410,12 +1410,12 @@ end
 local contextStats: any
 
 contextStats = function(policy: any): (number, number)
-	local contexts = 0
-	local entries = 0
+	local contexts: any = 0
+	local entries: any = 0
 	if type(policy) ~= "table" then
 		return 0, 0
 	end
-	local payload = policy.format == "ssf-brain-policy" and policy.payload or policy
+	local payload: any = policy.format == "ssf-brain-policy" and policy.payload or policy
 	if type(payload) ~= "table" or type(payload.contexts) ~= "table" then
 		return 0, 0
 	end
@@ -1438,17 +1438,17 @@ function Extras.exportBrain(): (boolean, string)
 	if not okCall or type(policy) ~= "table" then
 		return false, "Brain export failed."
 	end
-	local encoded = encodeJson(policy)
+	local encoded: any = encodeJson(policy)
 	if encoded == nil then
 		return false, "Brain JSON encode failed."
 	end
-	local okFile = writeJsonFile(SHARE_PATH, policy)
-	local okClip = clipboardWrite(encoded)
+	local okFile: any = writeJsonFile(SHARE_PATH, policy)
+	local okClip: any = clipboardWrite(encoded)
 	if not okFile and not okClip then
 		return false, "Export unavailable: no file or clipboard access."
 	end
 	local contexts, entries = contextStats(policy)
-	local message = string.format("Brain exported: %d contexts, %d entries (%s).", contexts, entries, okFile and "file" or "clipboard")
+	local message: any = string.format("Brain exported: %d contexts, %d entries (%s).", contexts, entries, okFile and "file" or "clipboard")
 	shareInfo = { action = "export", message = message, at = os.time(), path = SHARE_PATH }
 	return true, message
 end
@@ -1456,12 +1456,12 @@ end
 local importCandidates: any
 
 importCandidates = function(path: any): { any }
-	local list = {}
-	local fileValue = readJsonFile(path)
+	local list: any = {}
+	local fileValue: any = readJsonFile(path)
 	if type(fileValue) == "table" then
 		list[#list + 1] = { source = "file", decoded = fileValue }
 	end
-	local clipValue = decodeJson(clipboardRead())
+	local clipValue: any = decodeJson(clipboardRead())
 	if type(clipValue) == "table" then
 		list[#list + 1] = { source = "clipboard", decoded = clipValue }
 	end
@@ -1481,16 +1481,16 @@ function Extras.importBrain(mode: any): (boolean, string)
 	if type(Brain.importPolicy) ~= "function" then
 		return false, "Brain import is unavailable."
 	end
-	local candidates = importCandidates(SHARE_PATH)
+	local candidates: any = importCandidates(SHARE_PATH)
 	if #candidates == 0 then
 		return false, "No shared brain file or clipboard JSON found."
 	end
-	local importMode = mode == "replace" and "replace" or "merge"
-	local lastReason = "Brain import failed."
+	local importMode: any = mode == "replace" and "replace" or "merge"
+	local lastReason: any = "Brain import failed."
 	for _, candidate in ipairs(candidates) do
 		local okCall, success, message = pcall(Brain.importPolicy, candidate.decoded, importMode)
 		if okCall and success == true then
-			local text = tostring(message or "Brain imported.")
+			local text: any = tostring(message or "Brain imported.")
 			shareInfo = { action = "import_" .. importMode, message = text .. " (" .. candidate.source .. ")", at = os.time(), path = SHARE_PATH }
 			return true, text
 		end
@@ -1516,17 +1516,17 @@ function Extras.exportReplay(): (boolean, string)
 	if not okCall or type(replay) ~= "table" then
 		return false, "Replay export failed."
 	end
-	local encoded = encodeJson(replay)
+	local encoded: any = encodeJson(replay)
 	if encoded == nil then
 		return false, "Replay JSON encode failed."
 	end
-	local okFile = writeJsonFile(REPLAY_PATH, replay)
-	local okClip = clipboardWrite(encoded)
+	local okFile: any = writeJsonFile(REPLAY_PATH, replay)
+	local okClip: any = clipboardWrite(encoded)
 	if not okFile and not okClip then
 		return false, "Export unavailable: no file or clipboard access."
 	end
-	local count = tonumber(replay.eventCount) or 0
-	local message = string.format("Replay exported: %d inputs, %.1fs (%s).", count, tonumber(replay.duration) or 0, okFile and "file" or "clipboard")
+	local count: any = tonumber(replay.eventCount) or 0
+	local message: any = string.format("Replay exported: %d inputs, %.1fs (%s).", count, tonumber(replay.duration) or 0, okFile and "file" or "clipboard")
 	exportInfo = { action = "replay", message = message, at = os.time() }
 	return true, message
 end
@@ -1535,15 +1535,15 @@ function Extras.importReplay(): (boolean, string)
 	if type(Recorder.importReplay) ~= "function" then
 		return false, "Replay import is unavailable."
 	end
-	local candidates = importCandidates(REPLAY_PATH)
+	local candidates: any = importCandidates(REPLAY_PATH)
 	if #candidates == 0 then
 		return false, "No replay file or clipboard JSON found."
 	end
-	local lastReason = "Replay import failed."
+	local lastReason: any = "Replay import failed."
 	for _, candidate in ipairs(candidates) do
 		local okCall, success, message = pcall(Recorder.importReplay, candidate.decoded)
 		if okCall and success == true then
-			local text = tostring(message or "Replay imported.") .. " (" .. candidate.source .. ")"
+			local text: any = tostring(message or "Replay imported.") .. " (" .. candidate.source .. ")"
 			exportInfo = { action = "replay_import", message = text, at = os.time() }
 			return true, text
 		end
@@ -1566,7 +1566,7 @@ safeCall = function(target: any, method: any, ...: any): any
 end
 
 function Extras.exportTelemetry(): (boolean, string)
-	local telemetry = {
+	local telemetry: any = {
 		format = "ssf-telemetry",
 		version = 1,
 		exportedAt = os.time(),
@@ -1592,16 +1592,16 @@ function Extras.exportTelemetry(): (boolean, string)
 			last = { action = exportInfo.action, message = exportInfo.message, at = exportInfo.at },
 		},
 	}
-	local encoded = encodeJson(telemetry)
+	local encoded: any = encodeJson(telemetry)
 	if encoded == nil then
 		return false, "Telemetry JSON encode failed."
 	end
-	local okFile = writeJsonFile(TELEMETRY_PATH, telemetry)
-	local okClip = clipboardWrite(encoded)
+	local okFile: any = writeJsonFile(TELEMETRY_PATH, telemetry)
+	local okClip: any = clipboardWrite(encoded)
 	if not okFile and not okClip then
 		return false, "Export unavailable: no file or clipboard access."
 	end
-	local message = "Telemetry exported (" .. (okFile and "file" or "clipboard") .. ")."
+	local message: any = "Telemetry exported (" .. (okFile and "file" or "clipboard") .. ")."
 	exportInfo = { action = "telemetry", message = message, at = os.time() }
 	return true, message
 end
@@ -1627,9 +1627,9 @@ function Extras.keybindReport()
 		bindings = {},
 		summary = "Keybinds clear.",
 	}
-	local byKey = {}
+	local byKey: any = {}
 	for _, target in ipairs(KEY_ORDER) do
-		local name = CONFIG.Keys and CONFIG.Keys[target]
+		local name: any = CONFIG.Keys and CONFIG.Keys[target]
 		report.bindings[target] = name or ""
 		if not isUsableOrUnbound(name) then
 			report.valid = false
@@ -1650,7 +1650,7 @@ function Extras.keybindReport()
 	end)
 	if not report.valid then
 		if #report.conflicts > 0 then
-			local parts = {}
+			local parts: any = {}
 			for _, conflict in ipairs(report.conflicts) do
 				parts[#parts + 1] = table.concat(conflict.targets, " + ") .. " -> " .. tostring(conflict.key)
 			end
@@ -1663,7 +1663,7 @@ function Extras.keybindReport()
 end
 
 function Extras.fixKeybindConflicts(): (number, string)
-	local fixed = enforceKeybinds()
+	local fixed: any = enforceKeybinds()
 	if fixed > 0 then
 		Extras.saveConfig()
 		return fixed, string.format("Fixed %d keybind conflict%s.", fixed, fixed == 1 and "" or "s")
@@ -1712,7 +1712,7 @@ end
 function Extras.setAutoRecover(value: any): boolean
 	CONFIG.Extras.AutoRecover = value == true
 	if not CONFIG.Extras.AutoRecover then
-		local wasRecovering = recovery.awaitingRespawn or recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
+		local wasRecovering: any = recovery.awaitingRespawn or recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
 		recovery.awaitingRespawn = false
 		clearRejoinState()
 		if wasRecovering and started then
@@ -1725,7 +1725,7 @@ end
 function Extras.setRecoverRejoin(value: any): boolean
 	CONFIG.Extras.RecoverRejoin = value == true
 	if not CONFIG.Extras.RecoverRejoin then
-		local wasRejoining = recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
+		local wasRejoining: any = recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
 		clearRejoinState()
 		if wasRejoining and started then
 			if CONFIG.Extras.AutoRecover == true and recovery.awaitingRespawn then
@@ -1750,7 +1750,7 @@ function Extras.wakeNow(): boolean
 	if Input == nil or type(Input.tapKey) ~= "function" then
 		return false
 	end
-	local ok = pcall(Input.tapKey, Enum.KeyCode.Space, 0.05)
+	local ok: any = pcall(Input.tapKey, Enum.KeyCode.Space, 0.05)
 	if ok then
 		recovery.wakes += 1
 		recovery.lastWakeAt = os.clock()
@@ -1778,7 +1778,7 @@ end
 local onCharacterDied: any
 
 onCharacterDied = function()
-	local now = os.clock()
+	local now: any = os.clock()
 	recovery.deaths += 1
 	recovery.diedAt = now
 	recovery.wakeAttempts = 0
@@ -1807,7 +1807,7 @@ watchCharacter = function(character: any)
 	if character == nil then
 		return
 	end
-	local hum = humanoidOf(character)
+	local hum: any = humanoidOf(character)
 	if hum ~= nil then
 		humanoidConn = hum.Died:Connect(function()
 			if started and watchedCharacter == character then
@@ -1826,8 +1826,8 @@ onCharacterAdded = function(character: any)
 	if not started then
 		return
 	end
-	local wasAwaiting = recovery.awaitingRespawn
-	local wasPending = recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
+	local wasAwaiting: any = recovery.awaitingRespawn
+	local wasPending: any = recovery.pendingRejoinAt > 0 or recovery.rejoinInFlight or recovery.rejoinTries > 0
 	recovery.awaitingRespawn = false
 	clearRejoinState()
 	clearWakeState()
@@ -1855,11 +1855,11 @@ runAutoRejoin = function()
 	recovery.rejoinAttempts += 1
 	recovery.rejoinInFlight = true
 	recovery.rejoinToken += 1
-	local token = recovery.rejoinToken
-	local attempt = recovery.rejoinTries
+	local token: any = recovery.rejoinToken
+	local attempt: any = recovery.rejoinTries
 	recovery.status = string.format("rejoin attempt %d/%d", attempt, MAX_REJOIN_ATTEMPTS)
 	task.spawn(function()
-		local ok = pcall(function()
+		local ok: any = pcall(function()
 			teleportService:Teleport(game.PlaceId, player)
 		end)
 		if not started or token ~= recovery.rejoinToken then
@@ -1874,7 +1874,7 @@ runAutoRejoin = function()
 			recovery.pendingRejoinAt = 0
 			recovery.status = "rejoin failed"
 		else
-			local delay = math.clamp(tonumber(CONFIG.Extras.RecoverDelay) or 2.5, 0.5, 15)
+			local delay: any = math.clamp(tonumber(CONFIG.Extras.RecoverDelay) or 2.5, 0.5, 15)
 			recovery.pendingRejoinAt = os.clock() + delay
 			recovery.status = "rejoin retry queued"
 		end
@@ -1900,15 +1900,15 @@ processRecovery = function(now: any)
 		recovery.wakeAt = 0
 		Extras.wakeNow()
 	end
-	local me = safeCall(World, "me")
-	local character = me and me.character or player.Character
+	local me: any = safeCall(World, "me")
+	local character: any = me and me.character or player.Character
 	if character == nil then
 		recovery.wasStunned = false
 		recovery.wakeAttempts = 0
 		recovery.nextWakeAt = 0
 		return
 	end
-	local stunned = false
+	local stunned: any = false
 	local okStun, value = pcall(World.isStunned, character)
 	if okStun and value == true then
 		stunned = true
@@ -1919,7 +1919,7 @@ processRecovery = function(now: any)
 			recovery.wakeAttempts = 0
 			recovery.nextWakeAt = 0
 		end
-		local interval = math.clamp(tonumber(CONFIG.Extras.WakeInterval) or 0.55, 0.2, 2)
+		local interval: any = math.clamp(tonumber(CONFIG.Extras.WakeInterval) or 0.55, 0.2, 2)
 		if recovery.wakeAttempts < 4 and now >= recovery.nextWakeAt then
 			recovery.wakeAttempts += 1
 			recovery.nextWakeAt = now + interval
@@ -1938,7 +1938,7 @@ onHeartbeat = function()
 	if not started then
 		return
 	end
-	local now = os.clock()
+	local now: any = os.clock()
 	processRecovery(now)
 	sampleOpponent(now)
 	if now - lastKeybindCheck >= 1.0 then
@@ -1949,9 +1949,9 @@ onHeartbeat = function()
 	end
 	if now - lastConfigCheck >= 0.8 then
 		lastConfigCheck = now
-		local autoPersist = CONFIG.Extras.AutoPersist ~= false
+		local autoPersist: any = CONFIG.Extras.AutoPersist ~= false
 		if autoPersist and not applyingProfile then
-			local fp = preferencesFingerprint()
+			local fp: any = preferencesFingerprint()
 			if fp ~= "" and fp ~= lastFingerprint then
 				lastFingerprint = fp
 				if CONFIG.Extras.ActiveProfile ~= "custom" then

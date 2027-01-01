@@ -1,15 +1,15 @@
 -- Input layer: continuous holds with idempotent keyDown plus timed taps
 local Input: any = {}
-local Humanize = SSF.Humanize
+local Humanize: any = SSF.Humanize
 
 Input.syntheticUntil = 0
-local heldKeys = {}
-local keyExpiry = {}
-local tapToken = {}
-local mouseDown = false
-local mouseToken = 0
-local lastWatchdog = 0
-local KEY_WATCHDOG = 3.0
+local heldKeys: any = {}
+local keyExpiry: any = {}
+local tapToken: any = {}
+local mouseDown: any = false
+local mouseToken: any = 0
+local lastWatchdog: any = 0
+local KEY_WATCHDOG: any = 3.0
 
 local noteSynthetic: any
 
@@ -34,7 +34,7 @@ local pressMouseButton: any
 pressMouseButton = function()
 	noteSynthetic()
 	if type(mouse1press) == "function" then
-		local nativeOk = pcall(mouse1press)
+		local nativeOk: any = pcall(mouse1press)
 		if nativeOk then
 			return true
 		end
@@ -49,7 +49,7 @@ local releaseMouseButton: any
 releaseMouseButton = function()
 	noteSynthetic()
 	if type(mouse1release) == "function" then
-		local nativeOk = pcall(mouse1release)
+		local nativeOk: any = pcall(mouse1release)
 		if nativeOk then
 			return true
 		end
@@ -75,12 +75,12 @@ function Input.keyDown(keyCode: any, holdFor: any)
 	if not keyCode then
 		return
 	end
-	local already = heldKeys[keyCode] == true
+	local already: any = heldKeys[keyCode] == true
 	if not already then
 		heldKeys[keyCode] = true
 		sendKey(true, keyCode)
 	end
-	local duration = holdFor or KEY_WATCHDOG
+	local duration: any = holdFor or KEY_WATCHDOG
 	keyExpiry[keyCode] = os.clock() + math.max(0.02, duration)
 end
 
@@ -99,8 +99,8 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 	if not keyCode then
 		return
 	end
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.03, 0.055), 0.015, 1.5)
-	local token = (tapToken[keyCode] or 0) + 1
+	local hold: any = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.03, 0.055), 0.015, 1.5)
+	local token: any = (tapToken[keyCode] or 0) + 1
 	tapToken[keyCode] = token
 	Input.keyDown(keyCode, hold + 0.3)
 	task.delay(hold, function()
@@ -111,9 +111,9 @@ function Input.tapKey(keyCode: any, holdSeconds: any)
 end
 
 function Input.click(holdSeconds: any)
-	local hold = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.035, 0.06), 0.015, 2)
+	local hold: any = math.clamp(tonumber(holdSeconds) or Humanize.holdTime(0.035, 0.06), 0.015, 2)
 	mouseToken += 1
-	local token = mouseToken
+	local token: any = mouseToken
 	if mouseDown then
 		mouseDown = false
 		releaseMouseButton()
@@ -137,8 +137,8 @@ function Input.releaseMouse()
 end
 
 function Input.dash(dirKeyCode: any)
-	local dir = dirKeyCode
-	local temp = dir ~= nil and heldKeys[dir] ~= true
+	local dir: any = dirKeyCode
+	local temp: any = dir ~= nil and heldKeys[dir] ~= true
 	if temp then
 		Input.keyDown(dir, 0.4)
 	end
@@ -168,8 +168,8 @@ function Input.stop()
 	end
 end
 
-local watchdog = RunService.Heartbeat:Connect(function()
-	local now = os.clock()
+local watchdog: any = RunService.Heartbeat:Connect(function()
+	local now: any = os.clock()
 	if now - lastWatchdog < 0.1 then
 		return
 	end

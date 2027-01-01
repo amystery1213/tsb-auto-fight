@@ -1,32 +1,32 @@
 -- Main wiring
-local active = true
-local hotkeyConnection = nil
+local active: any = true
+local hotkeyConnection: any = nil
 
-local previousUnload = getgenv().sigmaandskibidifights_unload
+local previousUnload: any = getgenv().sigmaandskibidifights_unload
 if type(previousUnload) == "function" then
 	pcall(previousUnload)
 end
-local legacyBlock = getgenv().M1AutoBlock
+local legacyBlock: any = getgenv().M1AutoBlock
 if type(legacyBlock) == "table" and type(legacyBlock.stop) == "function" then
 	pcall(legacyBlock.stop)
 end
 for _, guiName in ipairs({"SigmaAndSkibidiFightsGui", "SigmaAndSkibidiGui", "SigmaAndShibiGui", "SkibidiAndSigmaGui"}) do
-	local stale = PlayerGui:FindFirstChild(guiName)
+	local stale: any = PlayerGui:FindFirstChild(guiName)
 	if stale then
 		stale:Destroy()
 	end
 end
 
-local humanize = SSF.Humanize
-local world = SSF.World
-local input = SSF.Input
-local recorder = SSF.Recorder
-local autoBlock = SSF.AutoBlock
-local brain = SSF.Brain
-local extras = SSF.Extras
-local guiModule = SSF.Gui
+local humanize: any = SSF.Humanize
+local world: any = SSF.World
+local input: any = SSF.Input
+local recorder: any = SSF.Recorder
+local autoBlock: any = SSF.AutoBlock
+local brain: any = SSF.Brain
+local extras: any = SSF.Extras
+local guiModule: any = SSF.Gui
 
-local keyByName = {}
+local keyByName: any = {}
 for _, item in ipairs(Enum.KeyCode:GetEnumItems()) do
 	keyByName[item.Name] = item
 end
@@ -34,7 +34,7 @@ end
 local keyFor: any
 
 keyFor = function(bindingName: any)
-	local value = CONFIG.Keys[bindingName]
+	local value: any = CONFIG.Keys[bindingName]
 	if type(value) == "string" then
 		return keyByName[value] or keyByName[value:upper()] or keyByName[value:lower()]
 	end
@@ -156,7 +156,7 @@ setTargetMode = function(mode: any, key: any, label: any)
 	if not active then
 		return false
 	end
-	local targetMode = mode == "Target" and "Target" or "Auto"
+	local targetMode: any = mode == "Target" and "Target" or "Auto"
 	if brain and type(brain.setTargetMode) == "function" then
 		pcall(brain.setTargetMode, targetMode, key, label)
 	else
@@ -179,11 +179,11 @@ setUltimate = function(enabled: any, mode: any)
 	if not active then
 		return CONFIG.Fights.UseUltimate == true, CONFIG.Fights.UltimateMode or "Auto"
 	end
-	local on = nil
+	local on: any = nil
 	if enabled ~= nil then
 		on = enabled == true
 	end
-	local selected = nil
+	local selected: any = nil
 	if mode == "Auto" or mode == "Recover" or mode == "Counter" then
 		selected = mode
 	end
@@ -223,7 +223,7 @@ resetBrain = function()
 	if not active then
 		return false
 	end
-	local cleared = false
+	local cleared: any = false
 	if brain and type(brain.resetLearning) == "function" then
 		local ok, result = pcall(brain.resetLearning)
 		cleared = ok and result == true
@@ -423,7 +423,7 @@ hotkeyConnection = UserInputService.InputBegan:Connect(function(inputObject: any
 	if api.gui and type(api.gui.isCapturing) == "function" and api.gui.isCapturing() then
 		return
 	end
-	local pressed = inputObject.KeyCode
+	local pressed: any = inputObject.KeyCode
 	if pressed == nil or pressed == Enum.KeyCode.Unknown then
 		return
 	end

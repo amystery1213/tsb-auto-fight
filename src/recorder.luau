@@ -1,16 +1,16 @@
 -- Recorder: captures manual inputs, mines combo rhythms, and feeds the brain
 local Recorder: any = {}
 
-local FOLDER = "SigmaAndSkibidiFights"
-local SAVE_PATH = FOLDER .. "/input_v1.json"
-local SAVE_VERSION = 1
-local DEFAULT_MAX_EVENTS = 4000
-local DEFAULT_MIN_SAMPLES = 2
+local FOLDER: any = "SigmaAndSkibidiFights"
+local SAVE_PATH: any = FOLDER .. "/input_v1.json"
+local SAVE_VERSION: any = 1
+local DEFAULT_MAX_EVENTS: any = 4000
+local DEFAULT_MIN_SAMPLES: any = 2
 
-local UIS = SSF.Services.UserInputService
-local Input = SSF.Input
+local UIS: any = SSF.Services.UserInputService
+local Input: any = SSF.Input
 
-local KEY_EVENTS = {
+local KEY_EVENTS: any = {
 	[Enum.KeyCode.W] = "W",
 	[Enum.KeyCode.A] = "A",
 	[Enum.KeyCode.S] = "S",
@@ -26,7 +26,7 @@ local KEY_EVENTS = {
 	[Enum.KeyCode.R] = "R",
 }
 
-local VALID_KEY_CODES = {
+local VALID_KEY_CODES: any = {
 	W = true,
 	A = true,
 	S = true,
@@ -49,14 +49,14 @@ isValidKeyCode = function(code: any): boolean
 	return type(code) == "string" and VALID_KEY_CODES[code] == true
 end
 
-local PATTERN_IDS = {
+local PATTERN_IDS: any = {
 	"m1_chain_3", "m1_four", "m1_3_normal", "m1_2_cp_m1_np",
 	"cp_uppercut_normal", "uppercut_normal", "m1_3_shove", "m1_3_cp",
 	"downslam_cp", "uppercut_catch_shove", "shove_poke", "normal_punch_poke",
 	"consecutive_punches", "forward_dash", "side_catch", "side_evade",
 }
 
-local FOCUS_CATEGORIES = {
+local FOCUS_CATEGORIES: any = {
 	sideDashes = { "side_catch", "side_evade" },
 	dashes = { "forward_dash", "side_catch" },
 	combos = {
@@ -76,14 +76,14 @@ allowedByFocus = function(patternId: any): any
 	if type(patternId) ~= "string" then
 		return false
 	end
-	local brain = nil
+	local brain: any = nil
 	if CONFIG ~= nil then
 		brain = CONFIG.Brain
 	end
 	if brain == nil or brain.LearnEverything ~= false then
 		return true
 	end
-	local trainTypes = brain.TrainTypes
+	local trainTypes: any = brain.TrainTypes
 	if type(trainTypes) ~= "table" then
 		return false
 	end
@@ -99,33 +99,33 @@ allowedByFocus = function(patternId: any): any
 	return false
 end
 
-local events = {}
-local active = {}
-local mined = nil
-local minedDirty = true
-local dirty = false
-local started = false
-local saving = false
-local beganConn = nil
-local endedConn = nil
-local heartbeatConn = nil
-local lastSaveAt = 0
+local events: any = {}
+local active: any = {}
+local mined: any = nil
+local minedDirty: any = true
+local dirty: any = false
+local started: any = false
+local saving: any = false
+local beganConn: any = nil
+local endedConn: any = nil
+local heartbeatConn: any = nil
+local lastSaveAt: any = 0
 
 local fsFunction: any
 
 fsFunction = function(name: any)
 	local ok, fn = pcall(function()
-		local env = _G
+		local env: any = _G
 		if type(env) == "table" then
-			local f = env[name]
+			local f: any = env[name]
 			if type(f) == "function" then
 				return f
 			end
 		end
 		if type(getgenv) == "function" then
-			local g = getgenv()
+			local g: any = getgenv()
 			if type(g) == "table" then
-				local f = g[name]
+				local f: any = g[name]
 				if type(f) == "function" then
 					return f
 				end
@@ -142,16 +142,16 @@ end
 local maxEventsValue: any
 
 maxEventsValue = function()
-	local cfg = CONFIG.Recorder
-	local n = cfg and tonumber(cfg.MaxEvents) or DEFAULT_MAX_EVENTS
+	local cfg: any = CONFIG.Recorder
+	local n: any = cfg and tonumber(cfg.MaxEvents) or DEFAULT_MAX_EVENTS
 	return math.clamp(math.floor(n), 64, 20000)
 end
 
 local minSamplesValue: any
 
 minSamplesValue = function()
-	local cfg = CONFIG.Recorder
-	local n = cfg and tonumber(cfg.MinSamples) or DEFAULT_MIN_SAMPLES
+	local cfg: any = CONFIG.Recorder
+	local n: any = cfg and tonumber(cfg.MinSamples) or DEFAULT_MIN_SAMPLES
 	return math.clamp(math.floor(n), 1, 20)
 end
 
@@ -161,7 +161,7 @@ codeOf = function(inputObject: any)
 	if inputObject == nil then
 		return nil
 	end
-	local kind = inputObject.UserInputType
+	local kind: any = inputObject.UserInputType
 	if kind == Enum.UserInputType.MouseButton1 then
 		return "M1"
 	end
@@ -180,7 +180,7 @@ guiCapturing = function()
 	if not ok or type(api) ~= "table" then
 		return false
 	end
-	local gui = api.gui
+	local gui: any = api.gui
 	if type(gui) ~= "table" or type(gui.isCapturing) ~= "function" then
 		return false
 	end
@@ -194,7 +194,7 @@ canRecord = function()
 	if not started then
 		return false
 	end
-	local cfg = CONFIG.Recorder
+	local cfg: any = CONFIG.Recorder
 	if cfg == nil or cfg.Enabled ~= true then
 		return false
 	end
@@ -216,7 +216,7 @@ end
 local syntheticBlocked: any
 
 syntheticBlocked = function(now: any)
-	local untilAt = 0
+	local untilAt: any = 0
 	if Input ~= nil then
 		untilAt = tonumber(Input.syntheticUntil) or 0
 	end
@@ -226,12 +226,12 @@ end
 local trimEvents: any
 
 trimEvents = function()
-	local maxEvents = maxEventsValue()
+	local maxEvents: any = maxEventsValue()
 	if #events <= maxEvents then
 		return
 	end
-	local drop = math.max(1, math.floor(#events / 4))
-	local kept = {}
+	local drop: any = math.max(1, math.floor(#events / 4))
+	local kept: any = {}
 	for i = drop + 1, #events do
 		kept[#kept + 1] = events[i]
 	end
@@ -247,15 +247,15 @@ onBegan = function(inputObject: any, gameProcessed: any)
 	if not canRecord() then
 		return
 	end
-	local code = codeOf(inputObject)
+	local code: any = codeOf(inputObject)
 	if code == nil or active[code] ~= nil then
 		return
 	end
-	local now = os.clock()
+	local now: any = os.clock()
 	if syntheticBlocked(now) then
 		return
 	end
-	local entry = { t = now, k = code, hold = 0 }
+	local entry: any = { t = now, k = code, hold = 0 }
 	events[#events + 1] = entry
 	active[code] = entry
 	trimEvents()
@@ -266,20 +266,20 @@ end
 local onEnded: any
 
 onEnded = function(inputObject: any, gameProcessed: any)
-	local code = codeOf(inputObject)
+	local code: any = codeOf(inputObject)
 	if code == nil then
 		return
 	end
-	local entry = active[code]
+	local entry: any = active[code]
 	if entry == nil then
 		return
 	end
 	active[code] = nil
-	local now = os.clock()
+	local now: any = os.clock()
 	if syntheticBlocked(now) then
 		return
 	end
-	local hold = now - entry.t
+	local hold: any = now - entry.t
 	if gameProcessed and hold < 0 then
 		hold = 0
 	end
@@ -291,11 +291,11 @@ end
 local readSave: any
 
 readSave = function()
-	local readFn = fsFunction("readfile")
+	local readFn: any = fsFunction("readfile")
 	if readFn == nil then
 		return nil
 	end
-	local isFn = fsFunction("isfile")
+	local isFn: any = fsFunction("isfile")
 	if isFn ~= nil then
 		local okExists, exists = pcall(isFn, SAVE_PATH)
 		if not okExists or exists ~= true then
@@ -321,23 +321,23 @@ sanitizeLoaded = function(decoded: any)
 	if type(decoded) ~= "table" or decoded.version ~= SAVE_VERSION then
 		return false
 	end
-	local raw = decoded.events
+	local raw: any = decoded.events
 	if type(raw) ~= "table" then
 		return false
 	end
-	local maxEvents = maxEventsValue()
-	local clean = {}
-	local startIndex = 1
+	local maxEvents: any = maxEventsValue()
+	local clean: any = {}
+	local startIndex: any = 1
 	if #raw > maxEvents then
 		startIndex = #raw - maxEvents + 1
 	end
-	local maxT = -math.huge
+	local maxT: any = -math.huge
 	for i = startIndex, #raw do
-		local item = raw[i]
+		local item: any = raw[i]
 		if type(item) == "table" then
-			local t = tonumber(item.t)
-			local k = item.k
-			local hold = tonumber(item.hold) or 0
+			local t: any = tonumber(item.t)
+			local k: any = item.k
+			local hold: any = tonumber(item.hold) or 0
 			if t ~= nil and t == t and t ~= math.huge and t ~= -math.huge and isValidKeyCode(k) then
 				if hold ~= hold or hold == math.huge or hold == -math.huge then
 					hold = 0
@@ -355,7 +355,7 @@ sanitizeLoaded = function(decoded: any)
 		active = {}
 		return true
 	end
-	local shift = os.clock() - maxT - 0.25
+	local shift: any = os.clock() - maxT - 0.25
 	for _, item in ipairs(clean) do
 		item.t += shift
 	end
@@ -367,13 +367,13 @@ end
 local median: any
 
 median = function(values: any)
-	local n = #values
+	local n: any = #values
 	if n == 0 then
 		return nil
 	end
 	for i = 2, n do
-		local v = values[i]
-		local j = i - 1
+		local v: any = values[i]
+		local j: any = i - 1
 		while j >= 1 and values[j] > v do
 			values[j + 1] = values[j]
 			j -= 1
@@ -389,8 +389,8 @@ end
 local newCounter: any
 
 newCounter = function()
-	local counts = {}
-	local timings = {
+	local counts: any = {}
+	local timings: any = {
 		m1Gap = {},
 		jumpToM1 = {},
 		cpToM1 = {},
@@ -407,7 +407,7 @@ local nextEventAfter: any
 
 nextEventAfter = function(source: any, startIndex: any, accepted: any, maxGap: any)
 	for i = startIndex + 1, #source do
-		local item = source[i]
+		local item: any = source[i]
 		if item.t - source[startIndex].t > maxGap then
 			break
 		end
@@ -425,9 +425,9 @@ end
 local heldAt: any
 
 heldAt = function(source: any, key: any, at: any, window: any)
-	local lookback = window or 0.7
+	local lookback: any = window or 0.7
 	for i = #source, 1, -1 do
-		local item = source[i]
+		local item: any = source[i]
 		if item.t > at + 0.03 then
 			continue
 		end
@@ -435,7 +435,7 @@ heldAt = function(source: any, key: any, at: any, window: any)
 			break
 		end
 		if item.k == key then
-			local hold = tonumber(item.hold) or 0
+			local hold: any = tonumber(item.hold) or 0
 			if at <= item.t + math.max(hold, 0.0) + 0.04 then
 				return true
 			end
@@ -447,13 +447,13 @@ end
 local spacePressFor: any
 
 spacePressFor = function(source: any, m1Event: any)
-	local best = nil
+	local best: any = nil
 	for i = #source, 1, -1 do
-		local item = source[i]
+		local item: any = source[i]
 		if item.k == "Space" then
-			local dt = m1Event.t - item.t
+			local dt: any = m1Event.t - item.t
 			if dt >= -0.015 and dt <= 0.62 then
-				local hold = tonumber(item.hold) or 0
+				local hold: any = tonumber(item.hold) or 0
 				if item.t + hold + 0.08 >= m1Event.t then
 					best = item
 					break
@@ -473,40 +473,40 @@ analyze = function()
 		return mined
 	end
 	local counts, timings = newCounter()
-	local minSamples = minSamplesValue()
-	local eventIndex = {}
-	local m1List = {}
+	local minSamples: any = minSamplesValue()
+	local eventIndex: any = {}
+	local m1List: any = {}
 	for i, item in ipairs(events) do
 		eventIndex[item] = i
 		if item.k == "M1" then
 			m1List[#m1List + 1] = item
 		end
 	end
-	local M1_GAP = 0.9
-	local ACTION_GAP = 1.0
+	local M1_GAP: any = 0.9
+	local ACTION_GAP: any = 1.0
 	local isSkill: any
 	isSkill = function(x: any): boolean
 		return x.k == "1" or x.k == "2" or x.k == "3" or x.k == "4"
 	end
 	for i = 2, #m1List do
-		local gap = m1List[i].t - m1List[i - 1].t
+		local gap: any = m1List[i].t - m1List[i - 1].t
 		if gap >= 0.06 and gap <= 0.7 then
 			timings.m1Gap[#timings.m1Gap + 1] = gap
 		end
 	end
-	local specialM1 = {}
-	local chains = {}
-	local currentChain = nil
-	local prevM1 = nil
-	local prevM1Index = 0
+	local specialM1: any = {}
+	local chains: any = {}
+	local currentChain: any = nil
+	local prevM1: any = nil
+	local prevM1Index: any = 0
 	for _, m1 in ipairs(m1List) do
-		local m1Index = eventIndex[m1]
-		local newChain = false
+		local m1Index: any = eventIndex[m1]
+		local newChain: any = false
 		if currentChain == nil or m1.t - prevM1.t > M1_GAP then
 			newChain = true
 		else
 			for j = prevM1Index + 1, m1Index - 1 do
-				local k = events[j].k
+				local k: any = events[j].k
 				if k == "1" or k == "2" or k == "3" or k == "4" or k == "Q" then
 					newChain = true
 					break
@@ -521,13 +521,13 @@ analyze = function()
 		prevM1 = m1
 		prevM1Index = m1Index
 		if #currentChain % 4 == 0 then
-			local sp = spacePressFor(events, m1)
+			local sp: any = spacePressFor(events, m1)
 			if sp ~= nil then
-				local hold = tonumber(sp.hold) or 0
-				local sHeld = heldAt(events, "S", m1.t, 0.5)
+				local hold: any = tonumber(sp.hold) or 0
+				local sHeld: any = heldAt(events, "S", m1.t, 0.5)
 				if hold <= 0.25 and not sHeld then
 					specialM1[m1] = true
-					local jumpDelay = m1.t - sp.t
+					local jumpDelay: any = m1.t - sp.t
 					if jumpDelay >= 0.015 and jumpDelay <= 0.2 then
 						timings.jumpToM1[#timings.jumpToM1 + 1] = jumpDelay
 					end
@@ -537,7 +537,7 @@ analyze = function()
 	end
 	local classifyPlain: any
 	classifyPlain = function(seq: any)
-		local n = #seq
+		local n: any = #seq
 		if n == 0 then
 			return
 		end
@@ -548,17 +548,17 @@ analyze = function()
 		if n ~= 3 then
 			return
 		end
-		local li = eventIndex[seq[3]]
+		local li: any = eventIndex[seq[3]]
 		if li == nil then
 			return
 		end
-		local followed = false
-		local nextM1 = nextEventAfter(events, li, function(x: any) return x.k == "M1" end, M1_GAP)
+		local followed: any = false
+		local nextM1: any = nextEventAfter(events, li, function(x: any) return x.k == "M1" end, M1_GAP)
 		if nextM1 ~= nil and specialM1[nextM1] then
 			followed = true
 		end
 		if not followed then
-			local nextSkill = nextEventAfter(events, li, isSkill, 0.95)
+			local nextSkill: any = nextEventAfter(events, li, isSkill, 0.95)
 			if nextSkill ~= nil then
 				followed = true
 			end
@@ -568,7 +568,7 @@ analyze = function()
 		end
 	end
 	for _, chain in ipairs(chains) do
-		local seq = {}
+		local seq: any = {}
 		for _, m1 in ipairs(chain) do
 			if specialM1[m1] then
 				classifyPlain(seq)
@@ -581,13 +581,13 @@ analyze = function()
 	end
 	local contextBefore: any
 	contextBefore = function(skillIndex: any)
-		local count = 0
-		local first = true
-		local prevT = events[skillIndex].t
-		local j = skillIndex - 1
+		local count: any = 0
+		local first: any = true
+		local prevT: any = events[skillIndex].t
+		local j: any = skillIndex - 1
 		while j >= 1 do
-			local item = events[j]
-			local gapLimit = first and ACTION_GAP or M1_GAP
+			local item: any = events[j]
+			local gapLimit: any = first and ACTION_GAP or M1_GAP
 			if prevT - item.t > gapLimit then
 				break
 			end
@@ -610,9 +610,9 @@ analyze = function()
 	end
 	local findNext: any
 	findNext = function(startIndex: any, maxGap: any, accept: any, stopAtSkill: any)
-		local baseT = events[startIndex].t
+		local baseT: any = events[startIndex].t
 		for i = startIndex + 1, #events do
-			local item = events[i]
+			local item: any = events[i]
 			if item.t - baseT > maxGap then
 				break
 			end
@@ -627,9 +627,9 @@ analyze = function()
 	end
 	local findPrevSkill: any
 	findPrevSkill = function(startIndex: any, key: any, maxGap: any)
-		local baseT = events[startIndex].t
+		local baseT: any = events[startIndex].t
 		for i = startIndex - 1, 1, -1 do
-			local item = events[i]
+			local item: any = events[i]
 			if baseT - item.t > maxGap then
 				break
 			end
@@ -643,7 +643,7 @@ analyze = function()
 		return nil
 	end
 	for si, item in ipairs(events) do
-		local k = item.k
+		local k: any = item.k
 		if k == "1" then
 			counts.normal_punch_poke = (counts.normal_punch_poke or 0) + 1
 			local plain, down = contextBefore(si)
@@ -659,10 +659,10 @@ analyze = function()
 			elseif plain == 3 then
 				counts.m1_3_cp = (counts.m1_3_cp or 0) + 1
 			elseif plain == 2 then
-				local nextM1 = findNext(si, 1.8, function(x: any) return x.k == "M1" end, true)
+				local nextM1: any = findNext(si, 1.8, function(x: any) return x.k == "M1" end, true)
 				if nextM1 ~= nil and not specialM1[nextM1] then
-					local nextIdx = eventIndex[nextM1]
-					local nextNP = nil
+					local nextIdx: any = eventIndex[nextM1]
+					local nextNP: any = nil
 					if nextIdx ~= nil then
 						nextNP = findNext(nextIdx, 0.72, function(x: any) return x.k == "1" end, true)
 					end
@@ -674,7 +674,7 @@ analyze = function()
 			end
 		elseif k == "3" then
 			local plain, down = contextBefore(si)
-			local nextM1 = findNext(si, 0.8, function(x: any) return x.k == "M1" end, true)
+			local nextM1: any = findNext(si, 0.8, function(x: any) return x.k == "M1" end, true)
 			if down == nil and plain == 3 then
 				counts.m1_3_shove = (counts.m1_3_shove or 0) + 1
 				if nextM1 ~= nil then
@@ -685,8 +685,8 @@ analyze = function()
 				timings.shoveToM1[#timings.shoveToM1 + 1] = nextM1.t - item.t
 			end
 		elseif k == "4" then
-			local nextNP = findNext(si, 0.7, function(x: any) return x.k == "1" end, true)
-			local prevCP = findPrevSkill(si, "2", 1.3)
+			local nextNP: any = findNext(si, 0.7, function(x: any) return x.k == "1" end, true)
+			local prevCP: any = findPrevSkill(si, "2", 1.3)
 			if prevCP ~= nil and nextNP ~= nil then
 				counts.cp_uppercut_normal = (counts.cp_uppercut_normal or 0) + 1
 				timings.cpToUpper[#timings.cpToUpper + 1] = item.t - prevCP.t
@@ -695,7 +695,7 @@ analyze = function()
 				counts.uppercut_normal = (counts.uppercut_normal or 0) + 1
 				timings.upperNormal[#timings.upperNormal + 1] = nextNP.t - item.t
 			end
-			local sideQ = findNext(si, 1.25, function(x: any)
+			local sideQ: any = findNext(si, 1.25, function(x: any)
 				if x.k ~= "Q" then
 					return false
 				end
@@ -705,8 +705,8 @@ analyze = function()
 				return heldAt(events, "A", x.t, 0.5) or heldAt(events, "D", x.t, 0.5) or heldAt(events, "S", x.t, 0.5)
 			end, true)
 			if sideQ ~= nil then
-				local qi = eventIndex[sideQ]
-				local shove = nil
+				local qi: any = eventIndex[sideQ]
+				local shove: any = nil
 				if qi ~= nil then
 					shove = findNext(qi, 1.0, function(x: any) return x.k == "3" end, true)
 				end
@@ -717,7 +717,7 @@ analyze = function()
 			end
 		end
 	end
-	local recentActionAt = -99
+	local recentActionAt: any = -99
 	for _, item in ipairs(events) do
 		if item.k == "M1" or item.k == "1" or item.k == "2" or item.k == "3" or item.k == "4" or item.k == "Space" or item.k == "G" or item.k == "R" then
 			recentActionAt = item.t
@@ -733,7 +733,7 @@ analyze = function()
 			end
 		end
 	end
-	local result = { counts = counts, timings = {} }
+	local result: any = { counts = counts, timings = {} }
 	for name, values in pairs(timings) do
 		if #values >= minSamples then
 			result.timings[name] = median(values)
@@ -745,7 +745,7 @@ analyze = function()
 end
 
 function Recorder.getTiming()
-	local result = analyze()
+	local result: any = analyze()
 	return table.clone(result.timings)
 end
 
@@ -756,22 +756,22 @@ function Recorder.planBonus(planId: any)
 	if not allowedByFocus(planId) then
 		return 0
 	end
-	local result = analyze()
-	local count = tonumber(result.counts[planId]) or 0
-	local minSamples = minSamplesValue()
+	local result: any = analyze()
+	local count: any = tonumber(result.counts[planId]) or 0
+	local minSamples: any = minSamplesValue()
 	if count < minSamples then
 		return 0
 	end
-	local fullAt = math.max(minSamples + 1, minSamples * 2)
+	local fullAt: any = math.max(minSamples + 1, minSamples * 2)
 	return math.clamp(count / fullAt, 0, 1)
 end
 
 function Recorder.getPatterns()
-	local result = analyze()
-	local out = {}
+	local result: any = analyze()
+	local out: any = {}
 	for _, id in ipairs(PATTERN_IDS) do
 		if allowedByFocus(id) then
-			local count = tonumber(result.counts[id]) or 0
+			local count: any = tonumber(result.counts[id]) or 0
 			if count > 0 then
 				out[id] = count
 			end
@@ -785,7 +785,7 @@ function Recorder.save()
 		return false
 	end
 	saving = true
-	local writeFn = fsFunction("writefile")
+	local writeFn: any = fsFunction("writefile")
 	if writeFn == nil then
 		saving = false
 		return false
@@ -801,11 +801,11 @@ function Recorder.save()
 		saving = false
 		return false
 	end
-	local makeFn = fsFunction("makefolder")
+	local makeFn: any = fsFunction("makefolder")
 	if makeFn ~= nil then
 		pcall(makeFn, FOLDER)
 	end
-	local okWrite = pcall(writeFn, SAVE_PATH, encoded)
+	local okWrite: any = pcall(writeFn, SAVE_PATH, encoded)
 	if okWrite then
 		dirty = false
 		lastSaveAt = os.clock()
@@ -815,11 +815,11 @@ function Recorder.save()
 end
 
 function Recorder.load()
-	local decoded = readSave()
+	local decoded: any = readSave()
 	if decoded == nil then
 		return false
 	end
-	local ok = sanitizeLoaded(decoded)
+	local ok: any = sanitizeLoaded(decoded)
 	if ok then
 		minedDirty = true
 		dirty = false
@@ -840,24 +840,24 @@ end
 Recorder.reset = Recorder.clear
 
 function Recorder.getStats()
-	local result = analyze()
-	local minSamples = minSamplesValue()
-	local patternCount = 0
-	local sampleCount = 0
+	local result: any = analyze()
+	local minSamples: any = minSamplesValue()
+	local patternCount: any = 0
+	local sampleCount: any = 0
 	for _, id in ipairs(PATTERN_IDS) do
 		if allowedByFocus(id) then
-			local count = tonumber(result.counts[id]) or 0
+			local count: any = tonumber(result.counts[id]) or 0
 			if count >= minSamples then
 				patternCount += 1
 			end
 			sampleCount += count
 		end
 	end
-	local timingCount = 0
+	local timingCount: any = 0
 	for _ in pairs(result.timings) do
 		timingCount += 1
 	end
-	local cfg = CONFIG.Recorder
+	local cfg: any = CONFIG.Recorder
 	return {
 		enabled = cfg ~= nil and cfg.Enabled == true,
 		recording = canRecord(),
@@ -870,7 +870,7 @@ function Recorder.getStats()
 end
 
 function Recorder.getEvents()
-	local out = {}
+	local out: any = {}
 	for index, item in ipairs(events) do
 		out[index] = { t = item.t, k = item.k, hold = item.hold }
 	end
@@ -878,11 +878,11 @@ function Recorder.getEvents()
 end
 
 function Recorder.exportReplay()
-	local out = {}
-	local firstT = #events > 0 and events[1].t or 0
-	local duration = 0
+	local out: any = {}
+	local firstT: any = #events > 0 and events[1].t or 0
+	local duration: any = 0
 	for index, item in ipairs(events) do
-		local t = math.max(0, item.t - firstT)
+		local t: any = math.max(0, item.t - firstT)
 		if t > duration then
 			duration = t
 		end
@@ -908,24 +908,24 @@ function Recorder.importReplay(decoded: any): (boolean, string)
 	if tonumber(decoded.version) ~= 1 then
 		return false, "Unsupported replay version."
 	end
-	local raw = decoded.events
+	local raw: any = decoded.events
 	if type(raw) ~= "table" or #raw == 0 then
 		return false, "Replay has no events."
 	end
-	local cleanRaw = {}
-	local maxCount = maxEventsValue()
-	local startIndex = 1
+	local cleanRaw: any = {}
+	local maxCount: any = maxEventsValue()
+	local startIndex: any = 1
 	if #raw > maxCount then
 		startIndex = #raw - maxCount + 1
 	end
 	for index = startIndex, #raw do
-		local item = raw[index]
+		local item: any = raw[index]
 		if type(item) ~= "table" then
 			return false, "Replay has invalid events."
 		end
-		local t = tonumber(item.t)
-		local k = item.k
-		local hold = tonumber(item.hold) or 0
+		local t: any = tonumber(item.t)
+		local k: any = item.k
+		local hold: any = tonumber(item.hold) or 0
 		if t == nil or t ~= t or t == math.huge or t == -math.huge or t < 0 or not isValidKeyCode(k) then
 			return false, "Replay has invalid events."
 		end
@@ -937,7 +937,7 @@ function Recorder.importReplay(decoded: any): (boolean, string)
 	if #cleanRaw == 0 then
 		return false, "Replay has no valid events."
 	end
-	local ok = sanitizeLoaded({ version = SAVE_VERSION, events = cleanRaw })
+	local ok: any = sanitizeLoaded({ version = SAVE_VERSION, events = cleanRaw })
 	if not ok then
 		return false, "Replay could not be loaded."
 	end
@@ -948,7 +948,7 @@ function Recorder.importReplay(decoded: any): (boolean, string)
 end
 
 function Recorder.setEnabled(value: any)
-	local on = value == true
+	local on: any = value == true
 	if CONFIG.Recorder == nil then
 		CONFIG.Recorder = { Enabled = false, MaxEvents = DEFAULT_MAX_EVENTS, MinSamples = DEFAULT_MIN_SAMPLES }
 	end
@@ -965,7 +965,7 @@ function Recorder.setEnabled(value: any)
 end
 
 function Recorder.isEnabled()
-	local cfg = CONFIG.Recorder
+	local cfg: any = CONFIG.Recorder
 	return cfg ~= nil and cfg.Enabled == true
 end
 
@@ -986,7 +986,7 @@ function Recorder.start()
 		if not dirty or saving then
 			return
 		end
-		local now = os.clock()
+		local now: any = os.clock()
 		if now - lastSaveAt < 2.5 then
 			return
 		end
